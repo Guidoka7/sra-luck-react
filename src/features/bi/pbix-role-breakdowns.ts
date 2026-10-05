@@ -22,6 +22,23 @@ export const SELLER_AUXILIARY_CAPTURE = {
   ] satisfies SellerBreakdownRow[],
 } as const;
 
+export const PBIX_SDR_ROSTER = [
+  'Fernanda Cury',
+  'Raissa Silveira',
+  'Maria Eduarda',
+  'Malu Sousa',
+  'Amanda Evangelista',
+  'Giovanna Alves',
+  'Rayssa',
+  'Rayssa Lustosa',
+  'Andreza',
+  'Bruna Moreira',
+  'Cristiane',
+  'Wiviny',
+  'Sarah Haddad',
+  'Sara ketlen',
+] as const;
+
 export const SDR_QUALITY_CAPTURE = {
   capturedAt: '29/09/2026',
   leads: 221,
