@@ -105,12 +105,12 @@ export const MARKETING_SNAPSHOT = {
   ticket: 22693,
   investment: 7605.74,
   origins: [
-    { name: 'Não informado', leads: 988, scheduled: 34, realized: 21, sales: 0, investment: 0 },
-    { name: 'Indicação', leads: 16, scheduled: 12, realized: 4, sales: 1, investment: 0 },
-    { name: 'Influencer', leads: 4, scheduled: 3, realized: 1, sales: 0, investment: 0 },
-    { name: 'Instagram Orgânico', leads: 98, scheduled: 55, realized: 21, sales: 10, investment: 0 },
+    { name: 'Não informado', leads: 988, scheduled: 34, realized: 21, sales: 0, investment: 0, note: '' },
+    { name: 'Indicação', leads: 16, scheduled: 12, realized: 4, sales: 1, investment: 0, note: '' },
+    { name: 'Influencer', leads: 4, scheduled: 3, realized: 1, sales: 0, investment: 0, note: '' },
+    { name: 'Instagram Orgânico', leads: 98, scheduled: 55, realized: 21, sales: 10, investment: 0, note: '' },
     { name: 'Tráfego Pago Google', leads: 7, scheduled: 2, realized: 4, sales: 0, investment: 0, note: '200% de reunião realizada no PBIX; requer análise de coorte/data.' },
-    { name: 'Tráfego Pago Meta', leads: 442, scheduled: 16, realized: 10, sales: 0, investment: 7605.74 },
+    { name: 'Tráfego Pago Meta', leads: 442, scheduled: 16, realized: 10, sales: 0, investment: 7605.74, note: '' },
   ],
   sdrs: [
     { name: 'Raissa Silveira', leads: 138, scheduled: 28, realized: 3, sales: 2 },
