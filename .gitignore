@@ -43,3 +43,17 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Security: all environment files and local credentials are private.
+.env*
+!.env.example
+!.env.local.example
+!.env.*.example
+.dev.vars*
+*.key
+*.p12
+*.pfx
+*.jks
+credentials.json
+service-account*.json
+gitleaks-report.*

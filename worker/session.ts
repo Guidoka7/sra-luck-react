@@ -33,8 +33,10 @@ async function assinarPayload(payload: Record<string, unknown>, secret: string):
 }
 
 async function verificarPayload<T extends object>(token: string | null | undefined, secret: string, maxAgeSeconds: number): Promise<T | null> {
-  if (!token) return null;
-  const [payloadStr, signature] = token.split(".");
+  if (!token || token.length > 8192) return null;
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [payloadStr, signature] = parts;
   if (!payloadStr || !signature) return null;
   const expected = await hmac(payloadStr, secret);
   if (expected.length !== signature.length) return null;
@@ -45,7 +47,8 @@ async function verificarPayload<T extends object>(token: string | null | undefin
   if (mismatch !== 0) return null;
   try {
     const payload = JSON.parse(base64urlDecode(payloadStr)) as T & { iat?: number };
-    if (!Number.isFinite(payload.iat) || Date.now() - payload.iat! > maxAgeSeconds * 1000) return null;
+    const now = Date.now();
+    if (!Number.isFinite(payload.iat) || payload.iat! <= 0 || payload.iat! > now + 300_000 || now - payload.iat! > maxAgeSeconds * 1000) return null;
     return payload;
   } catch {
     return null;
