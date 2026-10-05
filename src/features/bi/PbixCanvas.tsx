@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { BarChart3, Database, Maximize2, X } from 'lucide-react';
 import { PBIX_REPORT, type ReportPage, type ReportVisual } from './report-contract';
 import { COMMERCIAL_CAPTURE, PBIX_HISTORY, historicalMetricFor, historyStatsForPage } from './pbix-history';
 import styles from './AdminBi.module.css';
 import extra from './PbixWorkspace.module.css';
 import commercial from './CommercialPbix.module.css';
+import original from './PbixOriginalPage.module.css';
 import { BiDialog } from './BiDialog';
 
 const cardTypes=new Set(['card','cardVisual','multiRowCard']);
@@ -128,20 +129,45 @@ function CommercialPbixLayout() {
  </div>;
 }
 
+function visualBoxStyle(page:ReportPage,visual:ReportVisual):CSSProperties {
+ const p=visual.position;
+ return {left:`${p.x/page.width*100}%`,top:`${p.y/page.height*100}%`,width:`${p.width/page.width*100}%`,height:`${p.height/page.height*100}%`};
+}
+
+function genericBars(count:number) {
+ return Array.from({length:Math.max(4,Math.min(10,count))},(_,index)=>26+((index*37)%69));
+}
+
+function OriginalVisual({page,visual}:{page:ReportPage;visual:ReportVisual}) {
+ const metric=historicalMetricFor(page.label,visual.title);
+ const fields=[...new Set(visual.fields.map(field=>field.label))];
+ const type=visual.type;
+ const style=visualBoxStyle(page,visual);
+ if(type==='slicer') return <section className={`${original.visual} ${original.slicer}`} style={style}><span>{visual.title}</span><div><b>{fields[0]??'Filtro'}</b><small>▾</small></div></section>;
+ if(cardTypes.has(type)) return <section className={`${original.visual} ${original.card} ${metric?original.cardLoaded:''}`} style={style}><span>{visual.title}</span><strong>{metric?.display??'—'}</strong><small>{metric?.note??'valor histórico ainda não recuperado'}</small></section>;
+ if(tableTypes.has(type)) return <section className={original.visual} style={style}><header className={original.visualHeader}><div><strong>{visual.title}</strong><small>Tabela</small></div></header><div className={original.tableBody}><table><thead><tr>{fields.slice(0,7).map(field=><th key={field}>{field}</th>)}</tr></thead><tbody className={original.emptyRows}>{Array.from({length:4},(_,row)=><tr key={row}>{fields.slice(0,7).map(field=><td key={`${row}-${field}`}>—</td>)}</tr>)}</tbody></table></div><div className={original.note}>Estrutura e posição preservadas do PBIX; linhas históricas ainda não recuperadas.</div></section>;
+ if(type.toLowerCase().includes('donut')||type.toLowerCase().includes('pie')) return <section className={original.visual} style={style}><header className={original.visualHeader}><div><strong>{visual.title}</strong><small>{type}</small></div></header><div className={original.donutBody}><div className={original.donut}/></div><div className={original.legend}>{fields.map(field=><span key={field}>{field}</span>)}</div></section>;
+ if(type.toLowerCase().includes('funnel')) return <section className={original.visual} style={style}><header className={original.visualHeader}><div><strong>{visual.title}</strong><small>{type}</small></div></header><div className={original.funnelBody}>{[100,78,56,37].map(width=><i key={width} style={{width:`${width}%`}}/>)}</div><div className={original.legend}>{fields.map(field=><span key={field}>{field}</span>)}</div></section>;
+ const bars=genericBars(fields.length+3);
+ return <section className={original.visual} style={style}><header className={original.visualHeader}><div><strong>{visual.title}</strong><small>{type}</small></div></header><div className={original.chartBody}><div className={original.chartGrid}/><div className={original.chartBars}>{bars.map((height,index)=><i key={index} style={{height:`${height}%`}}/>)}</div><div className={original.chartFoot}>{fields.join(' · ')||'Visual do PBIX'}</div></div></section>;
+}
+
+function OriginalPbixPage({page}:{page:ReportPage}) {
+ const canvasHeight=Math.max(620,Math.round(1120*(page.height/page.width)));
+ const slicers=page.visuals.filter(v=>v.type==='slicer').length;
+ const cards=page.visuals.filter(v=>cardTypes.has(v.type)).length;
+ const tables=page.visuals.filter(v=>tableTypes.has(v.type)).length;
+ const charts=page.visuals.length-slicers-cards-tables;
+ return <section>
+  <header className={original.pageInfo}><div><span>LAYOUT ORIGINAL DO PBIX</span><h3>{page.label}</h3><p>{page.visuals.length} objetos reproduzidos pela posição original do relatório: cards, filtros, tabelas e gráficos.</p></div><small>{cards} cards · {charts} gráficos · {tables} tabelas · {slicers} filtros</small></header>
+  <div className={original.viewport}><div className={original.canvas} style={{height:canvasHeight}}>{page.visuals.map(visual=><OriginalVisual key={visual.id} page={page} visual={visual}/>)}</div></div>
+ </section>;
+}
+
 export function PbixCanvas({page,collectionLabel,onNavigate}:{page:ReportPage;collectionLabel:string;onNavigate:(id:string)=>void}) {
  void collectionLabel;
  const [expanded,setExpanded]=useState<ReportVisual|null>(null);
- const cards=page.visuals.filter(v=>cardTypes.has(v.type));
- const visuals=page.visuals.filter(v=>!cardTypes.has(v.type)&&v.type!=='slicer');
- const slicers=[...new Set(page.visuals.filter(v=>v.type==='slicer').flatMap(v=>v.fields.map(f=>f.label)))];
- const tables=visuals.filter(v=>tableTypes.has(v.type));
- const charts=visuals.filter(v=>!tableTypes.has(v.type));
  const isCommercial=page.label==='Comercial';
- const visibleCards=cards.slice(0,6);
- const additionalCards=cards.slice(6);
- const primaryCharts=charts.slice(0,4);
- const primaryTables=tables.slice(0,2);
- const secondary=[...charts.slice(4),...tables.slice(2)];
  const stats=historyStatsForPage(page.label);
  const detail=PBIX_REPORT.pages.find(p=>p.label===(page.label==='Comercial'?'Detalhe dos Pipelines':'detalhe venda'));
  return <>
@@ -150,13 +176,7 @@ export function PbixCanvas({page,collectionLabel,onNavigate}:{page:ReportPage;co
    <div className={extra.snapshotStats}>{stats.map(stat=><div key={`${stat.label}-${stat.source}`}><strong>{stat.value}</strong><span>{stat.label}</span><small>{stat.source}</small></div>)}</div>
   </section>
 
-  {isCommercial?<CommercialPbixLayout/>:<>
-   {slicers.length>0&&<details className={extra.compactDetails}><summary>Filtros originais desta página</summary><p>{slicers.join(' · ')}</p></details>}
-   {visibleCards.length>0&&<section className={extra.analysisSection} aria-labelledby={`kpis-${page.id}`}><header className={extra.sectionHeading}><div><span>RESUMO</span><h3 id={`kpis-${page.id}`}>Indicadores principais</h3></div><p>Estrutura preservada do PBIX; cálculos sendo portados sobre o histórico.</p></header><div className={extra.kpiRibbon}>{visibleCards.map(visual=><Kpi key={visual.id} visual={visual} pageLabel={page.label}/>)}</div>{additionalCards.length>0&&<details className={extra.moreBlock}><summary>Indicadores adicionais ({additionalCards.length})</summary><div className={extra.kpiRibbon}>{additionalCards.map(visual=><Kpi key={visual.id} visual={visual} pageLabel={page.label}/>)}</div></details>}</section>}
-   {primaryCharts.length>0&&<section className={extra.analysisSection} aria-labelledby={`analysis-${page.id}`}><header className={extra.sectionHeading}><div><span>ANÁLISES</span><h3 id={`analysis-${page.id}`}>Visão analítica</h3></div></header><div className={extra.organizedGrid}>{primaryCharts.map(visual=><Visual key={visual.id} visual={visual} onExpand={()=>setExpanded(visual)}/>)}</div></section>}
-   {primaryTables.length>0&&<section className={extra.analysisSection} aria-labelledby={`detail-${page.id}`}><header className={extra.sectionHeading}><div><span>DETALHAMENTO</span><h3 id={`detail-${page.id}`}>Tabelas do relatório</h3></div></header><div className={extra.tableStack}>{primaryTables.map(visual=><Visual key={visual.id} visual={visual} onExpand={()=>setExpanded(visual)}/>)}</div></section>}
-   {secondary.length>0&&<details className={extra.secondaryBlock}><summary>Outras análises desta página ({secondary.length})</summary><div className={extra.organizedGrid}>{secondary.map(visual=><Visual key={visual.id} visual={visual} onExpand={()=>setExpanded(visual)}/>)}</div></details>}
-  </>}
+  {isCommercial?<CommercialPbixLayout/>:<OriginalPbixPage page={page}/>} 
 
   {['Dashboard','Comercial','Marketing v2'].includes(page.label)&&detail&&<button type="button" className={extra.detailLink} onClick={()=>onNavigate(detail.id)}>{page.label==='Comercial'?'Abrir detalhe dos pipelines':'Abrir detalhe de venda'}</button>}
   {page.hidden&&<button type="button" className={extra.detailLink} onClick={()=>onNavigate(PBIX_REPORT.pages.find(p=>p.label==='Comercial')!.id)}>Voltar ao Comercial</button>}
