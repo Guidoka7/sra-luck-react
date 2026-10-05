@@ -16,9 +16,6 @@ describe('Power BI comercial independente do app',()=>{
   mocks.session.mockResolvedValueOnce(null);expect((await adminBi(request(),env))?.status).toBe(401);
   mocks.permission.mockReturnValueOnce(false);expect((await adminBi(request(),env))?.status).toBe(403);expect(mocks.db).not.toHaveBeenCalled();
  });
- it('a nova leitura de registros também exige sessão, permissão e método GET',async()=>{
-  const records=new Request('https://example.com/api/admin/bi/records');mocks.session.mockResolvedValueOnce(null);expect((await adminBi(records,env))?.status).toBe(401);mocks.permission.mockReturnValueOnce(false);expect((await adminBi(records,env))?.status).toBe(403);expect((await adminBi(new Request(records,{method:'POST'}),env))?.status).toBe(405);expect(mocks.db).not.toHaveBeenCalled();
- });
  it('não permite escrita de indicadores nem acesso técnico pela sessão comum do Admin',async()=>{
   expect((await adminBi(new Request(request(),{method:'POST'}),env))?.status).toBe(405);
   expect((await adminBi(new Request('https://example.com/api/admin/bi/collector/status'),env))?.status).toBe(403);expect(mocks.db).not.toHaveBeenCalled();

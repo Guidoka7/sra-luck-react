@@ -1,4 +1,6 @@
+import { biCollector } from './bi-collector';
 import { biRecords } from './bi-records';
+import { isDevConsoleSyntheticAdminId } from './dev-console-auth';
 import { createServiceSupabaseClient, type Env } from './supabase';
 import { getCookie, verificarTokenAdmin } from './session';
 import { buscarColaboradorAdminAtivo, temPermissaoAdmin, PERMISSOES_ADMIN } from './admin-auth';
@@ -14,7 +16,8 @@ export async function adminBi(request:Request,env:Env):Promise<Response|null>{
   const actor=await buscarColaboradorAdminAtivo(session.adminId,env);
   if(!actor||!temPermissaoAdmin(actor,PERMISSOES_ADMIN.RELATORIOS_VISUALIZAR))return json({erro:'Seu perfil não tem permissão para visualizar o Power BI comercial.'},403);
   if(path.startsWith('/api/admin/bi/collector/')) {
-    return json({erro:'A coleta é controlada exclusivamente pelo Console de integrações.'},403);
+    if(!isDevConsoleSyntheticAdminId(session.adminId))return json({erro:'A coleta é controlada exclusivamente pelo painel Dev.'},403);
+    return biCollector(request,env,session.adminId);
   }
   if(request.method!=='GET')return json({erro:'Método não permitido.'},405);
   if(path==='/api/admin/bi/records')return biRecords(request,env);

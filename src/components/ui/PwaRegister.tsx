@@ -15,20 +15,19 @@ export function PwaRegister() {
     const areaPwa = areaCliente || pathname.startsWith("/equipe");
     if (!areaPwa) return;
 
-    let manifestLink = document.querySelector<HTMLLinkElement>(
-      'link[data-sra-luck-client-manifest="true"]',
-    );
+    // Mantém UM único manifest no documento. Antes havia um manifest estático
+    // no index.html e outro criado aqui, o que podia deixar o Chrome com duas
+    // referências concorrentes durante a checagem de instalabilidade.
+    let manifestLink = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
     if (!manifestLink) {
       manifestLink = document.createElement("link");
       manifestLink.rel = "manifest";
-      manifestLink.href = "/simulador-iphone.webmanifest";
-      manifestLink.dataset.sraLuckClientManifest = "true";
       document.head.appendChild(manifestLink);
     }
+    manifestLink.href = "/simulador-iphone.webmanifest";
+    manifestLink.dataset.sraLuckClientManifest = "true";
 
-    let appleTitle = document.querySelector<HTMLMetaElement>(
-      'meta[data-sra-luck-client-pwa="title"]',
-    );
+    let appleTitle = document.querySelector<HTMLMetaElement>('meta[data-sra-luck-client-pwa="title"]');
     if (!appleTitle) {
       appleTitle = document.createElement("meta");
       appleTitle.name = "apple-mobile-web-app-title";
@@ -38,11 +37,8 @@ export function PwaRegister() {
     }
 
     if (!("serviceWorker" in navigator)) return;
-
     let ativo = true;
-    const avisar = () => {
-      if (ativo) window.dispatchEvent(new Event("sra-luck-pwa-ready"));
-    };
+    const avisar = () => { if (ativo) window.dispatchEvent(new Event("sra-luck-pwa-ready")); };
 
     navigator.serviceWorker
       .register("/simulador-iphone-sw.js", { scope: "/", updateViaCache: "none" })
@@ -50,39 +46,21 @@ export function PwaRegister() {
         try {
           await registration.update();
         } catch (error) {
-          registrarErro({
-            mensagem: error instanceof Error ? error.message : "Falha ao atualizar Service Worker",
-            nivel: "warn",
-            codigo: "PWA_SW_UPDATE_FAILED",
-            action: "pwa.service_worker.update",
-          });
+          registrarErro({ mensagem: error instanceof Error ? error.message : "Falha ao atualizar Service Worker", nivel: "warn", codigo: "PWA_SW_UPDATE_FAILED", action: "pwa.service_worker.update" });
         }
-
         try {
           await navigator.serviceWorker.ready;
         } catch (error) {
-          registrarErro({
-            mensagem: error instanceof Error ? error.message : "Service Worker não ficou pronto",
-            nivel: "warn",
-            codigo: "PWA_SW_READY_FAILED",
-            action: "pwa.service_worker.ready",
-          });
+          registrarErro({ mensagem: error instanceof Error ? error.message : "Service Worker não ficou pronto", nivel: "warn", codigo: "PWA_SW_READY_FAILED", action: "pwa.service_worker.ready" });
         }
-
         avisar();
       })
       .catch((error) => {
-        registrarErro({
-          mensagem: error instanceof Error ? error.message : "Falha ao registrar Service Worker",
-          nivel: "error",
-          codigo: "PWA_SW_REGISTER_FAILED",
-          action: "pwa.service_worker.register",
-        });
+        registrarErro({ mensagem: error instanceof Error ? error.message : "Falha ao registrar Service Worker", nivel: "error", codigo: "PWA_SW_REGISTER_FAILED", action: "pwa.service_worker.register" });
       });
 
     const onControllerChange = () => avisar();
     navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
-
     return () => {
       ativo = false;
       navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
@@ -92,9 +70,10 @@ export function PwaRegister() {
   if (!areaCliente) return null;
 
   return (
-    <div className="mx-auto w-full max-w-[30rem] px-4 pt-3">
+    <>
+      {/* Os dois convites abrem como folha modal (convite-app.css): nunca empurram a tela. */}
       <PwaInstallPrompt />
       <AtivarNotificacoesPush />
-    </div>
+    </>
   );
 }

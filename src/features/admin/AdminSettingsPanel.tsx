@@ -31,7 +31,7 @@ interface ConfiguracoesData extends Record<string, unknown> {
 type Feedback = { tone: "ok" | "error"; text: string } | null;
 const MAX_QR = 1.5 * 1024 * 1024;
 const DESCONTOS = [0, 5, 10, 15, 20, 25, 30];
-type CardId = "company" | "identity" | "pix" | "prefs" | "agenda";
+type CardId = "company" | "identity" | "pix" | "prefs";
 
 async function responseJson<T>(response: Response): Promise<T> {
   const body = await response.json().catch(() => ({}));
@@ -85,8 +85,10 @@ export function AdminSettingsPanel() {
       const data = await responseJson<{ configuracoes?: ConfiguracoesData }>(response);
       if (data.configuracoes) setConfig(data.configuracoes);
       setFeedback({ tone: "ok", text: "Configurações salvas com sucesso." });
+      return true;
     } catch (error) {
       setFeedback({ tone: "error", text: error instanceof Error ? error.message : "Não foi possível salvar as configurações." });
+      return false;
     } finally {
       setSaving(null);
     }
@@ -106,29 +108,27 @@ export function AdminSettingsPanel() {
   }
 
   async function saveAppearance() {
-    const normalized = salvarPaletaLocal(palette);
+    const normalized = normalizarPaleta(palette);
     setPalette(normalized);
-    await patchConfig("appearance", { temaCorPrimaria: normalized.primary, temaCorSecundaria: normalized.accent, temaCorDestaque: normalized.highlight });
+    const salvo = await patchConfig("appearance", { temaCorPrimaria: normalized.primary, temaCorSecundaria: normalized.accent, temaCorDestaque: normalized.highlight });
+    if (salvo) salvarPaletaLocal(normalized);
   }
 
   if (loading && !config) return <div style={{ padding: 40, textAlign: "center", fontSize: 12, color: "var(--soft)" }}>Carregando configurações…</div>;
 
   const c = config ?? {};
-  const locked = Boolean(c.agenda_liberacao_financeira_bloqueada);
-
   const cards: { id: CardId; icon: string; iconBg: string; iconColor: string; title: string; sub: string; rows: [string, string][] }[] = [
     { id: "company", icon: "⌂", iconBg: "var(--robg)", iconColor: "var(--bg)", title: "Perfil da empresa", sub: "Informações institucionais", rows: [["Empresa", String(c.nome_clinica ?? "Sra. Luck")], ["Telefone", String(c.telefone_contato ?? "—")], ["WhatsApp", String(c.whatsapp_contato ?? "—")]] },
     { id: "identity", icon: "◈", iconBg: "var(--gobg)", iconColor: "var(--gold)", title: "Aparência do painel", sub: "Tema e cores administrativas", rows: [["Tema", theme === "dark" ? "Escuro" : "Claro"], ["Cor principal", palette.primary], ["Destaque", palette.highlight]] },
     { id: "pix", icon: "Pix", iconBg: "var(--okbg)", iconColor: "var(--ok)", title: "Recebimentos · Chave PIX", sub: "Chave utilizada nas operações permitidas", rows: [["Chave", String(c.pix_chave || "Não configurada")], ["Desconto", `${Number(c.pix_desconto_percentual ?? 0)}%`], ["QR Code", c.pix_qrcode_base64 ? "Carregado" : "Não enviado"]] },
-    { id: "prefs", icon: "⚙", iconBg: "var(--bluebg)", iconColor: "var(--blue)", title: "Preferências do sistema", sub: "Comportamentos administrativos", rows: [["Limite orçamentário", new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(c.meta_orcamento_mensal ?? 0))], ["Fuso", "America/Sao_Paulo"], ["Moeda", "BRL"]] },
-    { id: "agenda", icon: locked ? "🔒" : "✓", iconBg: locked ? "var(--badbg)" : "var(--okbg)", iconColor: locked ? "var(--bad)" : "var(--ok)", title: "Agenda financeira", sub: "Controle global das liberações", rows: [["Estado", locked ? "Pausada" : "Ativa"], ["Descrição", locked ? "Novas liberações bloqueadas" : "Fluxo disponível"]] },
+    { id: "prefs", icon: "⚙", iconBg: "var(--bluebg)", iconColor: "var(--blue)", title: "Preferências institucionais", sub: "Mensagem, fuso e moeda do sistema", rows: [["Mensagem executiva", String(c.frase_sonho || "Não configurada")], ["Fuso", "America/Sao_Paulo"], ["Moeda", "BRL"]] },
   ];
 
   return <div>
     {feedback && <div style={{ marginBottom: 12, borderRadius: 9, border: `1px solid ${feedback.tone === "ok" ? "var(--okbg)" : "var(--badbg)"}`, background: feedback.tone === "ok" ? "var(--okbg)" : "var(--badbg)", color: feedback.tone === "ok" ? "var(--ok)" : "var(--bad)", padding: "8px 12px", fontSize: 11 }}>{feedback.text}</div>}
 
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(330px,1fr))", gap: 12 }} className="zip-animate-fade-in">
-      {cards.map((card) => <div key={card.id} onClick={() => setDrawer(card.id)} className="zip-row-hover" style={{ border: "1px solid var(--line)", background: "var(--panel)", borderRadius: 14, padding: "15px 16px", boxShadow: "0 14px 34px -31px rgba(122,38,50,.34)", cursor: "pointer", minHeight: 138 }}>
+      {cards.map((card) => <div key={card.id} onClick={() => setDrawer(card.id)} className="zip-row-hover" style={{ border: "1px solid var(--line)", background: "var(--panel)", borderRadius: 14, padding: "15px 16px", boxShadow: "var(--panel-shadow)", cursor: "pointer", minHeight: 138 }}>
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
             <div style={{ width: 34, height: 34, borderRadius: 10, background: card.iconBg, display: "grid", placeItems: "center", color: card.iconColor, fontSize: card.icon.length > 1 ? 9 : 15, fontWeight: 800 }}>{card.icon}</div>
@@ -146,7 +146,7 @@ export function AdminSettingsPanel() {
     </div>
 
     {drawer && <>
-      <div className="zip-animate-fade-in" style={{ position: "fixed", inset: 0, background: "rgba(30,12,16,.42)", zIndex: 60 }} onClick={() => setDrawer(null)} />
+      <div className="zip-animate-fade-in" style={{ position: "fixed", inset: 0, background: "var(--overlay-bg)", zIndex: 60 }} onClick={() => setDrawer(null)} />
       <aside className="zip-animate-slide-in" style={{ position: "fixed", top: 0, right: 0, bottom: 0, zIndex: 61, width: "min(396px,100vw)", background: "var(--s0)", borderLeft: "1px solid var(--line)", boxShadow: "var(--sh)", overflowY: "auto" }}>
         <div style={{ padding: "14px 15px 12px", borderBottom: "1px solid var(--line)", display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
           <div><div style={{ fontSize: 8.5, fontWeight: 700, letterSpacing: ".18em", textTransform: "uppercase", color: "var(--rose)" }}>Configuração</div><h2 style={{ fontSize: 16, marginTop: 4, lineHeight: 1.25 }}>{cards.find((c2) => c2.id === drawer)?.title}</h2></div>
@@ -157,7 +157,7 @@ export function AdminSettingsPanel() {
           <div><label style={fieldLabel}>Nome da empresa</label><input style={fieldInput} value={String(c.nome_clinica ?? "")} onChange={(e) => update("nome_clinica", e.target.value)} /></div>
           <div><label style={fieldLabel}>Telefone</label><input style={fieldInput} value={String(c.telefone_contato ?? "")} onChange={(e) => update("telefone_contato", e.target.value)} /></div>
           <div><label style={fieldLabel}>WhatsApp</label><input style={fieldInput} value={String(c.whatsapp_contato ?? "")} onChange={(e) => update("whatsapp_contato", e.target.value)} /></div>
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 7 }}><button onClick={() => setDrawer(null)} style={{ height: 32, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 9, background: "var(--s0)", color: "var(--soft)", fontSize: 11, fontWeight: 700 }}>Cancelar</button><button disabled={saving === "identity"} onClick={() => void patchConfig("identity", { nomeClinica: c.nome_clinica ?? "Sra. Luck", telefoneContato: c.telefone_contato ?? "", whatsappContato: c.whatsapp_contato ?? "", metaOrcamentoMensal: c.meta_orcamento_mensal ?? 0, fraseSonho: c.frase_sonho ?? "" })} style={{ height: 32, padding: "0 13px", border: "1px solid var(--bg)", borderRadius: 9, background: "var(--bg)", color: "#FFFDFC", fontSize: 11, fontWeight: 700 }}>{saving === "identity" ? "Salvando…" : "Salvar alterações"}</button></div>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 7 }}><button onClick={() => setDrawer(null)} style={{ height: 32, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 9, background: "var(--s0)", color: "var(--soft)", fontSize: 11, fontWeight: 700 }}>Cancelar</button><button disabled={saving === "company"} onClick={() => void patchConfig("company", { nomeClinica: c.nome_clinica ?? "Sra. Luck", telefoneContato: c.telefone_contato ?? "", whatsappContato: c.whatsapp_contato ?? "" })} style={{ height: 32, padding: "0 13px", border: "1px solid var(--bg)", borderRadius: 9, background: "var(--bg)", color: "var(--on-accent)", fontSize: 11, fontWeight: 700 }}>{saving === "company" ? "Salvando…" : "Salvar alterações"}</button></div>
         </div>}
 
         {drawer === "identity" && <div style={{ padding: "14px 15px", display: "flex", flexDirection: "column", gap: 12 }}>
@@ -171,11 +171,11 @@ export function AdminSettingsPanel() {
           {([["primary", "Cor principal"], ["accent", "Cor secundária"], ["highlight", "Destaque"]] as const).map(([key, label]) => <div key={key}>
             <label style={fieldLabel}>{label}</label>
             <div style={{ display: "flex", gap: 7 }}>
-              <input type="color" value={palette[key]} onChange={(e) => { const next = { ...palette, [key]: e.target.value }; setPalette(next); salvarPaletaLocal(next); }} style={{ width: 34, height: 34, border: "1px solid var(--line)", borderRadius: 8, background: "var(--s0)" }} />
+              <input type="color" value={palette[key]} onChange={(e) => setPalette({ ...palette, [key]: e.target.value })} style={{ width: 34, height: 34, border: "1px solid var(--line)", borderRadius: 8, background: "var(--s0)" }} />
               <input style={{ ...fieldInput, flex: 1 }} value={palette[key]} onChange={(e) => setPalette({ ...palette, [key]: e.target.value })} />
             </div>
           </div>)}
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 7 }}><button onClick={() => { setPalette(DEFAULT_ADMIN_PALETTE); salvarPaletaLocal(DEFAULT_ADMIN_PALETTE); }} style={{ height: 32, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 9, background: "var(--s0)", color: "var(--soft)", fontSize: 11, fontWeight: 700 }}>Restaurar padrão</button><button disabled={saving === "appearance"} onClick={() => void saveAppearance()} style={{ height: 32, padding: "0 13px", border: "1px solid var(--bg)", borderRadius: 9, background: "var(--bg)", color: "#FFFDFC", fontSize: 11, fontWeight: 700 }}>{saving === "appearance" ? "Salvando…" : "Salvar aparência"}</button></div>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 7 }}><button onClick={() => setPalette(DEFAULT_ADMIN_PALETTE)} style={{ height: 32, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 9, background: "var(--s0)", color: "var(--soft)", fontSize: 11, fontWeight: 700 }}>Restaurar padrão</button><button disabled={saving === "appearance"} onClick={() => void saveAppearance()} style={{ height: 32, padding: "0 13px", border: "1px solid var(--bg)", borderRadius: 9, background: "var(--bg)", color: "var(--on-accent)", fontSize: 11, fontWeight: 700 }}>{saving === "appearance" ? "Salvando…" : "Salvar aparência"}</button></div>
         </div>}
 
         {drawer === "pix" && <div style={{ padding: "14px 15px", display: "flex", flexDirection: "column", gap: 10 }}>
@@ -186,20 +186,15 @@ export function AdminSettingsPanel() {
             {c.pix_qrcode_base64 ? <div style={{ display: "flex", alignItems: "center", gap: 10 }}><img src={String(c.pix_qrcode_base64)} alt="QR PIX" style={{ width: 56, height: 56, borderRadius: 8, border: "1px solid var(--line)" }} /><div style={{ display: "flex", gap: 6 }}><button onClick={() => fileRef.current?.click()} style={{ height: 30, padding: "0 10px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--s0)", fontSize: 10, fontWeight: 700 }}>Trocar</button><button onClick={() => update("pix_qrcode_base64", "")} style={{ height: 30, padding: "0 10px", border: "1px solid var(--badbg)", borderRadius: 8, background: "var(--badbg)", color: "var(--bad)", fontSize: 10, fontWeight: 700 }}>Remover</button></div></div> : <button onClick={() => fileRef.current?.click()} style={{ width: "100%", height: 60, border: "1px dashed var(--line)", borderRadius: 10, background: "var(--s1)", fontSize: 11, fontWeight: 700, color: "var(--bg)" }}>+ Adicionar QR Code do PIX</button>}
             <input ref={fileRef} type="file" hidden accept="image/png,image/jpeg,image/webp" onChange={(e) => selectQr(e.target.files?.[0] ?? null)} />
           </div>
-          <div style={{ display: "flex", justifyContent: "flex-end" }}><button disabled={saving === "payments"} onClick={() => void patchConfig("payments", { pixChave: c.pix_chave ?? "", pixQrCodeBase64: c.pix_qrcode_base64 ?? "", pixDescontoPercentual: c.pix_desconto_percentual ?? 0, whatsappContato: c.whatsapp_contato ?? "", telefoneContato: c.telefone_contato ?? "" })} style={{ height: 32, padding: "0 13px", border: "1px solid var(--bg)", borderRadius: 9, background: "var(--bg)", color: "#FFFDFC", fontSize: 11, fontWeight: 700 }}>{saving === "payments" ? "Salvando…" : "Salvar alterações"}</button></div>
+          <div style={{ display: "flex", justifyContent: "flex-end" }}><button disabled={saving === "payments"} onClick={() => void patchConfig("payments", { pixChave: c.pix_chave ?? "", pixQrCodeBase64: c.pix_qrcode_base64 ?? "", pixDescontoPercentual: c.pix_desconto_percentual ?? 0 })} style={{ height: 32, padding: "0 13px", border: "1px solid var(--bg)", borderRadius: 9, background: "var(--bg)", color: "var(--on-accent)", fontSize: 11, fontWeight: 700 }}>{saving === "payments" ? "Salvando…" : "Salvar alterações"}</button></div>
         </div>}
 
         {drawer === "prefs" && <div style={{ padding: "14px 15px", display: "flex", flexDirection: "column", gap: 10 }}>
-          <div><label style={fieldLabel}>Limite orçamentário mensal</label><input type="number" min="0" step="0.01" style={fieldInput} value={Number(c.meta_orcamento_mensal ?? 0)} onChange={(e) => update("meta_orcamento_mensal", Number(e.target.value))} /></div>
           <div><label style={fieldLabel}>Mensagem executiva</label><textarea style={{ ...fieldInput, height: "auto", padding: 9 }} rows={4} value={String(c.frase_sonho ?? "")} onChange={(e) => update("frase_sonho", e.target.value)} /></div>
           <div><label style={fieldLabel}>Fuso horário</label><input style={fieldInput} value="America/Sao_Paulo" disabled /></div>
-          <div style={{ display: "flex", justifyContent: "flex-end" }}><button disabled={saving === "identity"} onClick={() => void patchConfig("identity", { nomeClinica: c.nome_clinica ?? "Sra. Luck", metaOrcamentoMensal: c.meta_orcamento_mensal ?? 0, fraseSonho: c.frase_sonho ?? "" })} style={{ height: 32, padding: "0 13px", border: "1px solid var(--bg)", borderRadius: 9, background: "var(--bg)", color: "#FFFDFC", fontSize: 11, fontWeight: 700 }}>{saving === "identity" ? "Salvando…" : "Salvar alterações"}</button></div>
+          <div style={{ display: "flex", justifyContent: "flex-end" }}><button disabled={saving === "preferences"} onClick={() => void patchConfig("preferences", { fraseSonho: c.frase_sonho ?? "" })} style={{ height: 32, padding: "0 13px", border: "1px solid var(--bg)", borderRadius: 9, background: "var(--bg)", color: "var(--on-accent)", fontSize: 11, fontWeight: 700 }}>{saving === "company" ? "Salvando…" : "Salvar alterações"}</button></div>
         </div>}
 
-        {drawer === "agenda" && <div style={{ padding: "14px 15px", display: "flex", flexDirection: "column", gap: 12 }}>
-          <div style={{ border: "1px solid var(--line)", background: locked ? "var(--badbg)" : "var(--okbg)", borderRadius: 10, padding: 12, fontSize: 11.5, color: "var(--ink)", lineHeight: 1.5 }}>{locked ? "Novas liberações estão temporariamente bloqueadas." : "O fluxo de liberações está disponível normalmente."}</div>
-          <button disabled={saving === "agenda"} onClick={() => void patchConfig("agenda", { agendaLiberacaoFinanceiraBloqueada: !locked })} style={{ height: 34, border: `1px solid ${locked ? "var(--bg)" : "var(--bad)"}`, borderRadius: 9, background: locked ? "var(--bg)" : "var(--s0)", color: locked ? "#FFFDFC" : "var(--bad)", fontSize: 11, fontWeight: 700 }}>{saving === "agenda" ? "Atualizando…" : locked ? "Reabrir agenda" : "Pausar agenda"}</button>
-        </div>}
       </aside>
     </>}
   </div>;

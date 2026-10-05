@@ -1,3 +1,4 @@
+import { prazoLiberacaoDiasUteis } from "@/lib/clienteAgenda";
 import type { ElementType } from "react";
 import { Calendar, Clock3, CreditCard, FileSignature, HeartHandshake, PartyPopper, Sparkles } from "lucide-react";
 import { formatarDataLonga } from "./utils";
@@ -24,6 +25,42 @@ export interface JourneyStepsInput {
   cirurgiaRealizada: boolean;
   previsaoLiberacaoFinanceira?: string | null;
   agendaCirurgicaLiberarEm?: string | null;
+}
+
+/**
+ * Estado real do processo, independente de quem está olhando. O app da
+ * cliente e o drawer administrativo montam este snapshot a partir das suas
+ * APIs e passam pelo mesmo `journeyInputFromProcess`, para que a Jornada seja
+ * exatamente a mesma nos dois lados.
+ */
+export interface JourneyProcessSnapshot {
+  percentualPagamento: number;
+  percentualAtingido: boolean;
+  statusRevisao: JourneyStepsInput["statusRevisao"];
+  custeioStatus: JourneyStepsInput["custeioStatus"];
+  temAgendamentoTermos: boolean;
+  comparecimentoConfirmado: boolean;
+  processoConcluido: boolean;
+  agendaCirurgicaLiberadaEm: string | null;
+  dataCirurgia: string | null;
+  cirurgiaRealizada: boolean;
+}
+
+export function journeyInputFromProcess(s: JourneyProcessSnapshot): JourneyStepsInput {
+  return {
+    percentualPagamento: s.percentualPagamento,
+    percentualAtingido: s.percentualAtingido,
+    statusRevisao: s.statusRevisao,
+    custeioStatus: s.custeioStatus,
+    agendada: s.temAgendamentoTermos,
+    termosAssinados: s.comparecimentoConfirmado || s.processoConcluido,
+    // Depois de escolhida a data da cirurgia a agenda continua liberada.
+    agendaCirurgicaLiberada: Boolean(s.agendaCirurgicaLiberadaEm) || Boolean(s.dataCirurgia),
+    cirurgiaAgendada: Boolean(s.dataCirurgia),
+    cirurgiaRealizada: s.cirurgiaRealizada,
+    previsaoLiberacaoFinanceira: s.dataCirurgia,
+    agendaCirurgicaLiberarEm: s.agendaCirurgicaLiberadaEm,
+  };
 }
 
 /**
@@ -107,11 +144,11 @@ export function deriveJourneySteps({
       id: "liberacao-cirurgica", title: "Liberação da agenda da cirurgia", icon: Clock3,
       status: agendaCirurgicaLiberada ? "done" : termosAssinados ? "current" : "upcoming",
       description: !termosAssinados
-        ? "Depois da assinatura e da quitação do saldo, sua agenda da cirurgia é liberada (prazo máximo de até 90 dias, podendo ocorrer antes)."
+        ? `Depois da assinatura dos termos e da quitação do saldo, a liberação da sua agenda da cirurgia é iniciada e ocorre em até ${prazoLiberacaoDiasUteis()} dias úteis.`
         : agendaCirurgicaLiberada
           ? "Agenda da cirurgia liberada para você escolher a data."
           : dataAgendaCirurgicaFormatada
-            ? `Estamos preparando a liberação da sua agenda. Prazo máximo: ${dataAgendaCirurgicaFormatada}.`
+            ? `Estamos preparando a liberação da sua agenda. Previsão: ${dataAgendaCirurgicaFormatada}.`
             : "Estamos preparando a liberação da sua agenda.",
     },
     {

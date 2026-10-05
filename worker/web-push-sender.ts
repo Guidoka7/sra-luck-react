@@ -2,6 +2,23 @@ import { buildPushPayload } from "@block65/webcrypto-web-push";
 import { obterCredencial } from "./integrations-credenciais";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 
+/**
+ * @block65/webcrypto-web-push (via uint8array-extras) codifica o payload
+ * chamando `globalThis.btoa`/`globalThis.atob`. No runtime isolado da Vercel
+ * Edge/Cloudflare Workers essa forma qualificada por `globalThis.` quebra com
+ * "Illegal invocation" (mesmo com VAPID válido) — só a chamada do identificador
+ * global direto funciona. Reexpor como wrapper corrige o envio sem precisar
+ * alterar a dependência de terceiros.
+ */
+if (typeof globalThis.btoa === "function") {
+  const btoaDireto = btoa;
+  globalThis.btoa = (data: string) => btoaDireto(data);
+}
+if (typeof globalThis.atob === "function") {
+  const atobDireto = atob;
+  globalThis.atob = (data: string) => atobDireto(data);
+}
+
 type Db = ReturnType<typeof createServiceSupabaseClient>;
 
 export interface WebPushPayload {
@@ -12,6 +29,8 @@ export interface WebPushPayload {
   notificationId?: string | null;
   installmentId?: string | null;
   action?: string | null;
+  /** Aba do app a abrir ao tocar (agenda, pagamentos, clube, jornada...). */
+  destino?: string | null;
 }
 
 export interface WebPushResultado {
@@ -31,6 +50,24 @@ async function vapid(env: Env) {
   ]);
   if (!subject || !publicKey || !privateKey) return null;
   return { subject, publicKey, privateKey };
+}
+
+function endpointPushPermitido(raw: string) {
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443")) return false;
+    const host = url.hostname.toLowerCase();
+    return host === "fcm.googleapis.com"
+      || host === "android.googleapis.com"
+      || host === "updates.push.services.mozilla.com"
+      || host === "push.services.mozilla.com"
+      || host === "web.push.apple.com"
+      || host.endsWith(".push.services.mozilla.com")
+      || host.endsWith(".notify.windows.com")
+      || host.endsWith(".push.apple.com");
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -72,9 +109,17 @@ export async function enviarWebPushParaCliente(
     notificationId: payload.notificationId ?? null,
     installmentId: payload.installmentId ?? null,
     action: payload.action ?? null,
+    destino: payload.destino ?? null,
   });
 
   for (const subscription of subscriptions ?? []) {
+    if (!endpointPushPermitido(String(subscription.endpoint ?? ""))) {
+      await db.from("web_push_subscriptions").delete().eq("id", subscription.id).eq("cliente_id", clienteId);
+      resultado.removidas += 1;
+      resultado.falhas += 1;
+      resultado.erros.push("Assinatura push inválida removida.");
+      continue;
+    }
     try {
       const requestInit = await buildPushPayload(
         { data, options: { ttl: 60 * 60 * 24 } },
@@ -85,7 +130,7 @@ export async function enviarWebPushParaCliente(
         },
         chaves,
       );
-      const response = await fetch(subscription.endpoint, requestInit);
+      const response = await fetch(subscription.endpoint, { ...requestInit, redirect: "manual" });
       if (response.ok) {
         resultado.enviadas += 1;
         continue;
@@ -99,7 +144,8 @@ export async function enviarWebPushParaCliente(
       resultado.erros.push(`Push HTTP ${response.status}`);
     } catch (erro) {
       resultado.falhas += 1;
-      resultado.erros.push(erro instanceof Error ? erro.message.slice(0, 240) : "Falha ao enviar Web Push.");
+      console.error("Falha ao enviar Web Push:", erro);
+      resultado.erros.push("Falha ao enviar Web Push.");
     }
   }
 

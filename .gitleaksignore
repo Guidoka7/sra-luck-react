@@ -1,8 +1,0 @@
-# Exact reviewed historical false positives; do not add real credentials.
-526b0fca131aeaa9daeebd76187e6d42072b6dd0:src/lib/supabase/client.ts:jwt:8
-328451df0181d5f081a02ea29cdea05f92b9576b:src/lib/supabase-vite.ts:jwt:4
-a8851bc296366fc4fc4f5acebe1bb5fda5000bd1:api/index.ts:jwt:23
-777684accce9939dcff6d6db076a69e43ee1b62d:api/[...path].ts:jwt:18
-7e0609cf4f6b1869bb2cb438f291d08c8de57317:loadtest/k6-10k.js:jwt:13
-ec021628614d41c1682780732926341cedd11ff3:public/simulador-iphone.html:generic-api-key:71
-4e61052a49c2a60eddacbdbcfd807e4837cc3a25:worker/client-push.ts:generic-api-key:67

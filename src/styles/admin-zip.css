@@ -28,36 +28,76 @@
   --gobg: rgba(201, 161, 90, .16);
   --robg: rgba(173, 104, 107, .13);
   --bluebg: rgba(37, 99, 235, .1);
-  --shell: radial-gradient(900px 520px at 8% -8%, rgba(173, 104, 107, .13), transparent 62%), linear-gradient(180deg, #FFFDFC 0%, #FAF7F7 100%);
+  --on-accent: #FFFDFC;
+  --active-shadow: 0 12px 24px -16px rgba(122, 38, 50, .55);
+  --panel-shadow: 0 16px 40px -34px rgba(122, 38, 50, .35);
+  --tabs-shadow: 0 12px 28px -25px rgba(122, 38, 50, .30);
+  --overlay-bg: rgba(30, 12, 16, .42);
+  --overlay-bg-strong: rgba(30, 12, 16, .50);
+  /* Mesma progressão cromática do topo do app da cliente: rosé presente no início e transição contínua para o neutro do Admin. */
+  --shell: linear-gradient(180deg, #EFD0D8 0px, #F4E0E4 120px, #F9EFEF 260px, #FBF7F5 420px, #FAF7F7 560px, #FAF7F7 100%);
 
   font-family: Inter, system-ui, sans-serif;
   color: var(--ink);
 }
 
 .dark .zip-admin {
-  --s0: #0E1012;
-  --s1: #141619;
-  --s2: #1D1F23;
-  --bg: #BE6F85;
-  --bgl: #DD91A3;
-  --rose: #BE6F85;
-  --ink: #EBE8E9;
-  --soft: #A4A0A2;
-  --gold: #D6AE5B;
-  --ok: #4ADE80;
-  --bad: #F87171;
-  --blue: #60A5FA;
-  --line: rgba(255, 255, 255, .1);
-  --line2: rgba(255, 255, 255, .06);
-  --hov: rgba(255, 255, 255, .04);
-  --panel: rgba(25, 27, 30, .88);
-  --sh: 0 22px 60px -34px rgba(0, 0, 0, .75);
-  --okbg: rgba(74, 222, 128, .12);
-  --badbg: rgba(248, 113, 113, .12);
-  --gobg: rgba(214, 174, 91, .16);
-  --robg: rgba(190, 111, 133, .16);
-  --bluebg: rgba(96, 165, 250, .12);
-  --shell: radial-gradient(900px 520px at 8% -8%, rgba(190, 111, 133, .12), transparent 62%), linear-gradient(180deg, #0c0e10 0%, #111417 48%, #0d0f11 100%);
+  /* Dark premium: preto grafite quente + rosé. Sem vermelho puro. */
+  /* Tokens Tailwind também ficam escopados ao Admin para que badges,
+     alertas e componentes compartilhados não voltem ao vermelho global. */
+  --color-cream: 255 247 250;
+  --color-pearl: 255 247 250;
+  --color-blush: 28 29 35;
+  --color-rose: 199 134 155;
+  --color-burgundy: 168 95 125;
+  --color-burgundy-light: 220 160 178;
+  --color-burgundy-dark: 149 82 111;
+  --color-clay: 232 224 228;
+  --color-gold: 216 179 110;
+  --color-alert: 199 134 155;
+  --color-success: 95 197 138;
+  --surface-0: 15 16 20;
+  --surface-1: 21 22 27;
+  --surface-2: 28 29 35;
+  --surface-glass: 18 19 24;
+  --text-main: 244 238 241;
+  --text-soft: 169 162 168;
+  --border-soft: 236 204 214;
+  --shadow-rgb: 0 0 0;
+
+  --s0: #111217;
+  --s1: #15161B;
+  --s2: #1C1D23;
+  --bg: #A85F7D;
+  --bgl: #C9839A;
+  --rose: #C7869B;
+  --ink: #F4EEF1;
+  --soft: #A9A2A8;
+  --gold: #D8B36E;
+  --ok: #5FC58A;
+  --bad: #C7869B;
+  --blue: #91A7D8;
+  --line: rgba(236, 204, 214, .11);
+  --line2: rgba(236, 204, 214, .065);
+  --hov: rgba(212, 138, 160, .07);
+  --panel: rgba(18, 19, 24, .88);
+  --sh: 0 26px 70px -38px rgba(0, 0, 0, .88);
+  --okbg: rgba(95, 197, 138, .12);
+  --badbg: rgba(199, 134, 155, .12);
+  --gobg: rgba(216, 179, 110, .13);
+  --robg: rgba(199, 134, 155, .13);
+  --bluebg: rgba(145, 167, 216, .12);
+  --on-accent: #FFF7FA;
+  --active-shadow: 0 14px 30px -17px rgba(168, 95, 125, .48);
+  --panel-shadow: 0 24px 62px -42px rgba(0, 0, 0, .82);
+  --tabs-shadow: 0 16px 38px -30px rgba(0, 0, 0, .70);
+  --overlay-bg: rgba(3, 4, 8, .72);
+  --overlay-bg-strong: rgba(3, 4, 8, .82);
+  /* Fundo quase preto com luz rosé restrita ao topo, sem aspecto avermelhado. */
+  --shell:
+    radial-gradient(820px 420px at 7% -7%, rgba(212, 138, 160, .16), transparent 62%),
+    radial-gradient(680px 330px at 78% -10%, rgba(154, 111, 145, .08), transparent 64%),
+    linear-gradient(180deg, #111116 0px, #0F1014 260px, #0C0D11 100%);
 }
 
 .zip-admin h1, .zip-admin h2, .zip-admin h3 {
@@ -92,3 +132,553 @@
 .zip-mono { font-variant-numeric: tabular-nums; }
 
 .zip-row-hover:hover { background: var(--hov); }
+
+/* Acabamento premium do modo escuro administrativo. */
+.dark .zip-admin {
+  color-scheme: dark;
+  caret-color: var(--bg);
+}
+.dark .zip-admin ::selection {
+  background: rgba(212, 138, 160, .28);
+  color: #FFF8FA;
+}
+.dark .zip-admin .zip-shell-aside {
+  background:
+    linear-gradient(180deg, rgba(24, 22, 28, .94), rgba(14, 15, 19, .94)) !important;
+  border-color: rgba(236, 204, 214, .10) !important;
+  box-shadow:
+    0 30px 80px -48px rgba(0, 0, 0, .92),
+    inset 0 1px 0 rgba(255, 255, 255, .025) !important;
+}
+.dark .zip-admin .zip-nav-item {
+  transition: background-color .16s ease, color .16s ease, transform .16s ease, box-shadow .16s ease;
+}
+.dark .zip-admin .zip-nav-item:not(.active):hover {
+  background: rgba(212, 138, 160, .075);
+  color: #E8DDE2 !important;
+  transform: translateX(2px);
+}
+.dark .zip-admin .zip-nav-item.active {
+  background: linear-gradient(135deg, #A85F7D 0%, #95526F 100%) !important;
+  color: var(--on-accent) !important;
+  border: 1px solid rgba(245, 214, 223, .16);
+}
+.dark .zip-admin .zip-theme-toggle {
+  background: rgba(255, 255, 255, .025) !important;
+  border-color: rgba(236, 204, 214, .11) !important;
+  color: #C7BFC4 !important;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+.dark .zip-admin .zip-theme-toggle:hover {
+  background: rgba(212, 138, 160, .085) !important;
+  border-color: rgba(212, 138, 160, .24) !important;
+  color: #F1E6EB !important;
+}
+.dark .zip-admin .zip-logout-btn:hover {
+  background: rgba(255, 255, 255, .035) !important;
+  color: #DDD5DA !important;
+}
+.dark .zip-admin .zip-admin-avatar {
+  background: linear-gradient(145deg, rgba(212, 138, 160, .18), rgba(212, 138, 160, .08)) !important;
+  border: 1px solid rgba(212, 138, 160, .16);
+  color: #E4A8B8 !important;
+}
+.dark .zip-admin input,
+.dark .zip-admin select,
+.dark .zip-admin textarea {
+  accent-color: var(--bg);
+}
+.dark .zip-admin input:focus,
+.dark .zip-admin select:focus,
+.dark .zip-admin textarea:focus,
+.dark .zip-admin button:focus-visible,
+.dark .zip-admin a:focus-visible {
+  outline-color: rgba(212, 138, 160, .42);
+}
+.dark .zip-admin ::-webkit-scrollbar-thumb {
+  background: rgba(212, 138, 160, .27);
+}
+.dark .zip-admin input::placeholder,
+.dark .zip-admin textarea::placeholder {
+  color: #756F76;
+}
+.dark .zip-admin input:disabled,
+.dark .zip-admin select:disabled,
+.dark .zip-admin textarea:disabled,
+.dark .zip-admin button:disabled {
+  opacity: .52;
+}
+.dark .zip-admin select option {
+  background: #17181D;
+  color: #F4EEF1;
+}
+.dark .zip-admin input[type="date"]::-webkit-calendar-picker-indicator,
+.dark .zip-admin input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+.dark .zip-admin input[type="time"]::-webkit-calendar-picker-indicator {
+  filter: invert(.82) sepia(.08) saturate(.55);
+  opacity: .78;
+}
+.dark .zip-admin input[type="color"] {
+  background: #17181D !important;
+  border-color: var(--line) !important;
+}
+.dark .zip-admin [data-dark-surface="panel"] {
+  background: var(--panel) !important;
+  border-color: var(--line) !important;
+  box-shadow: var(--panel-shadow) !important;
+}
+.dark .zip-admin [data-dark-surface="solid"] {
+  background: var(--s0) !important;
+  border-color: var(--line) !important;
+}
+.dark .zip-admin [data-dark-overlay] {
+  background: var(--overlay-bg) !important;
+}
+.dark .zip-admin [data-dark-overlay="strong"] {
+  background: var(--overlay-bg-strong) !important;
+}
+
+/* A Central/Agenda V46 é gerada automaticamente; estes overrides apenas
+   harmonizam o dark com a identidade rosé do shell sem editar o CSS gerado. */
+html.dark[data-sra-admin="true"] .v46 {
+  --bg: #0E0F13;
+  --surface: #15161B;
+  --surface-soft: #121318;
+  --surface-rose: #21181E;
+  --surface-gold: #201C16;
+  --surface-green: #142019;
+  --wine: #C7869B;
+  --wine-2: #DCA0B2;
+  --rose: #C7869B;
+  --gold: #D8B36E;
+  --green: #5FC58A;
+  --green-2: #77D49F;
+  --yellow: #D8B36E;
+  --danger: #C7869B;
+  --text: #F2EDF0;
+  --muted: #A39CA3;
+  --line: #2A282F;
+  --line-soft: #222229;
+  --shadow: 0 18px 54px rgba(0, 0, 0, .42);
+}
+html.dark[data-sra-admin="true"] .v46 .danger-btn,
+html.dark[data-sra-admin="true"] .v46 .badge.danger,
+html.dark[data-sra-admin="true"] .v46 .callout.danger,
+html.dark[data-sra-admin="true"] .v46 .check-card.failed,
+html.dark[data-sra-admin="true"] .v46 .release-action-btn.negative {
+  background: rgba(212, 138, 160, .11) !important;
+  border-color: rgba(212, 138, 160, .25) !important;
+  color: #E4A5B6 !important;
+}
+html.dark[data-sra-admin="true"] .v46 .check-card.failed .check-card-icon,
+html.dark[data-sra-admin="true"] .v46 .toast.error {
+  background: #5B3442 !important;
+  color: #F2C7D2 !important;
+}
+html.dark[data-sra-admin="true"] .v46 .dot.full,
+html.dark[data-sra-admin="true"] .v46 .day-cell.full .day-marker {
+  background: #C98599 !important;
+}
+html.dark[data-sra-admin="true"] .v46 .day-cell.full {
+  background: rgba(201, 133, 153, .12) !important;
+}
+
+/* Shell em telas estreitas: sidebar vira painel sobreposto (desktop inalterado). */
+.zip-shell-menu-btn, .zip-shell-scrim { display: none; }
+@media (max-width: 760px) {
+  .zip-shell { flex-direction: column; padding: 10px !important; gap: 10px !important; }
+  .zip-shell-menu-btn {
+    display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--bg);
+    font-size: 12px; font-weight: 700;
+  }
+  .zip-shell-aside { display: none !important; }
+  .zip-shell-menu-open .zip-shell-aside {
+    display: flex !important; position: fixed !important; top: 10px !important; left: 10px; bottom: 10px;
+    z-index: 70; min-height: 0 !important; overflow-y: auto; background: var(--s0) !important;
+  }
+  .zip-shell-menu-open .zip-shell-scrim { display: block; position: fixed; inset: 0; z-index: 69; background: var(--overlay-bg); }
+  .zip-shell > main { width: 100%; }
+}
+
+
+/* V46 premium final — neutraliza resíduos vinho/vermelho do CSS gerado no dark. */
+html.dark[data-sra-admin="true"] .v46 .today-card,
+html.dark[data-sra-admin="true"] .v46 .search-field,
+html.dark[data-sra-admin="true"] .v46 .select,
+html.dark[data-sra-admin="true"] .v46 .panel,
+html.dark[data-sra-admin="true"] .v46 .client-card,
+html.dark[data-sra-admin="true"] .v46 .drawer-section,
+html.dark[data-sra-admin="true"] .v46 .journey-step,
+html.dark[data-sra-admin="true"] .v46 .drawer-accordion,
+html.dark[data-sra-admin="true"] .v46 .choice-card,
+html.dark[data-sra-admin="true"] .v46 .modal,
+html.dark[data-sra-admin="true"] .v46 .process-hero,
+html.dark[data-sra-admin="true"] .v46 .process-details span,
+html.dark[data-sra-admin="true"] .v46 .finance-metrics>div,
+html.dark[data-sra-admin="true"] .v46 .vacancy-card {
+  background:#15161B !important;
+  border-color:#292A31 !important;
+  color:#F2EDF0 !important;
+}
+html.dark[data-sra-admin="true"] .v46 .client-drawer,
+html.dark[data-sra-admin="true"] .v46 .drawer-header,
+html.dark[data-sra-admin="true"] .v46 .drawer-actions {
+  background:#0F1014 !important;
+  border-color:#292A31 !important;
+}
+html.dark[data-sra-admin="true"] .v46 .drawer-backdrop,
+html.dark[data-sra-admin="true"] .v46 .modal-backdrop {
+  background:rgba(3,4,8,.74) !important;
+  backdrop-filter:blur(4px);
+}
+html.dark[data-sra-admin="true"] .v46 .stage-column{
+  background:#14151A !important;
+  border-color:#25262D !important;
+}
+html.dark[data-sra-admin="true"] .v46 .stage-column:nth-child(1),
+html.dark[data-sra-admin="true"] .v46 .stage-column:nth-child(2){
+  background:linear-gradient(180deg,rgba(199,134,155,.07),#14151A 34%) !important;
+}
+html.dark[data-sra-admin="true"] .v46 .stage-column:nth-child(3),
+html.dark[data-sra-admin="true"] .v46 .stage-column:nth-child(5){
+  background:linear-gradient(180deg,rgba(95,197,138,.055),#14151A 34%) !important;
+}
+html.dark[data-sra-admin="true"] .v46 .stage-column:nth-child(4){
+  background:linear-gradient(180deg,rgba(216,179,110,.055),#14151A 34%) !important;
+}
+html.dark[data-sra-admin="true"] .v46 .stage-num,
+html.dark[data-sra-admin="true"] .v46 .process-number,
+html.dark[data-sra-admin="true"] .v46 .primary-btn,
+html.dark[data-sra-admin="true"] .v46 .day-cell.selected,
+html.dark[data-sra-admin="true"] .v46 .journey-step.current .journey-dot {
+  background:linear-gradient(135deg,#A85F7D,#95526F) !important;
+  border-color:#A85F7D !important;
+  color:#FFF7FA !important;
+  box-shadow:0 10px 24px rgba(168,95,125,.13);
+}
+html.dark[data-sra-admin="true"] .v46 .primary-btn:hover,
+html.dark[data-sra-admin="true"] .v46 .secondary-btn:hover{
+  background:rgba(199,134,155,.10) !important;
+}
+html.dark[data-sra-admin="true"] .v46 .secondary-btn,
+html.dark[data-sra-admin="true"] .v46 .circle-btn,
+html.dark[data-sra-admin="true"] .v46 .stepper button{
+  background:#17181D !important;
+  border-color:rgba(199,134,155,.30) !important;
+  color:#DCA0B2 !important;
+}
+html.dark[data-sra-admin="true"] .v46 .ghost-btn{
+  background:#1B1C21 !important;
+  color:#B3ADB2 !important;
+}
+html.dark[data-sra-admin="true"] .v46 .danger-btn,
+html.dark[data-sra-admin="true"] .v46 .release-action-btn.negative,
+html.dark[data-sra-admin="true"] .v46 .callout.danger,
+html.dark[data-sra-admin="true"] .v46 .check-card.failed,
+html.dark[data-sra-admin="true"] .v46 .badge.danger{
+  background:rgba(199,134,155,.11) !important;
+  border-color:rgba(199,134,155,.25) !important;
+  color:#E1A5B6 !important;
+}
+html.dark[data-sra-admin="true"] .v46 .day-cell.full{
+  background:rgba(199,134,155,.10) !important;
+  border-color:rgba(199,134,155,.22) !important;
+}
+html.dark[data-sra-admin="true"] .v46 .day-cell.full .day-marker,
+html.dark[data-sra-admin="true"] .v46 .dot.full{
+  background:#C7869B !important;
+}
+html.dark[data-sra-admin="true"] .v46 .badge.info,
+html.dark[data-sra-admin="true"] .v46 .subtle-pill,
+html.dark[data-sra-admin="true"] .v46 .drawer-tab:not(.active) .tab-count,
+html.dark[data-sra-admin="true"] .v46 .drawer-accordion>summary span{
+  background:rgba(199,134,155,.09) !important;
+  color:#DCA0B2 !important;
+  border-color:rgba(199,134,155,.16) !important;
+}
+html.dark[data-sra-admin="true"] .v46 .progress,
+html.dark[data-sra-admin="true"] .v46 .progress-track{
+  background:#29252A !important;
+}
+html.dark[data-sra-admin="true"] .v46 .progress span,
+html.dark[data-sra-admin="true"] .v46 .progress-track span{
+  background:linear-gradient(90deg,#A85F7D,#C7869B) !important;
+}
+html.dark[data-sra-admin="true"] .v46 .toast.error{
+  background:#3A2630 !important;
+  color:#F0CAD4 !important;
+}
+html.dark[data-sra-admin="true"] .v46 .data-table th{
+  background:#131419 !important;
+  color:#BFA5AF !important;
+}
+html.dark[data-sra-admin="true"] .v46 .data-table td{
+  border-color:#25262D !important;
+}
+html.dark[data-sra-admin="true"] .v46 .data-table tr:hover td{
+  background:rgba(199,134,155,.045) !important;
+}
+html.dark[data-sra-admin="true"] .v46 .field input,
+html.dark[data-sra-admin="true"] .v46 .field select,
+html.dark[data-sra-admin="true"] .v46 .field textarea,
+html.dark[data-sra-admin="true"] .v46 .notes-input,
+html.dark[data-sra-admin="true"] .v46 .status-control select{
+  background:#15161B !important;
+  border-color:#292A31 !important;
+  color:#F2EDF0 !important;
+}
+
+
+/* V46 rose cleanup — cobre seletores específicos do CSS gerado que ainda
+   traziam tons vermelhos no modo escuro. */
+html.dark[data-sra-admin="true"] .v46 .release-step.failed i,
+html.dark[data-sra-admin="true"] .v46 .process-check.failed .check-mark,
+html.dark[data-sra-admin="true"] .v46 .release-task.failed .release-task-icon {
+  background:rgba(199,134,155,.13) !important;
+  color:#DCA0B2 !important;
+}
+html.dark[data-sra-admin="true"] .v46 .process-check.failed {
+  border-color:rgba(199,134,155,.22) !important;
+  background:rgba(199,134,155,.07) !important;
+}
+html.dark[data-sra-admin="true"] .v46 .calendar-page.terms-agenda {
+  --agenda-accent:#C7869B !important;
+  --agenda-soft:rgba(199,134,155,.08) !important;
+  --agenda-soft-2:#17181D !important;
+  --agenda-line:rgba(199,134,155,.18) !important;
+}
+html.dark[data-sra-admin="true"] .v46 .terms-agenda .v46-terms-calendar-panel,
+html.dark[data-sra-admin="true"] .v46 .terms-agenda .bottom-table {
+  border-top-color:#A85F7D !important;
+}
+html.dark[data-sra-admin="true"] .v46 .terms-agenda .calendar-head h2,
+html.dark[data-sra-admin="true"] .v46 .terms-agenda .agenda-meta-line b,
+html.dark[data-sra-admin="true"] .v46 .terms-day-panel .calendar-head h3 {
+  color:#DCA0B2 !important;
+}
+html.dark[data-sra-admin="true"] .v46 .terms-agenda .circle-btn {
+  border-color:rgba(199,134,155,.26) !important;
+  color:#DCA0B2 !important;
+  background:#17181D !important;
+}
+html.dark[data-sra-admin="true"] .v46 .terms-agenda .day-cell.partial {
+  background:rgba(199,134,155,.075) !important;
+  border-color:rgba(199,134,155,.16) !important;
+}
+html.dark[data-sra-admin="true"] .v46 .terms-agenda .day-cell.partial .day-marker {
+  background:#C7869B !important;
+}
+html.dark[data-sra-admin="true"] .v46 .terms-agenda .day-cell.selected {
+  background:linear-gradient(135deg,#A85F7D,#95526F) !important;
+  border-color:#A85F7D !important;
+  color:#FFF7FA !important;
+  box-shadow:0 0 0 2px rgba(199,134,155,.16),0 10px 26px rgba(0,0,0,.26) !important;
+}
+html.dark[data-sra-admin="true"] .v46 .rail-step.current .rail-dot,
+html.dark[data-sra-admin="true"] .v46 .rail-step.reviewing .rail-dot {
+  background:#A85F7D !important;
+  border-color:#C7869B !important;
+  color:#FFF7FA !important;
+  box-shadow:0 0 0 4px rgba(199,134,155,.10) !important;
+}
+html.dark[data-sra-admin="true"] .v46 .rail-step.reviewing b {
+  color:#DCA0B2 !important;
+}
+html.dark[data-sra-admin="true"] .v46 .installment-menu button.danger-item {
+  color:#DCA0B2 !important;
+}
+html.dark[data-sra-admin="true"] .v46 .v46-overview .stage-column.stage-preEligibility {
+  --lane:#C7869B !important;
+  --lane-soft:rgba(199,134,155,.08) !important;
+  --lane-line:rgba(199,134,155,.20) !important;
+}
+html.dark[data-sra-admin="true"] .v46 .v46-overview .stage-column.stage-preEligibility .stage-count {
+  background:#A85F7D !important;
+  color:#FFF7FA !important;
+}
+html.dark[data-sra-admin="true"] .v46 .stage-termsConfirmed .chosen-date {
+  --date-accent:#C7869B !important;
+  --date-soft:rgba(199,134,155,.07) !important;
+  --date-line:rgba(199,134,155,.19) !important;
+}
+html.dark[data-sra-admin="true"] .v46 .system-date-day.selected {
+  background:linear-gradient(135deg,#A85F7D,#95526F) !important;
+  border-color:#A85F7D !important;
+  color:#FFF7FA !important;
+  box-shadow:0 0 0 3px rgba(199,134,155,.11) !important;
+}
+html.dark[data-sra-admin="true"] .v46 .system-date-day.system-current:not(.selected) {
+  border-color:rgba(199,134,155,.30) !important;
+  box-shadow:inset 0 0 0 1px rgba(199,134,155,.09) !important;
+}
+html.dark[data-sra-admin="true"] .v46 .rebook-day.selected {
+  outline-color:#A85F7D !important;
+  box-shadow:0 0 0 3px rgba(199,134,155,.10) !important;
+}
+html.dark[data-sra-admin="true"] .v46 .surgery-financial-cap.danger .surgery-financial-track span {
+  background:#C7869B !important;
+}
+
+
+/* Componentes UI compartilhados: overrides somente quando renderizados no Admin. */
+.dark .zip-admin input[class~="bg-white/90"],
+.dark .zip-admin textarea[class~="bg-white/90"],
+.dark .zip-admin select[class~="bg-white/90"] {
+  background:#15161B !important;
+  border-color:rgba(236,204,214,.12) !important;
+  color:#F4EEF1 !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.018) !important;
+}
+.dark .zip-admin input[class~="focus:bg-white"]:focus,
+.dark .zip-admin textarea[class~="focus:bg-white"]:focus,
+.dark .zip-admin select[class~="focus:bg-white"]:focus {
+  background:#17181D !important;
+  border-color:rgba(199,134,155,.38) !important;
+  box-shadow:0 0 0 4px rgba(199,134,155,.08) !important;
+}
+.dark .zip-admin button[class~="bg-white/90"] {
+  background:#17181D !important;
+  border-color:rgba(236,204,214,.11) !important;
+  color:#DCA0B2 !important;
+  box-shadow:0 12px 34px -26px rgba(0,0,0,.82) !important;
+}
+.dark .zip-admin button[class~="bg-white/90"]:hover {
+  background:rgba(199,134,155,.08) !important;
+  border-color:rgba(199,134,155,.22) !important;
+}
+
+
+/* Toasts do Sonner vivem fora de .zip-admin; data-sra-admin preserva o escopo. */
+html.dark[data-sra-admin="true"] [data-sonner-toast] {
+  background:#17181D !important;
+  border-color:rgba(236,204,214,.11) !important;
+  color:#F4EEF1 !important;
+  box-shadow:0 20px 52px -28px rgba(0,0,0,.82) !important;
+}
+html.dark[data-sra-admin="true"] [data-sonner-toast][data-type="error"] {
+  background:#21181E !important;
+  border-color:rgba(199,134,155,.26) !important;
+  color:#E4A9B9 !important;
+}
+html.dark[data-sra-admin="true"] [data-sonner-toast][data-type="success"] {
+  background:#142019 !important;
+  border-color:rgba(95,197,138,.22) !important;
+  color:#82D6A5 !important;
+}
+html.dark[data-sra-admin="true"] [data-sonner-toast][data-type="warning"] {
+  background:#211C16 !important;
+  border-color:rgba(216,179,110,.22) !important;
+  color:#E0BF80 !important;
+}
+html.dark[data-sra-admin="true"] [data-sonner-toast][data-type="info"] {
+  background:#171B24 !important;
+  border-color:rgba(145,167,216,.22) !important;
+  color:#B9C7E6 !important;
+}
+html.dark[data-sra-admin="true"] [data-sonner-toast] [data-close-button] {
+  background:#202127 !important;
+  border-color:rgba(236,204,214,.11) !important;
+  color:#CFC7CC !important;
+}
+
+
+/* Central V46 — seletor de data transparente e hierarquia refinada */
+.zip-admin .v46 .today-card.today-picker-btn {
+  display: grid;
+  grid-template-columns: 36px minmax(0, auto) 18px;
+  align-items: center;
+  gap: 11px;
+  min-height: 50px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  text-align: left;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+.zip-admin .v46 .today-card.today-picker-btn:hover {
+  background: rgba(173, 104, 107, .07);
+  border-color: rgba(122, 38, 50, .09);
+}
+.zip-admin .v46 .today-card.today-picker-btn:focus-visible {
+  outline: 2px solid rgba(173, 104, 107, .32);
+  outline-offset: 2px;
+}
+.zip-admin .v46 .today-calendar-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(122, 38, 50, .10);
+  border-radius: 10px;
+  background: rgba(173, 104, 107, .08);
+  color: var(--rose);
+}
+.zip-admin .v46 .today-copy {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.zip-admin .v46 .today-card.today-picker-btn .today-copy b {
+  display: block;
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+}
+.zip-admin .v46 .today-card.today-picker-btn .today-copy small {
+  display: block;
+  margin: 0;
+  color: var(--soft);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: .01em;
+}
+.zip-admin .v46 .today-chevron {
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  color: var(--soft);
+  transition: color .16s ease, transform .16s ease;
+}
+.zip-admin .v46 .today-picker-btn:hover .today-chevron {
+  color: var(--rose);
+  transform: translateY(1px);
+}
+.dark .zip-admin .v46 .today-card.today-picker-btn {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: var(--ink) !important;
+}
+.dark .zip-admin .v46 .today-card.today-picker-btn:hover {
+  background: rgba(199, 134, 155, .075) !important;
+  border-color: rgba(236, 204, 214, .10) !important;
+}
+.dark .zip-admin .v46 .today-calendar-icon {
+  background: rgba(199, 134, 155, .10);
+  border-color: rgba(236, 204, 214, .10);
+  color: #D79AAF;
+}
+.dark .zip-admin .v46 .today-card.today-picker-btn .today-copy b {
+  color: #F2EDF0;
+}
+.dark .zip-admin .v46 .today-card.today-picker-btn .today-copy small,
+.dark .zip-admin .v46 .today-chevron {
+  color: #A9A2A8;
+}
+@media (max-width: 760px) {
+  .zip-admin .v46 .today-card.today-picker-btn {
+    grid-template-columns: 34px minmax(0, 1fr) 18px;
+    width: 100%;
+    min-width: 0;
+  }
+}

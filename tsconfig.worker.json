@@ -8,6 +8,5 @@
     "noEmit": true,
     "types": ["@cloudflare/workers-types"]
   },
-  "include": ["worker/**/*.ts"],
-  "exclude": ["worker/**/*.test.ts"]
+  "include": ["worker/**/*.ts"]
 }

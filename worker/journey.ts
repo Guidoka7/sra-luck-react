@@ -1,5 +1,8 @@
+import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { getCookie, verificarTokenAdmin, verificarTokenSessao } from "./session";
+import { hojeSaoPaulo } from "../src/lib/dataCivil";
 
 type CreditStage =
   | "nova_venda"
@@ -84,10 +87,6 @@ function sameOrigin(request: Request) {
   }
 }
 
-function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message ? error.message : fallback;
-}
-
 async function adminId(request: Request, env: Env) {
   if (!env.CLIENTE_SESSION_SECRET) return null;
   const session = await verificarTokenAdmin(getCookie(request, "admin_session"), env.CLIENTE_SESSION_SECRET);
@@ -123,8 +122,10 @@ async function financialProgress(db: ReturnType<typeof createServiceSupabaseClie
 
   const parcelas = (data ?? []) as unknown as InstallmentRow[];
   const parcelasPagas = parcelas.filter((parcela) => parcela.status === "pago");
+  // Regra: parcela paga em atraso conta só pelo valor da parcela. Juros e multa
+  // recebidos não entram no valor pago do contrato.
   const paid = parcelasPagas.reduce(
-    (sum, parcela) => sum + Number(parcela.valor_recebido ?? parcela.valor ?? 0),
+    (sum, parcela) => sum + Number(parcela.valor ?? 0),
     0,
   );
   const total = Number(contract.valor_contrato ?? 0);
@@ -165,18 +166,22 @@ export async function journeyApi(request: Request, env: Env): Promise<Response |
   if (path.startsWith("/api/admin/journey/")) {
     const userId = await adminId(request, env);
     if (!userId) return json({ erro: "Sessão administrativa expirada." }, 401);
+    const colaborador = await buscarColaboradorAdminAtivo(userId, env).catch(() => null);
+    if (!colaborador) return json({ erro: "Acesso administrativo não autorizado." }, 403);
+    const pode = (permissao: string) => temPermissaoAdmin(colaborador, permissao);
     const db = createServiceSupabaseClient(env);
 
     if (path === "/api/admin/journey/windows" && request.method === "GET") {
       const tipo = url.searchParams.get("tipo");
-      let query = db.from("agenda_janelas").select("*").gte("data", new Date().toISOString().slice(0, 10)).order("data").order("horario_inicio");
+      let query = db.from("agenda_janelas").select("*").gte("data", hojeSaoPaulo()).order("data").order("horario_inicio");
       if (tipo === "termos" || tipo === "cirurgia") query = query.eq("tipo", tipo);
       const { data, error } = await query;
-      if (error) return json({ erro: error.message }, 500);
+      if (error) return json({ erro: publicError(error) }, 500);
       return json({ janelas: data ?? [] });
     }
 
     if (path === "/api/admin/journey/windows" && request.method === "POST") {
+      if (!pode(PERMISSOES_ADMIN.AGENDA_GERENCIAR)) return json({ erro: "Seu papel não tem permissão para gerenciar janelas da agenda." }, 403);
       const b = await parseBody(request);
       const tipo = b.tipo === "cirurgia" ? "cirurgia" : "termos";
       const data = String(b.data ?? "");
@@ -191,24 +196,26 @@ export async function journeyApi(request: Request, env: Env): Promise<Response |
         status: "disponivel",
         observacao: b.observacao || null,
       }).select("*").single();
-      if (error) return json({ erro: error.message }, 400);
+      if (error) return json({ erro: publicError(error) }, 400);
       return json({ janela: created }, 201);
     }
 
     const windowMatch = path.match(/^\/api\/admin\/journey\/windows\/([^/]+)$/);
     if (windowMatch && request.method === "PATCH") {
+      if (!pode(PERMISSOES_ADMIN.AGENDA_GERENCIAR)) return json({ erro: "Seu papel não tem permissão para gerenciar janelas da agenda." }, 403);
       const b = await parseBody(request);
       const patch: Record<string, unknown> = {};
       if (b.status !== undefined) patch.status = b.status;
       if (b.vagas !== undefined) patch.vagas = Math.max(0, Number(b.vagas));
       if (b.observacao !== undefined) patch.observacao = b.observacao || null;
       const { data, error } = await db.from("agenda_janelas").update(patch).eq("id", decodeURIComponent(windowMatch[1])).select("*").single();
-      if (error) return json({ erro: error.message }, 400);
+      if (error) return json({ erro: publicError(error) }, 400);
       return json({ janela: data });
     }
 
     const financialReview = path.match(/^\/api\/admin\/journey\/contracts\/([^/]+)\/financial-review$/);
     if (financialReview && request.method === "PATCH") {
+      if (!pode(PERMISSOES_ADMIN.FINANCEIRO_REVISAO)) return json({ erro: "Seu papel não tem permissão para concluir a revisão financeira." }, 403);
       const b = await parseBody(request);
       const contractId = decodeURIComponent(financialReview[1]);
       const forms = Array.isArray(b.formasQuitacao) ? b.formasQuitacao.filter((x): x is string => typeof x === "string") : [];
@@ -222,29 +229,34 @@ export async function journeyApi(request: Request, env: Env): Promise<Response |
         etapa: "forma_pagamento_liberada",
         updated_at: new Date().toISOString(),
       }).eq("id", contractId).select("*").single();
-      if (error) return json({ erro: error.message }, 400);
+      if (error) {
+        console.error("Falha ao salvar escolha de pagamento da cliente:", error);
+        return json({ erro: "Não foi possível salvar sua escolha de pagamento agora." }, 500);
+      }
       return json({ contrato: data });
     }
 
     const termsSigned = path.match(/^\/api\/admin\/journey\/contracts\/([^/]+)\/terms-signed$/);
     if (termsSigned && request.method === "POST") {
+      if (!pode(PERMISSOES_ADMIN.AGENDA_GERENCIAR)) return json({ erro: "Seu papel não tem permissão para confirmar os termos." }, 403);
       const contractId = decodeURIComponent(termsSigned[1]);
       const b = await parseBody(request);
       const signedAt = typeof b.assinadoEm === "string" ? b.assinadoEm : new Date().toISOString();
       const { data: current, error: currentError } = await db.from("contratos_credito").select("quitado_em").eq("id", contractId).single();
-      if (currentError) return json({ erro: currentError.message }, 404);
+      if (currentError) return json({ erro: publicError(currentError) }, 404);
       const currentContract = current as unknown as Pick<ContractRow, "quitado_em"> | null;
       const { data, error } = await db.from("contratos_credito").update({
         termos_assinados_em: signedAt,
         etapa: currentContract?.quitado_em ? "quitado" : "aguardando_quitacao",
         updated_at: new Date().toISOString(),
       }).eq("id", contractId).select("*").single();
-      if (error) return json({ erro: error.message }, 400);
+      if (error) return json({ erro: publicError(error) }, 400);
       return json({ contrato: data });
     }
 
     const settle = path.match(/^\/api\/admin\/journey\/contracts\/([^/]+)\/settle$/);
     if (settle && request.method === "POST") {
+      if (!pode(PERMISSOES_ADMIN.FINANCEIRO_BAIXA_MANUAL)) return json({ erro: "Seu papel não tem permissão para confirmar quitação." }, 403);
       const contractId = decodeURIComponent(settle[1]);
       const b = await parseBody(request);
       const settledAt = typeof b.quitadoEm === "string" ? b.quitadoEm : new Date().toISOString();
@@ -253,15 +265,16 @@ export async function journeyApi(request: Request, env: Env): Promise<Response |
         etapa: "quitado",
         updated_at: new Date().toISOString(),
       }).eq("id", contractId).select("*").single();
-      if (error) return json({ erro: error.message }, 400);
+      if (error) return json({ erro: publicError(error) }, 400);
       return json({ contrato: data });
     }
 
     if (path === "/api/admin/journey/refresh-releases" && request.method === "POST") {
-      const today = new Date().toISOString().slice(0, 10);
+      if (!pode(PERMISSOES_ADMIN.AGENDA_GERENCIAR)) return json({ erro: "Seu papel não tem permissão para atualizar liberações." }, 403);
+      const today = hojeSaoPaulo();
       const { data, error } = await db.from("contratos_credito").update({ etapa: "agenda_cirurgica_liberada", updated_at: new Date().toISOString() })
         .eq("etapa", "quitado").lte("agenda_cirurgica_liberar_em", today).select("id,cliente_id,agenda_cirurgica_liberar_em");
-      if (error) return json({ erro: error.message }, 500);
+      if (error) return json({ erro: publicError(error) }, 500);
       return json({ liberados: data ?? [] });
     }
 
@@ -276,12 +289,13 @@ export async function journeyApi(request: Request, env: Env): Promise<Response |
     try {
       contract = await activeContract(db, clienteId);
     } catch (error: unknown) {
-      return json({ erro: errorMessage(error, "Erro ao buscar contrato.") }, 500);
+      console.error("Falha ao buscar contrato da jornada da cliente:", error);
+      return json({ erro: "Não foi possível carregar sua jornada agora." }, 500);
     }
     if (!contract) return json({ contrato: null }, 404);
 
     if (path === "/api/cliente/journey" && request.method === "GET") {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = hojeSaoPaulo();
       if (contract.etapa === "quitado" && contract.agenda_cirurgica_liberar_em && contract.agenda_cirurgica_liberar_em <= today) {
         const { data: refreshed } = await db.from("contratos_credito").update({ etapa: "agenda_cirurgica_liberada", updated_at: new Date().toISOString() }).eq("id", contract.id).select("*").single();
         if (refreshed) contract = refreshed as unknown as ContractRow;
@@ -299,7 +313,8 @@ export async function journeyApi(request: Request, env: Env): Promise<Response |
         }
         return json({ contrato: contract, ...progress });
       } catch (error: unknown) {
-        return json({ erro: errorMessage(error, "Erro ao calcular progresso.") }, 500);
+        console.error("Falha ao calcular progresso da jornada da cliente:", error);
+        return json({ erro: "Não foi possível calcular seu progresso agora." }, 500);
       }
     }
 
@@ -308,7 +323,8 @@ export async function journeyApi(request: Request, env: Env): Promise<Response |
       try {
         progress = await financialProgress(db, contract);
       } catch (error: unknown) {
-        return json({ erro: errorMessage(error, "Erro ao calcular progresso.") }, 500);
+        console.error("Falha ao validar progresso para solicitação da cliente:", error);
+        return json({ erro: "Não foi possível validar seu progresso agora." }, 500);
       }
       if (progress.totalInstallments <= 0 || progress.percent + 0.0001 < Number(contract.percentual_minimo)) {
         return json({
@@ -318,7 +334,7 @@ export async function journeyApi(request: Request, env: Env): Promise<Response |
           totalParcelas: progress.totalInstallments,
         }, 409);
       }
-      const today = new Date().toISOString().slice(0, 10);
+      const today = hojeSaoPaulo();
       const { data: deadlineData, error: deadlineError } = await db.rpc("adicionar_dias_uteis", { p_data: today, p_dias: 5 });
       if (deadlineError) return json({ erro: "Não foi possível calcular o prazo do levantamento financeiro." }, 500);
       const { data, error } = await db.from("contratos_credito").update({
@@ -328,7 +344,10 @@ export async function journeyApi(request: Request, env: Env): Promise<Response |
         levantamento_prazo_ate: deadlineData || null,
         updated_at: new Date().toISOString(),
       }).eq("id", contract.id).select("*").single();
-      if (error) return json({ erro: error.message }, 400);
+      if (error) {
+        console.error("Falha ao iniciar levantamento da cliente:", error);
+        return json({ erro: "Não foi possível iniciar o levantamento financeiro agora." }, 500);
+      }
       return json({ contrato: data, prazoAte: deadlineData });
     }
 
@@ -344,7 +363,7 @@ export async function journeyApi(request: Request, env: Env): Promise<Response |
         escolha_forma_em: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       }).eq("id", contract.id).select("*").single();
-      if (error) return json({ erro: error.message }, 400);
+      if (error) return json({ erro: publicError(error) }, 400);
       return json({ contrato: data });
     }
 
@@ -352,13 +371,16 @@ export async function journeyApi(request: Request, env: Env): Promise<Response |
       const tipo = url.searchParams.get("tipo") === "cirurgia" ? "cirurgia" : "termos";
       if (tipo === "termos" && !["forma_pagamento_liberada", "termos_agendados"].includes(contract.etapa)) return json({ janelas: [], bloqueado: true });
       if (tipo === "cirurgia") {
-        const today = new Date().toISOString().slice(0, 10);
+        const today = hojeSaoPaulo();
         if (!["agenda_cirurgica_liberada", "cirurgia_agendada"].includes(contract.etapa) || !contract.agenda_cirurgica_liberar_em || contract.agenda_cirurgica_liberar_em > today) {
           return json({ janelas: [], bloqueado: true, liberarEm: contract.agenda_cirurgica_liberar_em ?? null });
         }
       }
-      const { data: windowsData, error } = await db.from("agenda_janelas").select("*").eq("tipo", tipo).eq("status", "disponivel").gte("data", new Date().toISOString().slice(0, 10)).order("data").order("horario_inicio");
-      if (error) return json({ erro: error.message }, 500);
+      const { data: windowsData, error } = await db.from("agenda_janelas").select("*").eq("tipo", tipo).eq("status", "disponivel").gte("data", hojeSaoPaulo()).order("data").order("horario_inicio");
+      if (error) {
+        console.error("Falha ao carregar janelas da agenda da cliente:", error);
+        return json({ erro: "Não foi possível carregar a agenda agora." }, 500);
+      }
       const windows = (windowsData ?? []) as unknown as AgendaWindowRow[];
       const ids = windows.map((window) => window.id);
       const bookingsResult = ids.length

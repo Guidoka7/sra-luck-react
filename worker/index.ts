@@ -1,7 +1,9 @@
+import { imagemRecompensaApi } from "./clube-imagens";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { homeCampanhasApi } from "./home-campanhas";
 import { criarTokenAdmin, criarTokenSessao, getCookie, setAdminSessionCookie, setSessionCookie, clearAdminSessionCookie, clearSessionCookie, verificarTokenAdmin, verificarTokenSessao } from "./session";
-import { buscarColaboradorAdminAtivo, exigirAdmin } from "./admin-auth";
-import { agenda, agendar, agendarCirurgia, remarcarAgendamento, solicitarLiberacaoFinanceira, json as apiJson } from "./client-agenda";
+import { buscarColaboradorAdminAtivo, exigirAdmin, PERMISSOES_ADMIN } from "./admin-auth";
+import { agenda, agendar, agendarCirurgia, remarcarAgendamento, solicitarLiberacaoEtapa1, solicitarLiberacaoFinanceira, json as apiJson } from "./client-agenda";
 import { clienteAgendamentoAcao, adminAgendamentoAcao } from "./agendamento-acoes";
 import { handleClienteBoletos } from "./client-boletos";
 import { clientPushApi } from "./client-push";
@@ -9,24 +11,35 @@ import { adminVisaoGeral } from "./admin-visao-geral";
 import { adminApi } from "./admin-api";
 import { adminParcelas } from "./admin-parcelas";
 import { adminNotificacoes } from "./admin-notificacoes";
+import { agendarDespacho } from "./notificacoes-despacho";
+import { atualizarRegrasOperacionais, regrasOperacionaisApi } from "./regras-operacionais";
+import { rotaExclusivaDoDev } from "./admin-rotas-dev";
+import { DEV_CONSOLE_ADMIN_PREFIX } from "./dev-console-auth";
 import { adminFinance } from "./admin-finance";
 import { adminReports } from "./admin-reports";
-import { adminRelatorios } from "./admin-relatorios";
 import { adminBi } from "./admin-bi";
+import { adminRelatorios } from "./admin-relatorios";
 import { adminSurgeryFlow } from "./admin-surgery-flow";
+import { adminAgendaCentral } from "./admin-agenda-central";
 import { monitoramentoErros } from "./monitoramento-erros";
 import { creditOpsApi } from "./credit-ops";
 import { journeyApi } from "./journey";
 import { clientNotificacoesApi } from "./client-notificacoes";
 import { clientConfigApi } from "./client-config";
+import { fraseDoDiaApi } from "./frase-do-dia";
 import { staffApi } from "./staff-api";
 import { integrationsApi } from "./integrations-core";
 import { adminNovasVendas } from "./admin-novas-vendas";
 import { adminCarnes } from "./admin-carnes";
+import { adminCarneLeitor } from "./admin-carne-leitor";
 import { getRequestId, installConsoleSanitizer, pseudonymizeActorId, requestLogger, withRequestId } from "./logger";
+import { protectRequest } from "./http-security";
+import { adminReadPermissions, adminWritePermissions } from "./admin-route-permissions";
 
 const COOKIE_NAME = "cliente_session";
 const MAX_TENTATIVAS = 8;
+const MAX_TENTATIVAS_CLIENTE_POR_CPF = 16;
+const MAX_TENTATIVAS_ADMIN_POR_EMAIL = 12;
 const JANELA_SEGUNDOS = 15 * 60;
 
 function json(data: unknown, status = 200, headers?: HeadersInit) {
@@ -65,11 +78,16 @@ function bloquearCrossSite(request: Request) {
   return mesmaOrigem(request) ? null : json({ erro: "Requisição de origem não autorizada." }, 403);
 }
 
-async function gerarChaveRateLimit(request: Request, secret: string, contexto = "login") {
-  const ip = request.headers.get("CF-Connecting-IP")?.trim()
-    || request.headers.get("x-real-ip")?.trim()
-    || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-    || "unknown";
+function bloquearJsonGrande(request: Request, maxBytes: number) {
+  const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
+  if (!contentType.includes("application/json")) return null;
+  const length = Number(request.headers.get("content-length") || 0);
+  return Number.isFinite(length) && length > maxBytes
+    ? json({ erro: "Requisição muito grande." }, 413)
+    : null;
+}
+
+async function hmacRateLimit(secret: string, material: string) {
   const key = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(secret),
@@ -77,10 +95,76 @@ async function gerarChaveRateLimit(request: Request, secret: string, contexto = 
     false,
     ["sign"],
   );
-  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${contexto}:${ip}`));
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(material));
   let binary = "";
   for (const byte of new Uint8Array(sig)) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+async function gerarChaveRateLimit(request: Request, secret: string, contexto = "login") {
+  const ip = request.headers.get("CF-Connecting-IP")?.trim()
+    || request.headers.get("x-real-ip")?.trim()
+    || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
+    || "unknown";
+  return hmacRateLimit(secret, `${contexto}:ip:${ip}`);
+}
+
+async function gerarChaveRateLimitIdentificador(secret: string, contexto: string, identificador: string) {
+  // Nunca persiste CPF/e-mail em claro na tabela de rate limit.
+  return hmacRateLimit(secret, `${contexto}:identificador:${identificador}`);
+}
+
+async function exigirClienteComAcesso(request: Request, env: Env): Promise<Response | null> {
+  if (!env.CLIENTE_SESSION_SECRET) {
+    return json({ erro: "Serviço temporariamente indisponível." }, 503, { "Cache-Control": "no-store" });
+  }
+
+  const payload = await verificarTokenSessao(getCookie(request, COOKIE_NAME), env.CLIENTE_SESSION_SECRET);
+  if (!payload) {
+    return json({ erro: "Sessão expirada." }, 401, { "Cache-Control": "no-store" });
+  }
+
+  try {
+    const db = createServiceSupabaseClient(env);
+    const { data: cliente, error } = await db
+      .from("clientes")
+      .select("id,ativo,acesso_app_liberado")
+      .eq("id", payload.clienteId)
+      .maybeSingle();
+
+    if (error) {
+      requestLogger(request).error("Falha ao revalidar autorização da cliente", {
+        action: "client.session.revalidate",
+        actorType: "cliente",
+        actorId: await pseudonymizeActorId(payload.clienteId, env),
+        eventCode: "CLIENT_SESSION_REVALIDATE_FAILED",
+        statusCode: 503,
+        error,
+      });
+      return json({ erro: "Não foi possível validar o acesso agora." }, 503, { "Cache-Control": "no-store" });
+    }
+
+    if (!cliente?.ativo || !cliente?.acesso_app_liberado) {
+      requestLogger(request).warn("Sessão da cliente sem autorização ativa", {
+        action: "client.session.revalidate",
+        actorType: "cliente",
+        actorId: await pseudonymizeActorId(payload.clienteId, env),
+        eventCode: "CLIENT_SESSION_ACCESS_REVOKED",
+        statusCode: 403,
+      });
+      return json({ erro: "Seu acesso ao aplicativo não está disponível." }, 403, { "Cache-Control": "no-store" });
+    }
+
+    return null;
+  } catch (error) {
+    requestLogger(request).error("Exceção ao revalidar autorização da cliente", {
+      action: "client.session.revalidate",
+      eventCode: "CLIENT_SESSION_REVALIDATE_EXCEPTION",
+      statusCode: 503,
+      error,
+    });
+    return json({ erro: "Não foi possível validar o acesso agora." }, 503, { "Cache-Control": "no-store" });
+  }
 }
 
 async function loginCliente(request: Request, env: Env) {
@@ -96,7 +180,8 @@ async function loginCliente(request: Request, env: Env) {
     return json({ erro: "Requisição inválida." }, 400);
   }
 
-  const { cpf, dataNascimento } = body;
+  const cpf = typeof body?.cpf === "string" ? body.cpf : "";
+  const dataNascimento = typeof body?.dataNascimento === "string" ? body.dataNascimento : "";
   if (!cpf || !dataNascimento) return json({ erro: "Preencha CPF e data de nascimento." }, 400);
   const cpfLimpo = apenasDigitos(cpf);
   const nascimento = normalizarDataNascimento(dataNascimento);
@@ -108,17 +193,29 @@ async function loginCliente(request: Request, env: Env) {
 
   try {
     const supabase = createServiceSupabaseClient(env);
-    const key = await gerarChaveRateLimit(request, env.CLIENTE_SESSION_SECRET);
-    const { data: pode, error: rateError } = await supabase.rpc("login_pode_tentar", {
-      p_chave: key,
-      p_max_falhas: MAX_TENTATIVAS,
-      p_janela_segundos: JANELA_SEGUNDOS,
-    });
-    if (rateError) {
-      log.error("Falha ao consultar rate limit do login da cliente", { eventCode: "CLIENT_LOGIN_RATE_LIMIT_FAILED", statusCode: 503, error: rateError });
+    const keyIp = await gerarChaveRateLimit(request, env.CLIENTE_SESSION_SECRET);
+    const keyCpf = await gerarChaveRateLimitIdentificador(env.CLIENTE_SESSION_SECRET, "cliente-login", cpfLimpo);
+    const [limiteIp, limiteCpf] = await Promise.all([
+      supabase.rpc("rate_limit_consumir", {
+        p_chave: keyIp,
+        p_max_tentativas: MAX_TENTATIVAS,
+        p_janela_segundos: JANELA_SEGUNDOS,
+      }),
+      supabase.rpc("rate_limit_consumir", {
+        p_chave: keyCpf,
+        p_max_tentativas: MAX_TENTATIVAS_CLIENTE_POR_CPF,
+        p_janela_segundos: JANELA_SEGUNDOS,
+      }),
+    ]);
+    if (limiteIp.error || limiteCpf.error) {
+      log.error("Falha ao consultar rate limit do login da cliente", {
+        eventCode: "CLIENT_LOGIN_RATE_LIMIT_FAILED",
+        statusCode: 503,
+        error: limiteIp.error ?? limiteCpf.error,
+      });
       return json({ erro: "Não foi possível validar o acesso agora. Tente novamente em instantes." }, 503);
     }
-    if (!Boolean(pode)) {
+    if (!Boolean(limiteIp.data) || !Boolean(limiteCpf.data)) {
       log.warn("Login da cliente bloqueado por rate limit", { eventCode: "CLIENT_LOGIN_RATE_LIMITED", statusCode: 429 });
       return json({ erro: "Muitas tentativas de acesso. Aguarde alguns minutos e tente novamente." }, 429);
     }
@@ -126,9 +223,14 @@ async function loginCliente(request: Request, env: Env) {
     const cpfFormatado = formatarCpf(cpfLimpo);
     const { data: cliente, error: clienteError } = await supabase
       .from("clientes")
-      .select("id,ativo")
+      .select("id,ativo,acesso_app_liberado")
       .in("cpf", cpfFormatado ? [cpfLimpo, cpfFormatado] : [cpfLimpo])
       .eq("data_nascimento", nascimento)
+      // Um CPF pode ter um cadastro arquivado (excluído) e um novo cadastro
+      // ativo (migration_077): o login usa sempre o ativo mais recente.
+      .order("ativo", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(1)
       .maybeSingle();
 
     if (clienteError) {
@@ -136,21 +238,15 @@ async function loginCliente(request: Request, env: Env) {
       return json({ erro: "Não foi possível validar seus dados agora. Tente novamente em instantes." }, 503);
     }
     if (!cliente) {
-      const { error: rateWriteError } = await supabase.rpc("login_registrar_falha", { p_chave: key, p_max_falhas: MAX_TENTATIVAS, p_janela_segundos: JANELA_SEGUNDOS });
-      if (rateWriteError) log.warn("Credenciais inválidas e contador de rate limit não foi atualizado", { eventCode: "CLIENT_LOGIN_RATE_COUNTER_FAILED", error: rateWriteError });
       log.warn("Login da cliente recusado por credenciais inválidas", { eventCode: "CLIENT_LOGIN_DENIED", statusCode: 401 });
       return json({ erro: "CPF ou data de nascimento não encontrados. Confira os dados ou fale com a Sra. Luck." }, 401);
     }
     const clientLog = log.child({ actorType: "cliente", actorId: await pseudonymizeActorId(cliente.id, env) });
-    if (!cliente.ativo) {
-      const { error: rateWriteError } = await supabase.rpc("login_registrar_falha", { p_chave: key, p_max_falhas: MAX_TENTATIVAS, p_janela_segundos: JANELA_SEGUNDOS });
-      if (rateWriteError) clientLog.warn("Acesso inativo e contador de rate limit não foi atualizado", { eventCode: "CLIENT_LOGIN_RATE_COUNTER_FAILED", error: rateWriteError });
-      clientLog.warn("Login recusado para cliente inativa", { eventCode: "CLIENT_LOGIN_INACTIVE", statusCode: 403 });
-      return json({ erro: "Seu acesso está temporariamente indisponível. Fale com a Sra. Luck." }, 403);
+    if (!cliente.ativo || !cliente.acesso_app_liberado) {
+      clientLog.warn("Login recusado para cliente sem acesso ativo ao aplicativo", { eventCode: "CLIENT_LOGIN_ACCESS_DENIED", statusCode: 403 });
+      return json({ erro: "Seu acesso ao aplicativo não está disponível. Fale com a Sra. Luck." }, 403);
     }
 
-    const { error: clearRateError } = await supabase.rpc("login_limpar_rate_limit", { p_chave: key });
-    if (clearRateError) clientLog.warn("Login aceito, mas rate limit não foi limpo", { eventCode: "CLIENT_LOGIN_RATE_CLEAR_FAILED", error: clearRateError });
     const token = await criarTokenSessao(cliente.id, env.CLIENTE_SESSION_SECRET);
     const response = new Response(JSON.stringify({ ok: true }), {
       status: 200,
@@ -182,32 +278,38 @@ async function loginAdmin(request: Request, env: Env) {
     return json({ erro: "Requisição inválida." }, 400);
   }
 
-  const email = body.email?.trim().toLowerCase();
-  const senha = body.senha ?? "";
+  const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+  const senha = typeof body?.senha === "string" ? body.senha : "";
   if (!email || !senha || email.length > 320 || senha.length > 1024) return json({ erro: "E-mail ou senha incorretos." }, 401);
 
   const supabase = createServiceSupabaseClient(env);
-  const key = await gerarChaveRateLimit(request, env.CLIENTE_SESSION_SECRET, "admin-login");
+  const keyIp = await gerarChaveRateLimit(request, env.CLIENTE_SESSION_SECRET, "admin-login");
+  const keyEmail = await gerarChaveRateLimitIdentificador(env.CLIENTE_SESSION_SECRET, "admin-login", email);
 
   try {
-    const { data: pode, error: rateError } = await supabase.rpc("login_pode_tentar", {
-      p_chave: key,
-      p_max_falhas: MAX_TENTATIVAS,
-      p_janela_segundos: JANELA_SEGUNDOS,
-    });
-    if (rateError) {
-      log.error("Falha ao consultar rate limit do login administrativo", { eventCode: "ADMIN_LOGIN_RATE_LIMIT_FAILED", statusCode: 503, error: rateError });
+    const [limiteIp, limiteEmail] = await Promise.all([
+      supabase.rpc("rate_limit_consumir", {
+        p_chave: keyIp,
+        p_max_tentativas: MAX_TENTATIVAS,
+        p_janela_segundos: JANELA_SEGUNDOS,
+      }),
+      supabase.rpc("rate_limit_consumir", {
+        p_chave: keyEmail,
+        p_max_tentativas: MAX_TENTATIVAS_ADMIN_POR_EMAIL,
+        p_janela_segundos: JANELA_SEGUNDOS,
+      }),
+    ]);
+    if (limiteIp.error || limiteEmail.error) {
+      log.error("Falha ao consultar rate limit do login administrativo", { eventCode: "ADMIN_LOGIN_RATE_LIMIT_FAILED", statusCode: 503, error: limiteIp.error ?? limiteEmail.error });
       return json({ erro: "Não foi possível validar o acesso agora. Tente novamente em instantes." }, 503);
     }
-    if (!Boolean(pode)) {
+    if (!Boolean(limiteIp.data) || !Boolean(limiteEmail.data)) {
       log.warn("Login administrativo bloqueado por rate limit", { eventCode: "ADMIN_LOGIN_RATE_LIMITED", statusCode: 429 });
       return json({ erro: "Muitas tentativas de acesso. Aguarde alguns minutos e tente novamente." }, 429);
     }
 
     const { data, error } = await supabase.auth.signInWithPassword({ email, password: senha });
     if (error || !data.session || !data.user) {
-      const { error: rateWriteError } = await supabase.rpc("login_registrar_falha", { p_chave: key, p_max_falhas: MAX_TENTATIVAS, p_janela_segundos: JANELA_SEGUNDOS });
-      if (rateWriteError) log.warn("Login administrativo recusado e contador de rate limit não foi atualizado", { eventCode: "ADMIN_LOGIN_RATE_COUNTER_FAILED", error: rateWriteError });
       log.warn("Login administrativo recusado", { eventCode: "ADMIN_LOGIN_DENIED", statusCode: 401 });
       return json({ erro: "E-mail ou senha incorretos." }, 401);
     }
@@ -215,14 +317,9 @@ async function loginAdmin(request: Request, env: Env) {
     const adminLog = log.child({ actorType: "admin", actorId: await pseudonymizeActorId(data.user.id, env) });
     const colaborador = await buscarColaboradorAdminAtivo(data.user.id, env);
     if (!colaborador) {
-      const { error: clearRateError } = await supabase.rpc("login_limpar_rate_limit", { p_chave: key });
-      if (clearRateError) adminLog.warn("Acesso administrativo negado e rate limit não foi limpo", { eventCode: "ADMIN_LOGIN_RATE_CLEAR_FAILED", error: clearRateError });
       adminLog.warn("Usuário autenticado sem autorização administrativa", { eventCode: "ADMIN_LOGIN_NOT_AUTHORIZED", statusCode: 403 });
       return json({ erro: "Acesso administrativo não autorizado." }, 403, { "Cache-Control": "no-store" });
     }
-
-    const { error: clearRateError } = await supabase.rpc("login_limpar_rate_limit", { p_chave: key });
-    if (clearRateError) adminLog.warn("Login administrativo aceito, mas rate limit não foi limpo", { eventCode: "ADMIN_LOGIN_RATE_CLEAR_FAILED", error: clearRateError });
     const secure = new URL(request.url).protocol === "https:";
     const token = await criarTokenAdmin(data.user.id, env.CLIENTE_SESSION_SECRET);
     adminLog.info("Login administrativo concluído", { eventCode: "ADMIN_LOGIN_OK" });
@@ -236,7 +333,7 @@ async function loginAdmin(request: Request, env: Env) {
   }
 }
 
-async function handleRequest(request: Request, env: Env): Promise<Response> {
+async function handleRequest(request: Request, env: Env, ctx?: { waitUntil?: (p: Promise<unknown>) => void }): Promise<Response> {
   const url = new URL(request.url);
   const secure = url.protocol === "https:";
 
@@ -257,8 +354,16 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     }
   }
 
-  if (url.pathname === "/api/cliente/auth" && request.method === "POST") return loginCliente(request, env);
-  if (url.pathname === "/api/admin/auth" && request.method === "POST") return loginAdmin(request, env);
+  if (url.pathname === "/api/cliente/auth" && request.method === "POST") {
+    const grande = bloquearJsonGrande(request, 16_384);
+    if (grande) return grande;
+    return loginCliente(request, env);
+  }
+  if (url.pathname === "/api/admin/auth" && request.method === "POST") {
+    const grande = bloquearJsonGrande(request, 16_384);
+    if (grande) return grande;
+    return loginAdmin(request, env);
+  }
 
   if (url.pathname === "/api/admin/logout" && request.method === "POST") {
     const bad = bloquearCrossSite(request);
@@ -266,9 +371,30 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     return json({ ok: true }, 200, { "Set-Cookie": clearAdminSessionCookie(secure), "Cache-Control": "no-store" });
   }
 
+  // "Estou logado?" não é erro quando a resposta é não: 200 com autenticado:false, como na
+  // sessão da cliente (antes a proteção geral respondia 401 e cada tela de login virava erro).
+  if (url.pathname === "/api/admin/session" && request.method === "GET" && env.CLIENTE_SESSION_SECRET
+    && !(await verificarTokenAdmin(getCookie(request, "admin_session"), env.CLIENTE_SESSION_SECRET))) {
+    return json({ autenticado: false }, 200, { "Cache-Control": "no-store" });
+  }
+
   if (url.pathname.startsWith("/api/admin/")) {
-    const denied = await exigirAdmin(request, env);
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
+      const bad = bloquearCrossSite(request);
+      if (bad) return bad;
+      const grande = bloquearJsonGrande(request, 262_144);
+      if (grande) return grande;
+    }
+    // Leitura: "ver" ou qualquer ação da aba. Escrita: só as ações da aba (permissoesEquipe.ts).
+    const denied = await exigirAdmin(request, env, ["GET", "HEAD"].includes(request.method) ? adminReadPermissions(url.pathname) : adminWritePermissions(url.pathname));
     if (denied) return denied;
+    // Integrações (chaves, configuração, conexões) e Monitoramento: só o Dev.
+    if (rotaExclusivaDoDev(url.pathname, request.method)) {
+      const sessaoDev = await verificarTokenAdmin(getCookie(request, "admin_session"), env.CLIENTE_SESSION_SECRET!);
+      if (!sessaoDev?.adminId?.startsWith(DEV_CONSOLE_ADMIN_PREFIX)) return json({ erro: "Área exclusiva do Dev.", codigo: "AREA_EXCLUSIVA_DEV" }, 403, { "Cache-Control": "no-store" });
+    }
+    // Regras operacionais (prazo, teto, percentuais) em cache de 1 min, só depois da autenticação.
+    await atualizarRegrasOperacionais(env).catch(() => undefined);
   }
 
   if (url.pathname === "/api/admin/session" && request.method === "GET") {
@@ -287,16 +413,31 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
       ? await db.from("colaboradores").select("nome,cargo").eq("id", colaborador.id).maybeSingle()
       : { data: null, error: null };
     if (perfilError) requestLogger(request).warn("Sessão válida, mas perfil administrativo não foi carregado", { action: "admin.session.profile", eventCode: "ADMIN_SESSION_PROFILE_FAILED", error: perfilError });
-    return json({ autenticado: true, nome: perfil?.nome ?? null, cargo: perfil?.cargo ?? colaborador?.cargo ?? null }, 200, { "Cache-Control": "no-store" });
+    return json({
+      autenticado: true,
+      nome: perfil?.nome ?? null,
+      cargo: perfil?.cargo ?? colaborador?.cargo ?? null,
+      permissoes: colaborador?.cargo === "administrativo" ? Object.values(PERMISSOES_ADMIN) : colaborador?.permissoes ?? [],
+      acessoTotal: colaborador?.cargo === "administrativo",
+    }, 200, { "Cache-Control": "no-store" });
   }
 
   const monitor = await monitoramentoErros(request, env);
   if (monitor) return monitor;
 
   if (url.pathname === "/api/cliente/session" && request.method === "GET") {
-    if (!env.CLIENTE_SESSION_SECRET) return json({ autenticado: false }, 503);
+    if (!env.CLIENTE_SESSION_SECRET) return json({ autenticado: false }, 503, { "Cache-Control": "no-store" });
     const payload = await verificarTokenSessao(getCookie(request, COOKIE_NAME), env.CLIENTE_SESSION_SECRET);
-    return json(payload ? { autenticado: true, clienteId: payload.clienteId } : { autenticado: false }, 200, { "Cache-Control": "no-store" });
+    if (!payload) return json({ autenticado: false }, 200, { "Cache-Control": "no-store" });
+
+    const bloqueio = await exigirClienteComAcesso(request, env);
+    if (bloqueio) {
+      return json({ autenticado: false }, bloqueio.status, {
+        "Cache-Control": "no-store",
+        ...(bloqueio.status === 401 || bloqueio.status === 403 ? { "Set-Cookie": clearSessionCookie(secure) } : {}),
+      });
+    }
+    return json({ autenticado: true, clienteId: payload.clienteId }, 200, { "Cache-Control": "no-store" });
   }
 
   if (url.pathname === "/api/cliente/logout" && request.method === "POST") {
@@ -305,9 +446,28 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     return json({ ok: true }, 200, { "Set-Cookie": clearSessionCookie(secure), "Cache-Control": "no-store" });
   }
 
+  if (url.pathname.startsWith("/api/cliente/") && url.pathname !== "/api/cliente/config-publica") {
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
+      const bad = bloquearCrossSite(request);
+      if (bad) return bad;
+      const grande = bloquearJsonGrande(request, 262_144);
+      if (grande) return grande;
+    }
+    const bloqueio = await exigirClienteComAcesso(request, env);
+    if (bloqueio) return bloqueio;
+    await atualizarRegrasOperacionais(env).catch(() => undefined);
+  }
+
+  const regras = await regrasOperacionaisApi(request, env);
+  if (regras) return regras;
+
+  const imagemRecompensa = await imagemRecompensaApi(request, env);
+  if (imagemRecompensa) return imagemRecompensa;
+  const homeCampanhas = await homeCampanhasApi(request, env);
+  if (homeCampanhas) return homeCampanhas;
   const push = await clientPushApi(request, env);
   if (push) return push;
-  const integrations = await integrationsApi(request, env);
+  const integrations = await integrationsApi(request, env, ctx);
   if (integrations) return integrations;
   const staff = await staffApi(request, env);
   if (staff) return staff;
@@ -317,6 +477,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
   if (journey) return journey;
   const clientNotificacoes = await clientNotificacoesApi(request, env);
   if (clientNotificacoes) return clientNotificacoes;
+  const fraseDia = await fraseDoDiaApi(request, env);
+  if (fraseDia) return fraseDia;
   const clientConfig = await clientConfigApi(request, env);
   if (clientConfig) return clientConfig;
 
@@ -336,6 +498,11 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     if (bad) return bad;
     return solicitarLiberacaoFinanceira(request, env);
   }
+  if (url.pathname === "/api/cliente/agenda/solicitar-liberacao" && request.method === "POST") {
+    const bad = bloquearCrossSite(request);
+    if (bad) return bad;
+    return solicitarLiberacaoEtapa1(request, env);
+  }
   if (url.pathname === "/api/cliente/remarcar-agendamento" && request.method === "POST") {
     const bad = bloquearCrossSite(request);
     if (bad) return bad;
@@ -348,6 +515,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
   if (adminAgendamento) return adminAgendamento;
   const cirurgiaAdmin = await adminSurgeryFlow(request, env);
   if (cirurgiaAdmin) return cirurgiaAdmin;
+  const centralAdmin = await adminAgendaCentral(request, env);
+  if (centralAdmin) return centralAdmin;
 
   if (url.pathname === "/api/cliente/boletos" && request.method === "GET") return handleClienteBoletos(request, env);
   const boletoMatch = url.pathname.match(/^\/api\/cliente\/boletos\/([^/]+)\/(anexar|arquivo|comprovante)$/);
@@ -363,6 +532,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
 
   const novasVendas = await adminNovasVendas(request, env);
   if (novasVendas) return novasVendas;
+  const leitorCarne = await adminCarneLeitor(request, env);
+  if (leitorCarne) return leitorCarne;
   const carnes = await adminCarnes(request, env);
   if (carnes) return carnes;
   const notif = await adminNotificacoes(request, env);
@@ -383,14 +554,24 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
   return apiJson({ ok: false, error: "ROTA_NAO_ENCONTRADA", message: "A API solicitada não existe." }, 404);
 }
 
+function deveDespacharPush(request: Request) {
+  const { pathname } = new URL(request.url);
+  if (!pathname.startsWith("/api/admin/") && !pathname.startsWith("/api/cliente/")) return false;
+  return request.method !== "GET" || pathname === "/api/cliente/notificacoes";
+}
+
 export default {
-  async fetch(request: Request, env: Env) {
+  async fetch(request: Request, env: Env, ctx?: { waitUntil?: (p: Promise<unknown>) => void }) {
     installConsoleSanitizer();
     const requestId = getRequestId(request);
     const log = requestLogger(request, requestId);
     const inicio = Date.now();
     try {
-      const response = await handleRequest(request, env);
+      const protectedRequest = await protectRequest(request);
+      const response = protectedRequest instanceof Response ? protectedRequest : await handleRequest(protectedRequest, env, ctx);
+      // Avisos gravados pelo banco (agenda, pagamentos, clube) saem como Web Push
+      // na próxima ação do painel ou do app, em segundo plano.
+      if (response.status < 400 && deveDespacharPush(request)) agendarDespacho(env, ctx);
       const durationMs = Date.now() - inicio;
       const context = { action: "http.request", statusCode: response.status, durationMs };
       if (response.status >= 500) log.error("Requisição concluída com falha de servidor", { ...context, eventCode: "HTTP_5XX" });

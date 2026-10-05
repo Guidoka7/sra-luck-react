@@ -1,11 +1,24 @@
+import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { getCookie, verificarTokenAdmin } from "./session";
 import { enviarWebPushParaCliente, type WebPushResultado } from "./web-push-sender";
+import { adicionarDiasCivil, hojeSaoPaulo, intervaloDiaOperacionalUtc } from "../src/lib/dataCivil";
+import { DEV_CONSOLE_SYNTHETIC_COLABORADOR_ID } from "./dev-console-auth";
+import { rotinaAutorizada } from "./frase-do-dia";
+import { rotinaAgendadaAutorizada } from "./cron-auth";
+import { DIA_RECORRENTE, TEMPLATES_PADRAO, VARIAVEIS_TEMPLATE } from "./notificacao-templates-padrao";
+import { EVENTOS_PADRAO, NOMES_CATEGORIA } from "./notificacao-eventos-padrao";
+import { despacharPushPendentes } from "./notificacoes-despacho";
+import {
+  aprovarLote, cancelarLote, carregarConfigCentral, conversarSobreLote, detalharLote, editarItem, explicarLote, gerarMensagens,
+  listarLotes, prepararLote, reprocessarFalhas, rotinaFinanceira, SEGMENTOS, validarAlteracaoConfig, type Contexto,
+} from "./notificacoes-lotes";
 
-const DEFAULT_CONFIG = { atraso_habilitado: true, frequencia_atraso_horas: 24, max_tentativas: 3 };
+const DEFAULT_CONFIG = { atraso_habilitado: true, parcela_habilitada: true, frequencia_atraso_horas: 24, max_tentativas: 3, atraso_recorrente_intervalo_dias: 1 };
 
 type Db = ReturnType<typeof createServiceSupabaseClient>;
-type AcaoAutomacao = "verificar_atrasos" | "verificar_momentos_especiais" | "enviar_agora_todas";
+type AcaoAutomacao = "verificar_atrasos" | "verificar_momentos_especiais" | "enviar_agora_todas" | "central_rotina";
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -66,6 +79,100 @@ function diferencaDias(dataISO: string, hojeISO: string) {
   return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(hy, hm - 1, hd)) / 86_400_000);
 }
 
+function clienteDoBoleto(boleto: any) {
+  return Array.isArray(boleto?.clientes) ? boleto.clientes[0] : boleto?.clientes;
+}
+
+export function boletoPodeReceberCobrancaAutomatica(boleto: any) {
+  const cliente = clienteDoBoleto(boleto);
+  const statusContrato = String(cliente?.status_contrato ?? "ativo");
+  return Boolean(
+    boleto?.cliente_id
+    && boleto?.status === "nao_pago"
+    && boleto?.suspensa !== true
+    && cliente
+    && cliente.ativo !== false
+    && !["cancelado", "suspenso"].includes(statusContrato)
+  );
+}
+
+export function agruparBoletosNotificaveis(boletos: any[]) {
+  const grupos = new Map<string, any[]>();
+  for (const boleto of boletos.filter(boletoPodeReceberCobrancaAutomatica)) {
+    const atual = grupos.get(String(boleto.cliente_id)) ?? [];
+    atual.push(boleto);
+    grupos.set(String(boleto.cliente_id), atual);
+  }
+  return [...grupos.entries()].map(([clienteId, itens]) => ({
+    clienteId,
+    cliente: clienteDoBoleto(itens[0]),
+    boletos: itens.sort((a, b) => String(a.data_vencimento).localeCompare(String(b.data_vencimento))),
+  }));
+}
+
+/**
+ * Régua de atraso: de 1 a 30 dias vale o texto do dia exato (dia sem texto
+ * ativo = sem envio naquele dia); de 31 em diante vale o texto único 31+.
+ */
+export function escolherTemplateAtraso<T extends { dias_referencia: number | null }>(templates: T[], diasAtraso: number): T | null {
+  if (diasAtraso < 1) return null;
+  const alvo = diasAtraso >= DIA_RECORRENTE ? DIA_RECORRENTE : diasAtraso;
+  return templates.find((t) => Number(t.dias_referencia) === alvo) ?? null;
+}
+
+export function primeiroNomeCliente(nomeCompleto: unknown) {
+  const nome = String(nomeCompleto ?? "").trim().split(/\s+/)[0] ?? "";
+  return nome ? nome.charAt(0).toUpperCase() + nome.slice(1).toLowerCase() : "cliente";
+}
+
+type TemplateTexto = { titulo: string; corpo: string; titulo_multiplas?: string | null; corpo_multiplas?: string | null };
+
+/** Uma notificação por cliente: versão "múltiplas" quando a mensagem cobre 2+ parcelas. */
+export function montarMensagemUnificada(template: TemplateTexto, itens: any[], hoje: string, nomeCompleto: unknown) {
+  const principal = itens[0];
+  const diff = diferencaDias(String(principal.data_vencimento), hoje);
+  const vars = {
+    nome: primeiroNomeCliente(nomeCompleto),
+    cliente: String(nomeCompleto ?? "cliente"),
+    parcela: principal.numero_parcela ?? "—",
+    total: principal.total_parcelas ?? "—",
+    vencimento: formatarData(String(principal.data_vencimento)),
+    valor: formatarMoeda(principal.valor),
+    dias_atraso: diff == null ? 0 : Math.max(0, -diff),
+    quantidade: itens.length,
+    valor_total: formatarMoeda(itens.reduce((soma, b) => soma + Number(b.valor ?? 0), 0)),
+  };
+  const multiplas = itens.length > 1;
+  const titulo = multiplas && template.titulo_multiplas?.trim() ? template.titulo_multiplas : template.titulo;
+  const corpo = multiplas && template.corpo_multiplas?.trim() ? template.corpo_multiplas : template.corpo;
+  return { titulo: renderTemplate(String(titulo), vars), mensagem: renderTemplate(String(corpo), vars) };
+}
+
+const VARIAVEIS_VALIDAS = new Set(VARIAVEIS_TEMPLATE.map((v) => v.chave));
+
+/** Recusa texto vazio, longo demais ou com variável que o envio não conhece. */
+export function validarTextoTemplate(campo: string, texto: unknown, limite: number, obrigatorio: boolean, permitidas: ReadonlySet<string> = VARIAVEIS_VALIDAS) {
+  const valor = String(texto ?? "").trim();
+  if (!valor) return obrigatorio ? `${campo} é obrigatório.` : null;
+  if (valor.length > limite) return `${campo} deve ter até ${limite} caracteres.`;
+  const desconhecidas = [...valor.matchAll(/\{\{\s*([a-z_]+)\s*\}\}/gi)].map((m) => m[1]).filter((v) => !permitidas.has(v));
+  if (desconhecidas.length) return `${campo}: variável {{${desconhecidas[0]}}} não existe${permitidas === VARIAVEIS_VALIDAS ? "" : " neste aviso"}.`;
+  return null;
+}
+
+function listarParcelas(itens: any[], hoje: string, atraso: boolean) {
+  const exibidas = itens.slice(0, 4).map((b) => {
+    const numero = `${b.numero_parcela ?? "—"}/${b.total_parcelas ?? "—"}`;
+    const data = formatarData(String(b.data_vencimento));
+    if (!atraso) return `${numero} · ${data}`;
+    const diff = diferencaDias(String(b.data_vencimento), hoje);
+    const dias = diff == null ? 0 : Math.max(0, -diff);
+    return `${numero} · ${dias}d`;
+  });
+  if (itens.length > 4) exibidas.push(`+ ${itens.length - 4} outra(s)`);
+  return exibidas.join(", ");
+}
+
 export function classificarStatusPush(push: WebPushResultado) {
   if (!push.configurado) return "nao_configurado";
   if (push.enviadas > 0 && push.falhas > 0) return "parcial";
@@ -98,7 +205,7 @@ async function carregarConfig(db: Db) {
   return config as typeof DEFAULT_CONFIG;
 }
 
-async function registrarNotificacao(env: Env, db: Db, input: {
+export async function registrarNotificacao(env: Env, db: Db, input: {
   clienteId: string;
   tipo: string;
   titulo: string;
@@ -131,7 +238,9 @@ async function registrarNotificacao(env: Env, db: Db, input: {
     status: "enviada",
     push_enviadas: 0,
     push_falhas: 0,
-    push_status: "pendente",
+    // Este caminho entrega o push logo abaixo; "enviando" impede que o
+    // despacho de pendentes (notificacoes-despacho.ts) mande de novo.
+    push_status: "enviando",
   });
   if (logError) console.error("Falha ao registrar log da notificação:", logError.message);
 
@@ -155,6 +264,7 @@ async function registrarNotificacao(env: Env, db: Db, input: {
       notificationId: notificacao.id,
       installmentId: input.referenciaId ?? null,
       action: input.action ?? null,
+      destino: input.destino ?? "agenda",
     });
   } catch (error) {
     push = {
@@ -163,7 +273,7 @@ async function registrarNotificacao(env: Env, db: Db, input: {
       enviadas: 0,
       falhas: 1,
       removidas: 0,
-      erros: [error instanceof Error ? error.message.slice(0, 240) : "Falha ao enviar Web Push."],
+      erros: [publicError(error, "Falha ao enviar Web Push.")],
     };
   }
 
@@ -181,134 +291,161 @@ async function registrarNotificacao(env: Env, db: Db, input: {
 }
 
 async function executarVencimentos(env: Env, db: Db) {
-  const hoje = new Date().toISOString().slice(0, 10);
-  const limite = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+  // Chave "Enviar notificações de parcela a vencer" desligada: nada é enviado.
+  if (!(await carregarConfig(db)).parcela_habilitada) return { executado: true, habilitado: false, enviadas: 0 };
+  const hoje = hojeSaoPaulo();
+  const limite = adicionarDiasCivil(hoje, 2);
+  const { inicio: inicioHoje, fimExclusivo: fimHoje } = intervaloDiaOperacionalUtc(hoje);
   const [{ data: templates, error: templatesError }, { data: boletos, error: boletosError }] = await Promise.all([
-    db.from("notificacao_templates").select("id,dias_referencia,titulo,corpo,emoji").eq("tipo", "parcela_vencer").eq("is_active", true),
-    db.from("boletos").select("id,cliente_id,numero_parcela,total_parcelas,valor,data_vencimento,clientes(nome_completo)").gte("data_vencimento", hoje).lte("data_vencimento", limite).neq("status", "pago"),
+    db.from("notificacao_templates")
+      .select("id,dias_referencia,titulo,corpo,titulo_multiplas,corpo_multiplas,emoji,updated_at")
+      .eq("tipo", "parcela_vencer").eq("is_active", true)
+      .order("dias_referencia", { ascending: true }).order("updated_at", { ascending: false }),
+    db.from("boletos")
+      .select("id,cliente_id,numero_parcela,total_parcelas,valor,status,suspensa,data_vencimento,clientes(nome_completo,status_contrato,ativo)")
+      .gte("data_vencimento", hoje).lte("data_vencimento", limite).eq("status", "nao_pago"),
   ]);
   if (templatesError) throw new Error(templatesError.message);
   if (boletosError) throw new Error(boletosError.message);
 
-  let enviadas = 0, ignoradas = 0, falhas = 0;
+  // Unificação: quem já tem parcela vencida recebe só o aviso de atraso (que é um só).
+  const config = await carregarConfig(db);
+  const comAtraso = new Set<string>();
+  if (config.atraso_habilitado) {
+    const { data: vencidas, error: vencidasError } = await db.from("boletos").select("cliente_id").lt("data_vencimento", hoje).eq("status", "nao_pago");
+    if (vencidasError) throw new Error(vencidasError.message);
+    for (const v of vencidas ?? []) comAtraso.add(String((v as any).cliente_id));
+  }
+
+  let enviadas = 0, ignoradas = 0, falhas = 0, parcelasIncluidas = 0, unificadasNoAtraso = 0;
+  const porDiasParaVencer: Record<string, number> = {};
   const push = novoResumoPush();
-  for (const boleto of (boletos ?? []) as any[]) {
-    const diasParaVencer = diferencaDias(String(boleto.data_vencimento), hoje);
+
+  for (const grupo of agruparBoletosNotificaveis((boletos ?? []) as any[])) {
+    if (comAtraso.has(grupo.clienteId)) { unificadasNoAtraso++; continue; }
+    const principal = grupo.boletos[0];
+    const diasParaVencer = diferencaDias(String(principal.data_vencimento), hoje);
+    if (diasParaVencer == null) continue;
     const template = (templates ?? []).find((t: any) => Number(t.dias_referencia) === diasParaVencer);
     if (!template) continue;
 
-    const { data: recent } = await db.from("notificacao_logs").select("id")
-      .eq("cliente_id", boleto.cliente_id)
-      .eq("tipo", "parcela_vencer")
-      .eq("referencia_id", boleto.id)
-      .eq("titulo", template.titulo)
-      .limit(1);
+    const { data: recent, error: recentError } = await db.from("notificacao_logs").select("id")
+      .eq("cliente_id", grupo.clienteId).eq("tipo", "parcela_vencer")
+      .gte("created_at", inicioHoje).lt("created_at", fimHoje).limit(1);
+    if (recentError) throw new Error(recentError.message);
     if (recent?.length) { ignoradas++; continue; }
 
-    const cliente = Array.isArray(boleto.clientes) ? boleto.clientes[0] : boleto.clientes;
-    const vars = {
-      cliente: cliente?.nome_completo ?? "cliente",
-      parcela: boleto.numero_parcela ?? "—",
-      total: boleto.total_parcelas ?? "—",
-      vencimento: formatarData(String(boleto.data_vencimento)),
-      valor: formatarMoeda(boleto.valor),
-    };
-    const titulo = renderTemplate(String(template.titulo), vars);
-    const mensagem = renderTemplate(String(template.corpo), vars);
+    const { titulo, mensagem } = montarMensagemUnificada(template, grupo.boletos, hoje, grupo.cliente?.nome_completo);
     try {
+      const unica = grupo.boletos.length === 1;
       const resultado = await registrarNotificacao(env, db, {
-        clienteId: boleto.cliente_id,
+        clienteId: grupo.clienteId,
         tipo: "parcela_vencer",
         titulo,
         mensagem,
         emoji: template.emoji ?? "💳",
         destino: "pagamentos",
-        referenciaId: boleto.id,
-        url: `/agenda?abrirComprovante=${encodeURIComponent(boleto.id)}`,
-        tag: `parcela-vencer-${boleto.id}-${diasParaVencer}`,
-        action: "upload_receipt",
+        referenciaId: unica ? principal.id : null,
+        url: unica ? `/agenda?abrirComprovante=${encodeURIComponent(principal.id)}` : "/agenda?destino=pagamentos",
+        tag: `parcelas-vencer-${grupo.clienteId}-${hoje}`,
+        action: unica ? "upload_receipt" : null,
       });
       acumularPush(push, resultado.push);
       enviadas++;
+      parcelasIncluidas += grupo.boletos.length;
+      porDiasParaVencer[String(diasParaVencer)] = (porDiasParaVencer[String(diasParaVencer)] ?? 0) + 1;
     } catch (error) {
       falhas++;
       console.error("Falha ao registrar lembrete de vencimento:", error);
     }
   }
-  return { executado: true, enviadas, ignoradas, falhas, push, data: hoje };
+  return { executado: true, enviadas, clientesNotificadas: enviadas, parcelasIncluidas, ignoradas, unificadasNoAtraso, falhas, porDiasParaVencer, push, data: hoje };
 }
 
 async function executarAtrasos(env: Env, db: Db, forcar = false) {
   const config = await carregarConfig(db);
   if (!config.atraso_habilitado && !forcar) {
-    return { executado: true, habilitado: false, enviadas: 0, ignoradas: 0, falhas: 0, push: novoResumoPush() };
+    return { executado: true, habilitado: false, enviadas: 0, clientesNotificadas: 0, parcelasIncluidas: 0, ignoradas: 0, falhas: 0, porDiasAtraso: {}, push: novoResumoPush() };
   }
 
   const frequenciaHoras = Math.max(1, Number(config.frequencia_atraso_horas || 24));
   const cutoff = new Date(Date.now() - frequenciaHoras * 60 * 60 * 1000).toISOString();
-  const hoje = new Date().toISOString().slice(0, 10);
+  const intervaloRecorrenteDias = Math.min(30, Math.max(1, Math.round(Number(config.atraso_recorrente_intervalo_dias) || 1)));
+  const hoje = hojeSaoPaulo();
   const [{ data: templates, error: templatesError }, { data: boletos, error: boletosError }] = await Promise.all([
-    db.from("notificacao_templates").select("id,dias_referencia,titulo,corpo,emoji").eq("tipo", "parcela_atrasada").eq("is_active", true).order("dias_referencia", { ascending: true }),
-    db.from("boletos").select("id,cliente_id,numero_parcela,total_parcelas,valor,data_vencimento,clientes(nome_completo)").lt("data_vencimento", hoje).neq("status", "pago"),
+    db.from("notificacao_templates")
+      .select("id,dias_referencia,titulo,corpo,titulo_multiplas,corpo_multiplas,emoji,updated_at")
+      .eq("tipo", "parcela_atrasada").eq("is_active", true)
+      .order("dias_referencia", { ascending: true }).order("updated_at", { ascending: false }),
+    db.from("boletos")
+      .select("id,cliente_id,numero_parcela,total_parcelas,valor,status,suspensa,data_vencimento,clientes(nome_completo,status_contrato,ativo)")
+      .lt("data_vencimento", hoje).eq("status", "nao_pago"),
   ]);
   if (templatesError) throw new Error(templatesError.message);
   if (boletosError) throw new Error(boletosError.message);
 
-  let enviadas = 0, ignoradas = 0, falhas = 0;
+  let enviadas = 0, ignoradas = 0, falhas = 0, parcelasIncluidas = 0;
+  const porDiasAtraso: Record<string, number> = {};
   const push = novoResumoPush();
-  for (const boleto of (boletos ?? []) as any[]) {
-    const diff = diferencaDias(String(boleto.data_vencimento), hoje);
+
+  for (const grupo of agruparBoletosNotificaveis((boletos ?? []) as any[])) {
+    const principal = grupo.boletos[0];
+    const diff = diferencaDias(String(principal.data_vencimento), hoje);
     const diasAtraso = diff == null ? 0 : Math.max(0, -diff);
-    const template = (templates ?? []).filter((t: any) => Number(t.dias_referencia) <= diasAtraso).at(-1);
+    const template = escolherTemplateAtraso((templates ?? []) as any[], diasAtraso);
     if (!template) continue;
 
     if (!forcar) {
-      const { data: recent } = await db.from("notificacao_logs").select("id")
-        .eq("cliente_id", boleto.cliente_id)
-        .eq("tipo", "parcela_atrasada")
-        .eq("referencia_id", boleto.id)
-        .gte("created_at", cutoff)
-        .limit(1);
+      // 31+ dias: o texto é único e o intervalo entre avisos é configurável.
+      const corte = diasAtraso >= DIA_RECORRENTE
+        ? new Date(Date.now() - Math.max(frequenciaHoras, intervaloRecorrenteDias * 24 - 1) * 60 * 60 * 1000).toISOString()
+        : cutoff;
+      const { data: recent, error: recentError } = await db.from("notificacao_logs").select("id")
+        .eq("cliente_id", grupo.clienteId).eq("tipo", "parcela_atrasada")
+        .gte("created_at", corte).limit(1);
+      if (recentError) throw new Error(recentError.message);
       if (recent?.length) { ignoradas++; continue; }
     }
 
-    const cliente = Array.isArray(boleto.clientes) ? boleto.clientes[0] : boleto.clientes;
-    const vars = {
-      cliente: cliente?.nome_completo ?? "cliente",
-      parcela: boleto.numero_parcela ?? "—",
-      total: boleto.total_parcelas ?? "—",
-      vencimento: formatarData(String(boleto.data_vencimento)),
-      valor: formatarMoeda(boleto.valor),
-      dias_atraso: diasAtraso,
-    };
-    const titulo = renderTemplate(String(template.titulo), vars);
-    const mensagem = renderTemplate(String(template.corpo), vars);
+    const { titulo, mensagem } = montarMensagemUnificada(template, grupo.boletos, hoje, grupo.cliente?.nome_completo);
     try {
+      const unica = grupo.boletos.length === 1;
       const resultado = await registrarNotificacao(env, db, {
-        clienteId: boleto.cliente_id,
+        clienteId: grupo.clienteId,
         tipo: "parcela_atrasada",
         titulo,
         mensagem,
         emoji: template.emoji ?? "💳",
         destino: "pagamentos",
-        referenciaId: boleto.id,
-        url: `/agenda?abrirComprovante=${encodeURIComponent(boleto.id)}`,
-        tag: `parcela-atrasada-${boleto.id}`,
-        action: "upload_receipt",
+        referenciaId: unica ? principal.id : null,
+        url: unica ? `/agenda?abrirComprovante=${encodeURIComponent(principal.id)}` : "/agenda?destino=pagamentos",
+        tag: `parcelas-atrasadas-${grupo.clienteId}`,
+        action: unica ? "upload_receipt" : null,
       });
       acumularPush(push, resultado.push);
       enviadas++;
+      parcelasIncluidas += grupo.boletos.length;
+      porDiasAtraso[String(diasAtraso)] = (porDiasAtraso[String(diasAtraso)] ?? 0) + 1;
     } catch (error) {
       falhas++;
       console.error("Falha ao registrar notificação de atraso:", error);
     }
   }
 
-  return { executado: true, habilitado: true, enviadas, ignoradas, falhas, frequencia_horas: frequenciaHoras, forcaram_envio: forcar, push };
+  return { executado: true, habilitado: true, enviadas, clientesNotificadas: enviadas, parcelasIncluidas, ignoradas, falhas, frequencia_horas: frequenciaHoras, forcaram_envio: forcar, porDiasAtraso, push };
+}
+
+function contextoCentral(env: Env, db: Db, ator: string): Contexto {
+  return { env, db, ator, enviar: registrarNotificacao, reenviarPush: enviarWebPushParaCliente };
 }
 
 export async function executarAutomacaoNotificacoes(env: Env, acao: AcaoAutomacao) {
   const db = createServiceSupabaseClient(env);
+  if (acao === "central_rotina") return rotinaFinanceira(contextoCentral(env, db, "sistema:rotina"));
+  // Com a Central de lotes ligada, a rotina automática direta não envia (evita cobrança dupla).
+  if ((await carregarConfigCentral(db)).ativa) {
+    return { executado: false, ignorado: "central_de_lotes_ativa", mensagem: "A Central de Notificações (lotes com aprovação) está ligada; a rotina automática direta não envia." };
+  }
   if (acao === "verificar_momentos_especiais") return executarVencimentos(env, db);
   return executarAtrasos(env, db, acao === "enviar_agora_todas");
 }
@@ -321,13 +458,45 @@ export async function adminNotificacoes(request: Request, env: Env): Promise<Res
     if (!cronAuthorized(request, env)) return json({ erro: "Cron não autorizado." }, 401);
     const body = await parse(request);
     const acao = String(body.acao || "") as AcaoAutomacao;
-    if (!["verificar_atrasos", "verificar_momentos_especiais", "enviar_agora_todas"].includes(acao)) return json({ erro: "Ação inválida." }, 400);
+    if (!["verificar_atrasos", "verificar_momentos_especiais", "enviar_agora_todas", "central_rotina"].includes(acao)) return json({ erro: "Ação inválida." }, 400);
     try { return json(await executarAutomacaoNotificacoes(env, acao)); }
-    catch (error) { return json({ erro: error instanceof Error ? error.message : "Falha ao executar automação." }, 500); }
+    catch (error) { console.error("Falha na automação de notificações:", error); return json({ erro: "Falha ao executar automação." }, 500); }
+  }
+
+  // Entrega do Web Push dos avisos gravados pelo banco (notificar_cliente, migration_093).
+  if (path === "/api/internal/notificacoes/despachar") {
+    if (request.method !== "POST" && request.method !== "GET") return json({ erro: "Método não suportado." }, 405);
+    if (!rotinaAutorizada(request, env)) return json({ erro: "Rotina não autorizada." }, 401);
+    const body = request.method === "POST" ? await parse(request) : {};
+    const notificacaoId = typeof body.notificacaoId === "string" && /^[0-9a-f-]{36}$/i.test(body.notificacaoId) ? body.notificacaoId : undefined;
+    return json(await despacharPushPendentes(env, { notificacaoId, limite: notificacaoId ? 1 : 50 }));
+  }
+
+  // Rotina diária (pg_cron do banco, migration_120; ou Vercel Cron). Com a Central de lotes ligada,
+  // libera a fila e prepara o lote do dia (aprovação conforme a Central). Com ela desligada, envia os
+  // lembretes de atraso e de vencimento pela automação direta, que respeita as chaves
+  // atraso_habilitado/parcela_habilitada e o intervalo entre avisos. Antes, com a Central desligada,
+  // a rotina não fazia nada e nenhum lembrete automático saiu desde 24/09/2026.
+  if (path === "/api/cron/notificacoes-financeiras") {
+    if (request.method !== "GET" && request.method !== "POST") return json({ erro: "Método não suportado." }, 405);
+    if (!(await rotinaAgendadaAutorizada(request, env))) return json({ erro: "Rotina não autorizada." }, 401);
+    try {
+      const db = createServiceSupabaseClient(env);
+      const central = (await carregarConfigCentral(db)).ativa
+        ? { central: await executarAutomacaoNotificacoes(env, "central_rotina") }
+        : { atrasos: await executarAutomacaoNotificacoes(env, "verificar_atrasos"), vencimentos: await executarAutomacaoNotificacoes(env, "verificar_momentos_especiais") };
+      const push = await despacharPushPendentes(env, { limite: 50 }).catch(() => null);
+      return json({ ...central, pushPendentes: push });
+    }
+    catch (error) { console.error("Falha na rotina da Central de Notificações:", error); return json({ erro: "Falha ao executar a rotina." }, 500); }
   }
 
   if (path.match(/^\/api\/admin\/boletos\/[^/]+\/comprovante$/) && request.method === "GET") {
     const admin = await adminId(request, env); if (!admin) return json({ erro: "Sessão administrativa expirada." }, 401);
+    const colaborador = await buscarColaboradorAdminAtivo(admin, env).catch(() => null);
+    if (!colaborador || (!temPermissaoAdmin(colaborador, PERMISSOES_ADMIN.FINANCEIRO_VALIDAR_COMPROVANTE) && !temPermissaoAdmin(colaborador, PERMISSOES_ADMIN.FINANCEIRO_BAIXA_MANUAL))) {
+      return json({ erro: "Seu papel não tem permissão para visualizar comprovantes financeiros." }, 403);
+    }
     const match = path.match(/^\/api\/admin\/boletos\/([^/]+)\/comprovante$/); const id = decodeURIComponent(match![1]);
     const db = createServiceSupabaseClient(env);
     const { data: boleto, error: boletoError } = await db.from("boletos").select("comprovante_url").eq("id", id).maybeSingle();
@@ -341,26 +510,43 @@ export async function adminNotificacoes(request: Request, env: Env): Promise<Res
   if (!path.startsWith("/api/admin/notificacoes")) return null;
   const admin = await adminId(request, env);
   if (!admin) return json({ erro: "Sessão administrativa expirada." }, 401);
-  if (["POST", "PATCH", "DELETE"].includes(request.method) && !sameOrigin(request)) return json({ erro: "Requisição de origem não autorizada." }, 403);
+  const mutating = ["POST", "PATCH", "DELETE"].includes(request.method);
+  if (mutating && !sameOrigin(request)) return json({ erro: "Requisição de origem não autorizada." }, 403);
+  let atorNotificacoes: string | null = null;
+  if (mutating) {
+    const colaborador = await buscarColaboradorAdminAtivo(admin, env).catch(() => null);
+    if (!colaborador || !temPermissaoAdmin(colaborador, PERMISSOES_ADMIN.NOTIFICACOES_GERENCIAR)) {
+      return json({ erro: "Seu papel não tem permissão para gerenciar notificações." }, 403);
+    }
+    // Ações vindas do Dev Console ficam com o operador técnico (dev-console:<id>) na auditoria.
+    atorNotificacoes = colaborador.id === DEV_CONSOLE_SYNTHETIC_COLABORADOR_ID ? colaborador.auth_user_id : colaborador.id;
+  }
   const db = createServiceSupabaseClient(env);
+
+  if (path === "/api/admin/notificacoes/lotes" || path.startsWith("/api/admin/notificacoes/lotes/")) {
+    return lotesApi(request, env, db, path, atorNotificacoes ?? `admin:${admin}`);
+  }
 
   if (path === "/api/admin/notificacoes/automacao") {
     if (request.method === "GET") {
-      const [cfg, templates, logs, clientes, atrasadas, aVencer, subscriptions] = await Promise.all([
+      const [cfg, templates, logs, clientes, atrasadas, aVencer, subscriptions, eventos] = await Promise.all([
         db.from("notificacoes_config").select("chave,valor,tipo"),
-        db.from("notificacao_templates").select("id,tipo,dias_referencia,titulo,corpo,emoji,is_active,updated_at").order("tipo").order("dias_referencia"),
+        db.from("notificacao_templates").select("*").in("tipo", ["parcela_vencer", "parcela_atrasada"]).order("tipo").order("dias_referencia"),
         db.from("notificacao_logs").select("id,cliente_id,tipo,titulo,corpo,status,erro_mensagem,push_enviadas,push_falhas,push_status,created_at,clientes(nome_completo)").order("created_at", { ascending: false }).limit(200),
         db.from("clientes").select("id,nome_completo,telefone,ativo").eq("ativo", true).order("nome_completo"),
-        db.from("boletos").select("id", { count: "exact", head: true }).lt("data_vencimento", new Date().toISOString().slice(0, 10)).neq("status", "pago"),
-        db.from("boletos").select("id", { count: "exact", head: true }).gte("data_vencimento", new Date().toISOString().slice(0, 10)).lte("data_vencimento", new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)).neq("status", "pago"),
+        db.from("boletos").select("id", { count: "exact", head: true }).lt("data_vencimento", hojeSaoPaulo()).eq("status", "nao_pago"),
+        db.from("boletos").select("id", { count: "exact", head: true }).gte("data_vencimento", hojeSaoPaulo()).lte("data_vencimento", adicionarDiasCivil(hojeSaoPaulo(), 2)).eq("status", "nao_pago"),
         db.from("web_push_subscriptions").select("id", { count: "exact", head: true }),
+        db.from("notificacao_eventos").select("*").order("categoria").order("chave"),
       ]);
       if (cfg.error || templates.error || logs.error || clientes.error || atrasadas.error || aVencer.error || subscriptions.error) return json({ erro: "Não foi possível carregar o painel de notificações." }, 500);
       const raw = Object.fromEntries((cfg.data ?? []).map((x: any) => [x.chave, x.valor]));
       return json({
-        config: { atraso_habilitado: raw.atraso_habilitado !== "false", frequencia_atraso_horas: Number(raw.frequencia_atraso_horas ?? 24), max_tentativas: Number(raw.max_tentativas ?? 3) },
-        templates: templates.data ?? [], logs: logs.data ?? [], clientes: clientes.data ?? [], atrasadas: atrasadas.count ?? 0, aVencer: aVencer.count ?? 0,
+        config: { atraso_habilitado: raw.atraso_habilitado !== "false", frequencia_atraso_horas: Number(raw.frequencia_atraso_horas ?? 24), max_tentativas: Number(raw.max_tentativas ?? 3), atraso_recorrente_intervalo_dias: Number(raw.atraso_recorrente_intervalo_dias ?? 1) },
+        templates: templates.data ?? [], padroes: TEMPLATES_PADRAO, variaveis: VARIAVEIS_TEMPLATE, diaRecorrente: DIA_RECORRENTE, logs: logs.data ?? [], clientes: clientes.data ?? [], atrasadas: atrasadas.count ?? 0, aVencer: aVencer.count ?? 0,
         pushSubscriptions: subscriptions.count ?? 0,
+        // Avisos da jornada (migration_093). Ausente = estrutura ainda não aplicada neste ambiente.
+        eventos: eventos.error ? null : eventos.data ?? [], eventosPadrao: EVENTOS_PADRAO, categoriasEventos: NOMES_CATEGORIA,
       });
     }
 
@@ -370,13 +556,14 @@ export async function adminNotificacoes(request: Request, env: Env): Promise<Res
         atraso_habilitado: b.atraso_habilitado !== undefined ? Boolean(b.atraso_habilitado) : undefined,
         frequencia_atraso_horas: b.frequencia_atraso_horas !== undefined ? Math.max(1, Number(b.frequencia_atraso_horas) || 24) : undefined,
         max_tentativas: b.max_tentativas !== undefined ? Math.max(1, Number(b.max_tentativas) || 3) : undefined,
+        atraso_recorrente_intervalo_dias: b.atraso_recorrente_intervalo_dias !== undefined ? Math.min(30, Math.max(1, Math.round(Number(b.atraso_recorrente_intervalo_dias) || 1))) : undefined,
       };
       let alterou = false;
       for (const [chave, valor] of Object.entries(values)) {
         if (valor === undefined) continue;
         alterou = true;
         const { error } = await db.from("notificacoes_config").upsert({ chave, valor: String(valor), tipo: typeof valor === "boolean" ? "boolean" : "number" }, { onConflict: "chave" });
-        if (error) return json({ erro: error.message }, 400);
+        if (error) return json({ erro: publicError(error) }, 400);
       }
       if (!alterou) return json({ erro: "Configuração inválida." }, 400);
       return json({ config: await carregarConfig(db), mensagem: "Configurações salvas." });
@@ -387,16 +574,44 @@ export async function adminNotificacoes(request: Request, env: Env): Promise<Res
       const acao = String(b.acao || "") as AcaoAutomacao;
       if (!["verificar_atrasos", "verificar_momentos_especiais", "enviar_agora_todas"].includes(acao)) return json({ erro: "Ação inválida." }, 400);
       try { return json(await executarAutomacaoNotificacoes(env, acao)); }
-      catch (error) { return json({ erro: error instanceof Error ? error.message : "Falha ao executar automação." }, 500); }
+      catch (error) { return json({ erro: publicError(error, "Falha ao executar automação.") }, 500); }
     }
   }
 
   if (path === "/api/admin/notificacoes/templates" && request.method === "PATCH") {
     const b = await parse(request); if (!b.id) return json({ erro: "Template não informado." }, 400);
-    const patch: Record<string, unknown> = {}; for (const k of ["titulo", "corpo", "emoji", "is_active"]) if (b[k] !== undefined) patch[k] = b[k];
+    const erroTexto = [
+      b.titulo !== undefined ? validarTextoTemplate("Título", b.titulo, 80, true) : null,
+      b.corpo !== undefined ? validarTextoTemplate("Mensagem", b.corpo, 300, true) : null,
+      b.titulo_multiplas !== undefined ? validarTextoTemplate("Título (várias parcelas)", b.titulo_multiplas, 80, false) : null,
+      b.corpo_multiplas !== undefined ? validarTextoTemplate("Mensagem (várias parcelas)", b.corpo_multiplas, 300, false) : null,
+    ].find(Boolean);
+    if (erroTexto) return json({ erro: erroTexto }, 400);
+    const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    for (const k of ["titulo", "corpo", "titulo_multiplas", "corpo_multiplas", "emoji"]) if (b[k] !== undefined) patch[k] = typeof b[k] === "string" ? b[k].trim() || null : b[k];
+    if (b.is_active !== undefined) patch.is_active = Boolean(b.is_active);
     const { data, error } = await db.from("notificacao_templates").update(patch).eq("id", b.id).select("*").single();
-    if (error) return json({ erro: error.message }, 400);
+    if (error) return json({ erro: publicError(error) }, 400);
+    await db.from("logs_alteracoes").insert({ usuario: atorNotificacoes ?? `admin:${admin}`, acao: "editou_template_notificacao", entidade: "notificacao_templates", entidade_id: String(b.id), detalhes: { campos: Object.keys(patch).filter((k) => k !== "updated_at") } });
     return json({ template: data, mensagem: "Template atualizado." });
+  }
+
+  if (path === "/api/admin/notificacoes/eventos" && request.method === "PATCH") {
+    const b = await parse(request);
+    const chave = String(b.chave ?? "");
+    const padrao = EVENTOS_PADRAO.find((e) => e.chave === chave);
+    if (!padrao) return json({ erro: "Aviso não encontrado." }, 404);
+    const permitidas = new Set(padrao.variaveis);
+    const conferir = (campo: string, texto: unknown, limite: number) => validarTextoTemplate(campo, texto, limite, true, permitidas);
+    const erroTexto = [b.titulo !== undefined ? conferir("Título", b.titulo, 80) : null, b.corpo !== undefined ? conferir("Mensagem", b.corpo, 300) : null].find(Boolean);
+    if (erroTexto) return json({ erro: erroTexto }, 400);
+    const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    for (const k of ["titulo", "corpo", "emoji"]) if (typeof b[k] === "string") patch[k] = b[k].trim();
+    if (b.is_active !== undefined) patch.is_active = Boolean(b.is_active);
+    const { data, error } = await db.from("notificacao_eventos").update(patch).eq("chave", chave).select("*").single();
+    if (error) return json({ erro: publicError(error) }, 400);
+    await db.from("logs_alteracoes").insert({ usuario: atorNotificacoes ?? `admin:${admin}`, acao: "editou_aviso_jornada", entidade: "notificacao_eventos", detalhes: { chave, campos: Object.keys(patch).filter((k) => k !== "updated_at") } });
+    return json({ evento: data, mensagem: "Aviso atualizado." });
   }
 
   if (path === "/api/admin/notificacoes/templates" && request.method === "POST") {
@@ -404,7 +619,7 @@ export async function adminNotificacoes(request: Request, env: Env): Promise<Res
     const tipo = String(b.tipo ?? "").trim(), titulo = String(b.titulo ?? "").trim(), corpo = String(b.corpo ?? "").trim();
     if (!tipo || !titulo || !corpo) return json({ erro: "Tipo, título e corpo são obrigatórios." }, 400);
     const { data, error } = await db.from("notificacao_templates").insert({ tipo, dias_referencia: b.diasReferencia != null ? Number(b.diasReferencia) : null, titulo, corpo, emoji: b.emoji ?? "💬", is_active: b.isActive !== false }).select("*").single();
-    if (error) return json({ erro: error.message }, 400);
+    if (error) return json({ erro: publicError(error) }, 400);
     return json({ template: data, mensagem: "Template criado." }, 201);
   }
 
@@ -417,17 +632,79 @@ export async function adminNotificacoes(request: Request, env: Env): Promise<Res
     try {
       const resultado = await registrarNotificacao(env, db, { clienteId, tipo: "manual", titulo: titulo.slice(0, 200), mensagem: mensagem.slice(0, 5000), emoji: "📬", destino: "agenda", url: "/agenda" });
       await db.from("logs_alteracoes").insert({
-        usuario: `admin:${admin}`,
+        usuario: atorNotificacoes ?? `admin:${admin}`,
         acao: "enviou_notificacao_manual",
         entidade: "notificacoes_cliente",
         entidade_id: resultado.notificacao.id,
-        detalhes: { cliente: cliente.nome_completo, titulo: resultado.notificacao.titulo, pushStatus: resultado.pushStatus, pushEnviadas: resultado.push.enviadas },
+        detalhes: { cliente_id: cliente.id, pushStatus: resultado.pushStatus, pushEnviadas: resultado.push.enviadas },
       });
       return json({ notificacao: resultado.notificacao, cliente: { id: cliente.id, nome: cliente.nome_completo }, push: resultado.push, pushStatus: resultado.pushStatus, mensagem: "Notificação registrada e Web Push processado." });
     } catch (error) {
-      return json({ erro: error instanceof Error ? error.message : "Não foi possível enviar a notificação." }, 500);
+      return json({ erro: publicError(error, "Não foi possível enviar a notificação.") }, 500);
     }
   }
 
   return null;
+}
+
+function respostaLote(resultado: { ok: boolean; status?: number | string } & Record<string, unknown>, sucesso = 200) {
+  if (!resultado.ok) return json({ erro: resultado.erro, codigo: resultado.codigo, ...(resultado.fatos ? { fatos: resultado.fatos } : {}) }, Number(resultado.status) || 400);
+  return json(resultado, sucesso);
+}
+
+/** Rotas da Central de Notificações (lotes). O gate de sessão e de permissão já rodou em adminNotificacoes. */
+async function lotesApi(request: Request, env: Env, db: Db, path: string, ator: string): Promise<Response> {
+  const ctx = contextoCentral(env, db, ator);
+  const url = new URL(request.url);
+
+  if (path === "/api/admin/notificacoes/lotes" && request.method === "GET") {
+    const lotes = await listarLotes(db, Number(url.searchParams.get("limite")) || 20);
+    if (!lotes) return json({ erro: "A estrutura de lotes ainda não foi aplicada neste ambiente (migration_088).", codigo: "migration_088" }, 409);
+    return json({ lotes, config: await carregarConfigCentral(db), segmentos: SEGMENTOS });
+  }
+  if (path === "/api/admin/notificacoes/lotes/config") {
+    if (request.method === "GET") return json({ config: await carregarConfigCentral(db), segmentos: SEGMENTOS });
+    if (request.method !== "POST") return json({ erro: "Método não suportado." }, 405);
+    const validacao = validarAlteracaoConfig(await parse(request));
+    if (!validacao.ok) return json({ erro: validacao.erro }, 400);
+    const antes = await carregarConfigCentral(db);
+    for (const linha of validacao.linhas) {
+      const { error } = await db.from("notificacoes_config").upsert(linha, { onConflict: "chave" });
+      if (error) return json({ erro: publicError(error) }, 400);
+    }
+    const depois = await carregarConfigCentral(db);
+    await db.from("logs_alteracoes").insert({ usuario: ator, acao: "alterou_config_central_notificacoes", entidade: "notificacoes_config", detalhes: { antes, depois } });
+    return json({ config: depois, mensagem: "Configuração salva." });
+  }
+  if (path === "/api/admin/notificacoes/lotes/auditoria" && request.method === "GET") {
+    const { data, error } = await db.from("logs_alteracoes").select("usuario,acao,entidade,detalhes,created_at")
+      .in("entidade", ["notificacao_lotes", "notificacoes_config"]).order("created_at", { ascending: false }).limit(100);
+    if (error) return json({ erro: "Não foi possível ler a auditoria agora." }, 500);
+    return json({ eventos: data ?? [] });
+  }
+  if (path === "/api/admin/notificacoes/lotes/preparar" && request.method === "POST") {
+    return respostaLote(await prepararLote(ctx, "manual"), 201);
+  }
+
+  const m = path.match(/^\/api\/admin\/notificacoes\/lotes\/([0-9a-f-]{36})(?:\/(gerar|aprovar|cancelar|reprocessar-falhas|chat|explicar|itens\/([0-9a-f-]{36})\/editar))?$/);
+  if (!m) return json({ erro: "Rota não encontrada." }, 404);
+  const [, loteId, acao, itemId] = m;
+  if (!acao) {
+    if (request.method !== "GET") return json({ erro: "Método não suportado." }, 405);
+    const detalhe = await detalharLote(db, loteId);
+    return detalhe ? json(detalhe) : json({ erro: "Lote não encontrado." }, 404);
+  }
+  if (request.method !== "POST") return json({ erro: "Método não suportado." }, 405);
+  const body = await parse(request);
+  try {
+    if (acao === "gerar") return respostaLote(await gerarMensagens(ctx, loteId, { instrucao: body.instrucao, segmento: body.segmento }));
+    if (acao === "aprovar") return respostaLote(await aprovarLote(ctx, loteId));
+    if (acao === "cancelar") return respostaLote(await cancelarLote(ctx, loteId));
+    if (acao === "reprocessar-falhas") return respostaLote(await reprocessarFalhas(ctx, loteId));
+    if (acao === "chat") return respostaLote(await conversarSobreLote(ctx, loteId, body.mensagem, body.historico));
+    if (acao === "explicar") return respostaLote(await explicarLote(ctx, loteId));
+    return respostaLote(await editarItem(ctx, loteId, itemId, body.mensagem));
+  } catch (error) {
+    return json({ erro: publicError(error, "Falha ao processar o lote.") }, 500);
+  }
 }

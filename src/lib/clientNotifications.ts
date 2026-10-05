@@ -1,5 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+/** Aba do app correspondente ao destino de uma notificação (sininho ou push). */
+export function abaDoDestino(destino: string | null | undefined): { aba: "agenda" | "parcelas" | "premios" | "mais"; maisSubTela?: "jornada" } | null {
+  switch (String(destino ?? "").toLowerCase()) {
+    case "agenda": return { aba: "agenda" };
+    case "parcelas": case "pagamentos": case "financeiro": return { aba: "parcelas" };
+    case "clube": case "premios": return { aba: "premios" };
+    case "jornada": return { aba: "mais", maisSubTela: "jornada" };
+    default: return null;
+  }
+}
+
+/** Destino a partir da URL de um push (ex.: /agenda?abrirComprovante=... abre o Financeiro). */
+export function destinoDaUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url, "https://app.local");
+    if (parsed.searchParams.get("abrirComprovante")) return "pagamentos";
+    return parsed.searchParams.get("destino") ?? parsed.searchParams.get("aba");
+  } catch {
+    return null;
+  }
+}
+
 export interface NotificacaoCliente {
   id: string;
   tipo: string;
@@ -13,8 +36,8 @@ export interface NotificacaoCliente {
 }
 
 /**
- * Fonte única das notificações da cliente — usada pelo badge da bottom nav,
- * pelo bloco compacto da Jornada e pela tela cheia de Notificações, para que
+ * Fonte única das notificações da cliente — usada pelo sininho fixo (badge e balão)
+ * e pelo bloco compacto da Jornada, para que
  * "lida em um lugar" reflita em todos.
  */
 export function useNotificacoesCliente() {
@@ -30,6 +53,10 @@ export function useNotificacoesCliente() {
       const dados = await resposta.json() as { notificacoes?: NotificacaoCliente[]; naoLidas?: number };
       setNotificacoes(dados.notificacoes ?? []);
       setNaoLidas(dados.naoLidas ?? 0);
+    } catch {
+      // Sem rede (celular saindo do segundo plano): mantém as notificações já carregadas; a
+      // próxima consulta (15 s ou ao voltar para o app) atualiza. Antes, a falha escapava como
+      // promessa rejeitada sem tratamento (UNHANDLED_REJECTION "Load failed" no iPhone).
     } finally {
       carregouUmaVez.current = true;
       setCarregando(false);
@@ -38,7 +65,9 @@ export function useNotificacoesCliente() {
 
   useEffect(() => {
     void carregar();
-    const intervalo = window.setInterval(() => void carregar(), 15_000);
+    const intervalo = window.setInterval(() => {
+      if (document.visibilityState === "visible") void carregar();
+    }, 15_000);
     function aoFocar() {
       if (document.visibilityState === "visible") void carregar();
     }

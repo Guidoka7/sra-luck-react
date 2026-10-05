@@ -1,7 +1,12 @@
+import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { MENSAGEM_PAGAMENTO_CONTA_AZUL, parcelaControladaPelaContaAzul } from "./conta-azul";
 import { adminParcelas } from "./admin-parcelas";
 import { ADMIN_COOKIE_NAME, getCookie, verificarTokenAdmin, type AdminSessionPayload } from "./session";
 import { buscarColaboradorAdminAtivo, temPermissaoAdmin, PERMISSOES_ADMIN } from "./admin-auth";
+import { detectarTipoArquivo as detectarTipoComprovante } from "./arquivos";
+import { hojeSaoPaulo, intervaloDiaOperacionalUtc } from "../src/lib/dataCivil";
+import { dinheiro, indiceRecebimentos, realizacaoDaParcela, receitaAdministrativaDoValor, relacao } from "./financeiro-calculos";
 
 type Json = Record<string, any>;
 type Db = ReturnType<typeof createServiceSupabaseClient>;
@@ -20,19 +25,10 @@ async function lerBody(request: Request): Promise<Json> {
   try { return await request.json(); } catch { return {}; }
 }
 
-function hojeIso() { return new Date().toISOString().slice(0, 10); }
+function hojeIso() { return hojeSaoPaulo(); }
 function dataValida(value: unknown): value is string { return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value); }
-function dinheiro(value: unknown) { const number = Number(value ?? 0); return Number.isFinite(number) ? Math.round(number * 100) / 100 : 0; }
-function relacao<T>(value: T | T[] | null | undefined): T | null { return Array.isArray(value) ? value[0] ?? null : value ?? null; }
 function texto(value: unknown) { return typeof value === "string" ? value.trim() : ""; }
 
-function detectarTipoComprovante(bytes: Uint8Array) {
-  if (bytes.length >= 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d) return { mime: "application/pdf", extensao: "pdf" };
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return { mime: "image/jpeg", extensao: "jpg" };
-  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a) return { mime: "image/png", extensao: "png" };
-  if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return { mime: "image/webp", extensao: "webp" };
-  return null;
-}
 
 function periodo(url: URL) {
   const now = new Date();
@@ -51,17 +47,6 @@ function statusCalculado(boleto: any) {
 
 function clienteDo(boleto: any) {
   return relacao<any>(boleto.clientes) ?? {};
-}
-
-function indiceRecebimentos(recebimentos: any[]) {
-  const result = new Map<string, any>();
-  for (const recebimento of recebimentos) {
-    const atual = result.get(recebimento.boleto_id);
-    if (!atual || recebimento.status_validacao === "validado" || new Date(recebimento.created_at) > new Date(atual.created_at)) {
-      result.set(recebimento.boleto_id, recebimento);
-    }
-  }
-  return result;
 }
 
 function apresentarRecebivel(boleto: any, recebimento?: any) {
@@ -123,11 +108,7 @@ async function carregarBase(db: Db) {
 }
 
 function receitaAdministrativa(boleto: any, valor: number) {
-  const cliente = clienteDo(boleto);
-  const base = dinheiro(cliente.valor_contrato);
-  const custo = dinheiro(cliente.custo_total);
-  const taxaTotal = Math.max(0, custo - base) || dinheiro(base * dinheiro(cliente.taxa_administrativa_percentual) / 100);
-  return custo > 0 ? dinheiro(valor * taxaTotal / custo) : 0;
+  return receitaAdministrativaDoValor(clienteDo(boleto), valor);
 }
 
 async function resumo(db: Db, url: URL) {
@@ -143,9 +124,8 @@ async function resumo(db: Db, url: URL) {
   for (const boleto of boletos as any[]) {
     const rec = porBoleto.get(boleto.id);
     const vencimento = boleto.data_vencimento as string | null;
-    const dataRecebida = rec?.status_validacao === "validado" ? rec.data_pagamento : boleto.data_pagamento;
+    const { data: dataRecebida, valor: valorRealizado } = realizacaoDaParcela(boleto, rec);
     const valorPrevisto = dinheiro(boleto.valor);
-    const valorRealizado = rec?.status_validacao === "validado" ? dinheiro(rec.valor_recebido) : boleto.status === "pago" ? valorPrevisto : 0;
     const emPeriodo = Boolean(vencimento && vencimento >= inicio && vencimento <= fim);
     const recebidoNoPeriodo = Boolean(dataRecebida && dataRecebida >= inicio && dataRecebida <= fim);
 
@@ -223,6 +203,66 @@ async function listarRecebiveis(db: Db, url: URL) {
   return { itens: filtrados.slice(inicio, inicio + limite), total: filtrados.length, pagina, limite, truncado };
 }
 
+async function listarRecebidos(db: Db, url: URL) {
+  const data = dataValida(url.searchParams.get("data")) ? url.searchParams.get("data")! : hojeIso();
+  const tipo = texto(url.searchParams.get("tipo")) === "vencidos" ? "vencidos" : "recebidos";
+  const busca = texto(url.searchParams.get("busca")).toLocaleLowerCase("pt-BR");
+  const { boletos, recebimentos, truncado } = await carregarBase(db);
+  const boletosPorId = new Map((boletos as any[]).map((boleto) => [boleto.id, boleto]));
+  let itens: any[];
+
+  if (tipo === "recebidos") {
+    const { inicio, fimExclusivo } = intervaloDiaOperacionalUtc(data);
+    const inicioMs = Date.parse(inicio);
+    const fimExclusivoMs = Date.parse(fimExclusivo);
+    const recebidosDoDia: any[] = [];
+    for (const recebimento of recebimentos as any[]) {
+      const confirmadoEmMs = recebimento.validado_em ? Date.parse(recebimento.validado_em) : Number.NaN;
+      if (
+        recebimento.status_validacao !== "validado"
+        || !Number.isFinite(confirmadoEmMs)
+        || confirmadoEmMs < inicioMs
+        || confirmadoEmMs >= fimExclusivoMs
+      ) continue;
+      const boleto = boletosPorId.get(recebimento.boleto_id);
+      if (!boleto) continue;
+      recebidosDoDia.push({
+        ...apresentarRecebivel(boleto, recebimento),
+        recebimentoId: recebimento.id,
+        confirmadoEm: recebimento.validado_em,
+      });
+    }
+    itens = recebidosDoDia.sort((a, b) => String(b.confirmadoEm ?? "").localeCompare(String(a.confirmadoEm ?? "")));
+  } else {
+    const porBoleto = indiceRecebimentos(recebimentos as any[]);
+    itens = (boletos as any[])
+      .filter((boleto) => statusCalculado(boleto) === "vencido")
+      .map((boleto) => {
+        const recebimento = porBoleto.get(boleto.id);
+        return {
+          ...apresentarRecebivel(boleto, recebimento),
+          recebimentoId: recebimento?.id ?? null,
+          confirmadoEm: recebimento?.validado_em ?? null,
+        };
+      })
+      .sort((a, b) => String(a.vencimento ?? "9999-12-31").localeCompare(String(b.vencimento ?? "9999-12-31")));
+  }
+
+  const filtrados = busca
+    ? itens.filter((item) => `${item.cliente} ${item.cpf ?? ""} ${item.numeroParcela}/${item.totalParcelas} ${item.origem ?? ""} ${item.formaPagamento ?? ""}`.toLocaleLowerCase("pt-BR").includes(busca))
+    : itens;
+
+  return {
+    itens: filtrados,
+    total: filtrados.length,
+    pagina: 1,
+    limite: filtrados.length,
+    truncado,
+    data,
+    tipo,
+  };
+}
+
 async function detalheRecebivel(db: Db, id: string) {
   const { data: boleto, error } = await db.from("boletos").select(BOLETO_SELECT).eq("id", id).maybeSingle();
   if (error) throw new Error(error.message);
@@ -236,6 +276,19 @@ async function detalheRecebivel(db: Db, id: string) {
   const indice = indiceRecebimentos(recebimentos.data ?? []);
   return { recebivel: apresentarRecebivel(boleto, indice.get(id)), recebimentos: recebimentos.data ?? [], historico: historico.data ?? [] };
 }
+
+// Exact allowlist of intentional RPC domain errors; never reflect arbitrary SQL text.
+const ERROS_FINANCEIROS: Record<string, string> = {
+  "Data do pagamento obrigatoria": "Data do pagamento obrigatória.",
+  "Forma de pagamento invalida": "Forma de pagamento inválida.",
+  "Composicao financeira invalida": "Composição financeira inválida.",
+  "Parcela nao encontrada": "Parcela não encontrada.",
+  "Parcela ja liquidada": "Parcela já liquidada.",
+  "Desconto superior ao valor devido": "Desconto superior ao valor devido.",
+  "Acao de validacao invalida": "Ação de validação inválida.",
+  "Motivo da rejeicao obrigatorio": "Motivo da rejeição obrigatório.",
+  "Comprovante nao esta pendente de validacao": "Comprovante não está pendente de validação.",
+};
 
 function erroRpc(message: string) {
   if (/nao encontrada|não encontrada/i.test(message)) return 404;
@@ -353,6 +406,7 @@ export async function adminFinanceiro(request: Request, env: Env): Promise<Respo
   try {
     if (path === "/api/admin/financeiro/resumo" && request.method === "GET") return json(await resumo(db, url));
     if (path === "/api/admin/financeiro/clientes" && request.method === "GET") return json(await clientesFunil(db));
+    if (path === "/api/admin/financeiro/recebidos" && request.method === "GET") return json(await listarRecebidos(db, url));
     if (path === "/api/admin/financeiro/recebiveis" && request.method === "GET") return json(await listarRecebiveis(db, url));
 
     if (path === "/api/admin/financeiro/validacoes" && request.method === "GET") {
@@ -380,6 +434,7 @@ export async function adminFinanceiro(request: Request, env: Env): Promise<Respo
       if (!dataValida(dataPagamento)) return json({ erro: "Informe uma data de pagamento válida." }, 400);
       if (!idempotencyKey || idempotencyKey.length > 120) return json({ erro: "Chave de idempotência inválida." }, 400);
       if (!['pix', 'dinheiro', 'transferencia', 'boleto', 'cartao', 'cheque', 'outro'].includes(forma)) return json({ erro: "Forma de pagamento inválida." }, 400);
+      if (await parcelaControladaPelaContaAzul(db, decodeURIComponent(baixaMatch[1]))) return json({ erro: MENSAGEM_PAGAMENTO_CONTA_AZUL, codigo: "PAGAMENTO_CONTA_AZUL" }, 409);
       const juros = dinheiro(b.juros); const multa = dinheiro(b.multa); const desconto = dinheiro(b.desconto);
       if ([juros, multa, desconto].some((value) => value < 0)) return json({ erro: "Juros, multa e desconto não podem ser negativos." }, 400);
       const { data, error } = await db.rpc("financeiro_baixar_boleto", {
@@ -388,12 +443,16 @@ export async function adminFinanceiro(request: Request, env: Env): Promise<Respo
         p_instituicao_conta: texto(b.instituicaoConta), p_observacao: texto(b.observacao),
         p_usuario: usuario, p_idempotency_key: idempotencyKey,
       });
-      if (error) return json({ erro: error.message }, erroRpc(error.message));
+      if (error) return json({ erro: publicError(error, ERROS_FINANCEIROS[error.message]) }, erroRpc(error.message));
       return json({ recebimento: data }, 201);
     }
 
     const comprovanteMatch = path.match(/^\/api\/admin\/financeiro\/recebiveis\/([^/]+)\/comprovante$/);
     if (comprovanteMatch && request.method === "POST") {
+      const colaboradorComprovante = await buscarColaboradorAdminAtivo(auth.adminId, env);
+      if (!colaboradorComprovante || !temPermissaoAdmin(colaboradorComprovante, PERMISSOES_ADMIN.FINANCEIRO_BAIXA_MANUAL)) {
+        return json({ erro: "Seu papel não tem permissão para anexar comprovantes financeiros." }, 403);
+      }
       const id = decodeURIComponent(comprovanteMatch[1]);
       const form = await request.formData();
       const arquivo = form.get("arquivo");
@@ -407,11 +466,11 @@ export async function adminFinanceiro(request: Request, env: Env): Promise<Respo
       if (boleto.status === "pago") return json({ erro: "A parcela já está liquidada." }, 409);
       const caminho = `admin/${boleto.cliente_id}/${id}/${crypto.randomUUID()}.${tipo.extensao}`;
       const { error: uploadError } = await db.storage.from("boletos-clientes").upload(caminho, bytes, { contentType: tipo.mime, upsert: false });
-      if (uploadError) return json({ erro: uploadError.message }, 500);
+      if (uploadError) return json({ erro: publicError(uploadError) }, 500);
       const { data: atualizado, error: updateError } = await db.from("boletos").update({ comprovante_url: caminho }).eq("id", id).neq("status", "pago").select("id").maybeSingle();
       if (updateError || !atualizado) {
         await db.storage.from("boletos-clientes").remove([caminho]);
-        return json({ erro: updateError?.message ?? "A parcela foi liquidada durante o envio." }, updateError ? 500 : 409);
+        return json({ erro: publicError(updateError, "A parcela foi liquidada durante o envio.") }, updateError ? 500 : 409);
       }
       if (boleto.comprovante_url && boleto.comprovante_url !== caminho) await db.storage.from("boletos-clientes").remove([boleto.comprovante_url]);
       await db.from("logs_alteracoes").insert({ usuario, acao: "anexou_comprovante_baixa_manual", entidade: "boletos", entidade_id: id, detalhes: { cliente_id: boleto.cliente_id, tipo: tipo.mime, tamanho: arquivo.size } });
@@ -428,11 +487,13 @@ export async function adminFinanceiro(request: Request, env: Env): Promise<Respo
       const acao = validacaoMatch[2]; const observacao = texto(b.observacao); const idempotencyKey = texto(b.idempotencyKey);
       if (!idempotencyKey || idempotencyKey.length > 120) return json({ erro: "Chave de idempotência inválida." }, 400);
       if (acao === "rejeitar" && !observacao) return json({ erro: "Informe o motivo da rejeição ou divergência." }, 400);
+      // Comprovante de parcela vinculada: a análise continua aqui, mas a confirmação é a baixa na Conta Azul.
+      if (acao === "confirmar" && await parcelaControladaPelaContaAzul(db, decodeURIComponent(validacaoMatch[1]))) return json({ erro: MENSAGEM_PAGAMENTO_CONTA_AZUL, codigo: "PAGAMENTO_CONTA_AZUL" }, 409);
       const { data, error } = await db.rpc("financeiro_validar_comprovante", {
         p_boleto_id: decodeURIComponent(validacaoMatch[1]), p_acao: acao, p_observacao: observacao,
         p_usuario: usuario, p_idempotency_key: idempotencyKey,
       });
-      if (error) return json({ erro: error.message }, erroRpc(error.message));
+      if (error) return json({ erro: publicError(error, ERROS_FINANCEIROS[error.message]) }, erroRpc(error.message));
       return json({ recebimento: data });
     }
 
@@ -450,6 +511,10 @@ export async function adminFinanceiro(request: Request, env: Env): Promise<Respo
       return detalhe ? json(detalhe) : json({ erro: "Parcela não encontrada." }, 404);
     }
     if (recebivelMatch && request.method === "PATCH") {
+      const colaborador = await buscarColaboradorAdminAtivo(auth.adminId, env);
+      if (!colaborador || !temPermissaoAdmin(colaborador, PERMISSOES_ADMIN.FINANCEIRO_BAIXA_MANUAL)) {
+        return json({ erro: "Seu papel não tem permissão para alterar parcelas." }, 403);
+      }
       const id = decodeURIComponent(recebivelMatch[1]);
       const b = await lerBody(request);
       const { data: boleto } = await db.from("boletos").select("id,cliente_id,status,observacoes").eq("id", id).maybeSingle();
@@ -459,8 +524,8 @@ export async function adminFinanceiro(request: Request, env: Env): Promise<Respo
         const observacao = texto(b.observacao);
         if (!observacao) return json({ erro: "Informe uma observação." }, 400);
         const { error } = await db.from("boletos").update({ observacoes: observacao }).eq("id", id);
-        if (error) return json({ erro: error.message }, 500);
-        await db.from("logs_alteracoes").insert({ usuario, acao: "adicionou_observacao_financeira", entidade: "boletos", entidade_id: id, detalhes: { cliente_id: boleto.cliente_id, observacao } });
+        if (error) return json({ erro: publicError(error) }, 500);
+        await db.from("logs_alteracoes").insert({ usuario, acao: "adicionou_observacao_financeira", entidade: "boletos", entidade_id: id, detalhes: { cliente_id: boleto.cliente_id, campos: ["observacoes"] } });
         return json({ sucesso: true });
       }
       const payload: Json = { acao, boletoId: id };
@@ -474,6 +539,6 @@ export async function adminFinanceiro(request: Request, env: Env): Promise<Respo
     return json({ erro: "Rota financeira não encontrada." }, 404);
   } catch (error) {
     console.error("Falha no Financeiro Unificado:", error);
-    return json({ erro: error instanceof Error ? error.message : "Falha inesperada no módulo financeiro." }, 500);
+    return json({ erro: publicError(error, "Falha inesperada no módulo financeiro.") }, 500);
   }
 }

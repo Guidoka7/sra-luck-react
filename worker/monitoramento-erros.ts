@@ -1,7 +1,9 @@
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { getCookie, verificarTokenAdmin, verificarTokenSessao } from "./session";
 import { integrationsStatusApi } from "./integrations-status";
 import { pseudonymizeActorId, requestLogger, sanitizeLogValue } from "./logger";
+import { monitoramentoAcessos } from "./monitoramento-acessos";
 
 const ADMIN_COOKIE = "admin_session";
 const CLIENT_COOKIE = "cliente_session";
@@ -20,9 +22,34 @@ function sameOrigin(request: Request) {
   try { return origin === new URL(request.url).origin; } catch { return false; }
 }
 
-async function admin(request: Request, env: Env) {
+async function adminComPermissaoMonitoramento(request: Request, env: Env) {
   if (!env.CLIENTE_SESSION_SECRET) return false;
-  return Boolean(await verificarTokenAdmin(getCookie(request, ADMIN_COOKIE), env.CLIENTE_SESSION_SECRET));
+  const sessao = await verificarTokenAdmin(getCookie(request, ADMIN_COOKIE), env.CLIENTE_SESSION_SECRET);
+  if (!sessao) return false;
+  const colaborador = await buscarColaboradorAdminAtivo(sessao.adminId, env).catch(() => null);
+  return Boolean(colaborador && temPermissaoAdmin(colaborador, PERMISSOES_ADMIN.MONITORAMENTO_VISUALIZAR));
+}
+
+async function hmacRateLimit(secret: string, material: string) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(material));
+  let binary = "";
+  for (const byte of new Uint8Array(signature)) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+async function chaveRateLimitTelemetria(request: Request, secret: string) {
+  const ip = request.headers.get("CF-Connecting-IP")?.trim()
+    || request.headers.get("x-real-ip")?.trim()
+    || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
+    || "unknown";
+  return hmacRateLimit(secret, `monitoramento:ip:${ip}`);
 }
 
 async function actorContext(request: Request, env: Env): Promise<{ actor_type: "admin" | "cliente" | "anonymous"; actor_id: string | null }> {
@@ -48,9 +75,19 @@ function nivelRecebido(value: unknown): "info" | "warn" | "error" | "fatal" {
 export async function monitoramentoErros(request: Request, env: Env) {
   const integrationsStatus = await integrationsStatusApi(request, env);
   if (integrationsStatus) return integrationsStatus;
+  const acessos = await monitoramentoAcessos(request, env);
+  if (acessos) return acessos;
 
   const url = new URL(request.url);
   const log = requestLogger(request);
+
+  // Compatibilidade para PWAs/bundles antigos ainda em cache. O domínio novo de
+  // journey depende de tabelas que não fazem parte do schema de produção atual.
+  // Responder 200 com contrato nulo faz o cliente antigo cair no fluxo legado
+  // já existente sem gerar 500/404 no monitoramento.
+  if (url.pathname === "/api/cliente/journey" && request.method === "GET") {
+    return json({ contrato: null, legado: true });
+  }
 
   if (url.pathname === "/api/cliente/app-telemetry" && request.method === "POST") {
     if (!sameOrigin(request)) return json({ erro: "Origem não autorizada." }, 403);
@@ -120,6 +157,16 @@ export async function monitoramentoErros(request: Request, env: Env) {
     if (!sameOrigin(request)) return json({ erro: "Origem não autorizada." }, 403);
     const length = Number(request.headers.get("content-length") || 0);
     if (length > MAX_BODY) return json({ erro: "Evento muito grande." }, 413);
+    if (!env.CLIENTE_SESSION_SECRET) return json({ erro: "Serviço temporariamente indisponível." }, 503);
+    const rateDb = createServiceSupabaseClient(env);
+    const rateKey = await chaveRateLimitTelemetria(request, env.CLIENTE_SESSION_SECRET);
+    const { data: permitido, error: rateError } = await rateDb.rpc("rate_limit_consumir", {
+      p_chave: rateKey,
+      p_max_tentativas: 60,
+      p_janela_segundos: 900,
+    });
+    if (rateError) return json({ erro: "Não foi possível registrar o evento agora." }, 503);
+    if (!Boolean(permitido)) return json({ erro: "Limite de eventos excedido." }, 429);
     let body: any;
     try { body = await request.json(); } catch { return json({ erro: "Evento inválido." }, 400); }
     const mensagem = limparTexto(sanitizeLogValue(body?.mensagem), 1200);
@@ -144,7 +191,7 @@ export async function monitoramentoErros(request: Request, env: Env) {
       metodo: limparTexto(body?.metodo, 12),
       status_http: Number.isInteger(body?.status_http) ? body.status_http : null,
       codigo: limparTexto(body?.codigo, 120),
-      stack: limparTexto(sanitizeLogValue(body?.stack), 5000),
+      stack: null,
       componente: limparTexto(sanitizeLogValue(body?.componente), 200),
       request_id: requestId,
       user_agent: limparTexto(sanitizeLogValue(request.headers.get("User-Agent")), 500),
@@ -158,12 +205,59 @@ export async function monitoramentoErros(request: Request, env: Env) {
     return json({ ok: true }, 201);
   }
 
+  if (url.pathname === "/api/admin/monitoramento-storage" && request.method === "GET") {
+    if (!(await adminComPermissaoMonitoramento(request, env))) return json({ erro: "Sem permissão para visualizar o monitoramento." }, 403);
+    const db = createServiceSupabaseClient(env);
+    const obrigatorios = ["boletos-clientes", "clientes-perfil", "clube-vouchers"];
+
+    try {
+      const inicio = Date.now();
+      const { data: buckets, error } = await db.storage.listBuckets();
+      if (error) {
+        log.error("Falha ao consultar buckets do Storage", { action: "observability.storage.buckets", eventCode: "STORAGE_BUCKETS_READ_FAILED", statusCode: 503, error });
+        return json({ ok: false, erro: "Não foi possível consultar o Storage agora." }, 503);
+      }
+
+      const mapa = new Map((buckets ?? []).map((bucket: any) => [String(bucket.id || bucket.name), bucket]));
+      const checks = await Promise.all(obrigatorios.map(async (id) => {
+        const bucket: any = mapa.get(id);
+        if (!bucket) return { id, existe: false, acessivel: false, privado: null, detalhe: "Bucket obrigatório ausente." };
+
+        const probeInicio = Date.now();
+        const { error: probeError } = await db.storage.from(id).list("", { limit: 1 });
+        return {
+          id,
+          existe: true,
+          acessivel: !probeError,
+          privado: bucket.public === false,
+          fileSizeLimit: bucket.file_size_limit ?? null,
+          allowedMimeTypes: bucket.allowed_mime_types ?? null,
+          ms: Date.now() - probeInicio,
+          detalhe: probeError ? "Falha ao listar o bucket." : bucket.public === false ? "OK" : "Bucket está público e deve ser revisado.",
+        };
+      }));
+
+      const ok = checks.every((check) => check.existe && check.acessivel && check.privado === true);
+      return json({
+        ok,
+        geradoEm: new Date().toISOString(),
+        latenciaMs: Date.now() - inicio,
+        totalBuckets: buckets?.length ?? 0,
+        obrigatorios,
+        checks,
+      }, ok ? 200 : 503);
+    } catch (error) {
+      log.error("Falha inesperada no monitoramento do Storage", { action: "observability.storage.probe", eventCode: "STORAGE_PROBE_FAILED", statusCode: 503, error });
+      return json({ ok: false, erro: "Não foi possível validar o Storage agora." }, 503);
+    }
+  }
+
   if (url.pathname === "/api/admin/monitoramento-erros" && request.method === "GET") {
-    if (!(await admin(request, env))) return json({ erro: "Sessão administrativa expirada." }, 401);
+    if (!(await adminComPermissaoMonitoramento(request, env))) return json({ erro: "Sem permissão para visualizar o monitoramento." }, 403);
     const db = createServiceSupabaseClient(env);
     const limite = Math.min(Math.max(Number(url.searchParams.get("limite") || 100), 1), 300);
     const { data: recentes, error } = await db.from("monitoramento_erros")
-      .select("id,criado_em,origem,nivel,action,actor_type,actor_id,duration_ms,rota,metodo,status_http,codigo,mensagem,stack,componente,request_id,ambiente,detalhes")
+      .select("id,criado_em,origem,nivel,action,actor_type,actor_id,duration_ms,rota,metodo,status_http,codigo,mensagem,componente,request_id,ambiente,detalhes")
       .order("criado_em", { ascending: false }).limit(limite);
     if (error) {
       log.error("Falha ao carregar eventos de monitoramento", { action: "observability.events.read", eventCode: "OBSERVABILITY_READ_FAILED", statusCode: 503, error });
@@ -186,7 +280,7 @@ export async function monitoramentoErros(request: Request, env: Env) {
   }
 
   if (url.pathname === "/api/admin/diagnostico" && request.method === "GET") {
-    if (!(await admin(request, env))) return json({ erro: "Sessão administrativa expirada." }, 401);
+    if (!(await adminComPermissaoMonitoramento(request, env))) return json({ erro: "Sem permissão para executar diagnósticos." }, 403);
     const db = createServiceSupabaseClient(env);
     const checks: Array<{ nome: string; ok: boolean; detalhe: string; ms: number }> = [];
     const probe = async (nome: string, fn: () => Promise<{ error: any }>) => {

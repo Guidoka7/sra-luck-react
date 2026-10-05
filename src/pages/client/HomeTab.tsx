@@ -1,75 +1,54 @@
 import { ClientProfileHeader } from "@/components/cliente/home/ClientProfileHeader";
-import { CardMotivacional } from "@/components/cliente/CardMotivacional";
-import { AgendaHome } from "@/components/cliente/home/AgendaHome";
+import { HomeCampaignCarousel } from "@/components/cliente/home/HomeCampaignCarousel";
+import { useState } from "react";
+import { useHomeCampaignSlides } from "@/lib/homeCampanhas";
 import { DisciplinaCard } from "@/components/cliente/home/DisciplinaCard";
-import type { DataDisponivel } from "@/components/cliente/CalendarioAgendamento";
-
-type StatusRevisaoFinanceira = "pendente" | "aprovada" | "recusada" | null;
+import { AcessoRapido } from "@/components/cliente/home/AcessoRapido";
+import { PorQueSraLuck } from "@/components/cliente/home/PorQueSraLuck";
+import { NossaHistoriaFolha } from "@/components/cliente/home/NossaHistoriaFolha";
+import { primeiroNome, type HomeCampaignDestination } from "@/components/cliente/home/homeCampaigns";
 
 interface HomeTabProps {
   nomeCliente: string;
   procedimento: string | null;
   quantidadeParcelas: number | null;
   porcentagemPagamento: number;
-  naoLidas: number;
-  onAbrirNotificacoes: () => void;
-  agendamentoAtivo: { id: string; data: string; horario: string | null; previsaoLiberacaoFinanceira: string | null } | null;
-  agendamentoConcluido: { id: string; data: string; horario: string | null; previsaoLiberacaoFinanceira: string | null } | null;
-  datasDisponiveis: DataDisponivel[];
-  podeAgendar: boolean;
-  agendaLiberada: boolean;
-  statusRevisaoFinanceira: StatusRevisaoFinanceira;
-  observacaoRevisaoFinanceira?: string | null;
-  custeioAprovado: boolean;
-  confirmando: boolean;
-  onEscolherData: (dataId: string, horario: string) => void;
+  /** Destino do CTA do carrossel; a navegação fica no shell do app (AgendaPage). */
+  onCampaignAction: (destination: HomeCampaignDestination) => void;
 }
 
-export function HomeTab({
-  nomeCliente,
-  procedimento,
-  quantidadeParcelas,
-  porcentagemPagamento,
-  naoLidas,
-  onAbrirNotificacoes,
-  agendamentoAtivo,
-  agendamentoConcluido,
-  datasDisponiveis,
-  podeAgendar,
-  agendaLiberada,
-  statusRevisaoFinanceira,
-  observacaoRevisaoFinanceira,
-  custeioAprovado,
-  confirmando,
-  onEscolherData,
-}: HomeTabProps) {
+export function HomeTab({ nomeCliente, procedimento, quantidadeParcelas, porcentagemPagamento, onCampaignAction }: HomeTabProps) {
+  const [historiaAberta, setHistoriaAberta] = useState(false);
+  const slidesCarrossel = useHomeCampaignSlides();
+  // "historia" abre a folha aqui mesmo; os demais destinos navegam pelo shell do app.
+  const abrir = (destino: HomeCampaignDestination) => {
+    if (destino === "historia") setHistoriaAberta(true);
+    else onCampaignAction(destino);
+  };
+
   return (
     <div>
       <ClientProfileHeader
         nomeCliente={nomeCliente}
         procedimento={procedimento}
         quantidadeParcelas={quantidadeParcelas}
-        naoLidas={naoLidas}
-        onAbrirNotificacoes={onAbrirNotificacoes}
+        percentualPago={porcentagemPagamento}
       />
 
-      <CardMotivacional procedimento={procedimento} quantidadeParcelas={quantidadeParcelas} percentualPago={porcentagemPagamento} />
-
-      <AgendaHome
-        agendamentoAtivo={agendamentoAtivo}
-        agendamentoConcluido={agendamentoConcluido}
-        datasDisponiveis={datasDisponiveis}
-        quantidadeParcelas={quantidadeParcelas}
-        podeAgendar={podeAgendar}
-        agendaLiberada={agendaLiberada}
-        statusRevisaoFinanceira={statusRevisaoFinanceira}
-        observacaoRevisaoFinanceira={observacaoRevisaoFinanceira}
-        custeioAprovado={custeioAprovado}
-        confirmando={confirmando}
-        onEscolherData={onEscolherData}
+      <HomeCampaignCarousel
+        slides={slidesCarrossel}
+        onAction={(slide) => abrir(slide.action)}
+        contexto={{ nome: primeiroNome(nomeCliente), percentualPago: porcentagemPagamento }}
       />
+
+      <AcessoRapido onAbrir={abrir} />
+
+
+      <PorQueSraLuck onConhecer={() => setHistoriaAberta(true)} />
 
       <DisciplinaCard />
+
+      <NossaHistoriaFolha aberta={historiaAberta} onFechar={() => setHistoriaAberta(false)} onFalarComEquipe={() => onCampaignAction("atendimento")} />
     </div>
   );
 }

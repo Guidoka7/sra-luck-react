@@ -38,8 +38,10 @@ export const CATALOGO_PROVEDORES: Record<string, { nome: string; grupo: string; 
     campos: [
       { chave: "client_id", label: "Client ID", obrigatorio: true, envVar: "CONTA_AZUL_CLIENT_ID" },
       { chave: "client_secret", label: "Client Secret", obrigatorio: true, envVar: "CONTA_AZUL_CLIENT_SECRET" },
-      { chave: "access_token", label: "Access Token", obrigatorio: true, envVar: "CONTA_AZUL_ACCESS_TOKEN" },
-      { chave: "refresh_token", label: "Refresh Token", obrigatorio: true, envVar: "CONTA_AZUL_REFRESH_TOKEN" },
+      { chave: "redirect_uri", label: "OAuth Redirect URI", obrigatorio: false, envVar: "CONTA_AZUL_REDIRECT_URI" },
+      { chave: "access_token", label: "Access Token (preenchido pelo OAuth)", obrigatorio: false, envVar: "CONTA_AZUL_ACCESS_TOKEN" },
+      { chave: "refresh_token", label: "Refresh Token (preenchido pelo OAuth)", obrigatorio: false, envVar: "CONTA_AZUL_REFRESH_TOKEN" },
+      { chave: "token_expires_at", label: "Token expira em", obrigatorio: false, envVar: "CONTA_AZUL_TOKEN_EXPIRES_AT" },
     ],
   },
   rd_station: {
@@ -65,6 +67,14 @@ export const CATALOGO_PROVEDORES: Record<string, { nome: string; grupo: string; 
       { chave: "vapid_subject", label: "Subject (mailto:)", obrigatorio: true, envVar: "WEB_PUSH_VAPID_SUBJECT" },
     ],
   },
+  gemini: {
+    nome: "Gemini (frase do dia)",
+    grupo: "comunicacao",
+    campos: [
+      { chave: "api_key", label: "API Key (Google AI Studio)", obrigatorio: true, envVar: "GEMINI_API_KEY" },
+      { chave: "modelo", label: "Modelo (opcional; em branco, escolhe sozinho)", obrigatorio: false, envVar: "GEMINI_MODEL" },
+    ],
+  },
   brb: { nome: "BRB", grupo: "bancos", campos: [{ chave: "webhook_secret", label: "Webhook Secret", obrigatorio: true, envVar: "BRB_WEBHOOK_SECRET" }] },
   bb: { nome: "Banco do Brasil", grupo: "bancos", campos: [{ chave: "webhook_secret", label: "Webhook Secret", obrigatorio: true, envVar: "BB_WEBHOOK_SECRET" }] },
   santander: { nome: "Santander", grupo: "bancos", campos: [{ chave: "webhook_secret", label: "Webhook Secret", obrigatorio: true, envVar: "SANTANDER_WEBHOOK_SECRET" }] },
@@ -77,8 +87,16 @@ function campoDoProvedor(provedor: string, chave: string) {
 }
 
 async function derivarChave(segredo: string): Promise<CryptoKey> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(segredo));
+  // Separação de domínio: credenciais de integrações não reutilizam diretamente
+  // o mesmo material empregado para assinar sessões.
+  const material = new TextEncoder().encode(`sra-luck:integrations-credentials:v2:${segredo}`);
+  const digest = await crypto.subtle.digest("SHA-256", material);
   return crypto.subtle.importKey("raw", digest, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+}
+
+async function derivarChaveLegada(segredo: string): Promise<CryptoKey> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(segredo));
+  return crypto.subtle.importKey("raw", digest, { name: "AES-GCM" }, false, ["decrypt"]);
 }
 
 function paraBase64(bytes: Uint8Array) {
@@ -99,9 +117,19 @@ async function cifrarValor(segredo: string, valor: string) {
 }
 
 async function decifrarValor(segredo: string, valorCifrado: string, iv: string) {
-  const chave = await derivarChave(segredo);
-  const bytes = await crypto.subtle.decrypt({ name: "AES-GCM", iv: deBase64(iv) }, chave, deBase64(valorCifrado));
-  return new TextDecoder().decode(bytes);
+  const ivBytes = deBase64(iv);
+  const cifra = deBase64(valorCifrado);
+  try {
+    const chave = await derivarChave(segredo);
+    const bytes = await crypto.subtle.decrypt({ name: "AES-GCM", iv: ivBytes }, chave, cifra);
+    return new TextDecoder().decode(bytes);
+  } catch {
+    // Compatibilidade somente de leitura com registros cifrados antes da
+    // separação de domínio. Novas gravações usam exclusivamente a chave v2.
+    const chaveLegada = await derivarChaveLegada(segredo);
+    const bytes = await crypto.subtle.decrypt({ name: "AES-GCM", iv: ivBytes }, chaveLegada, cifra);
+    return new TextDecoder().decode(bytes);
+  }
 }
 
 function mascarar(valor: string) {
@@ -115,8 +143,34 @@ async function tabelaDisponivel(db: ReturnType<typeof createServiceSupabaseClien
   return !error;
 }
 
-export async function obterCredencial(env: Env, provedor: string, chave: string): Promise<string | null> {
+type EstadoProvedor = { provedor: string; ativo: boolean; atualizado_por: string | null; atualizado_em: string };
+
+const ESTADO_CACHE_MS = 30_000;
+let estadoCache: { em: number; mapa: Map<string, EstadoProvedor> } | null = null;
+
+/**
+ * Liga/desliga por integração (tabela integracoes_estado, migration_087).
+ * Sem linha, ou sem a tabela, a integração segue ativa — exatamente o
+ * comportamento anterior. Cache curto por isolate para não multiplicar consultas.
+ */
+export async function estadosIntegracoes(env: Env, forcar = false): Promise<Map<string, EstadoProvedor>> {
+  if (!forcar && estadoCache && Date.now() - estadoCache.em < ESTADO_CACHE_MS) return estadoCache.mapa;
+  const mapa = new Map<string, EstadoProvedor>();
+  try {
+    const { data, error } = await createServiceSupabaseClient(env).from("integracoes_estado").select("provedor,ativo,atualizado_por,atualizado_em");
+    if (!error) for (const linha of (data ?? []) as EstadoProvedor[]) mapa.set(linha.provedor, linha);
+  } catch { /* sem tabela: todas ativas */ }
+  estadoCache = { em: Date.now(), mapa };
+  return mapa;
+}
+
+export async function integracaoDesativada(env: Env, provedor: string) {
+  return (await estadosIntegracoes(env)).get(provedor)?.ativo === false;
+}
+
+async function obterCredencialEfetiva(env: Env, provedor: string, chave: string, respeitarEstado: boolean): Promise<string | null> {
   const campo = campoDoProvedor(provedor, chave);
+  if (respeitarEstado && campo && env.SUPABASE_URL && await integracaoDesativada(env, provedor)) return null;
   const doAmbiente = campo ? (env[campo.envVar] as string | undefined) || null : null;
 
   if (!env.CLIENTE_SESSION_SECRET) return doAmbiente;
@@ -135,6 +189,29 @@ export async function obterCredencial(env: Env, provedor: string, chave: string)
   } catch {
     return doAmbiente;
   }
+}
+
+export async function obterCredencial(env: Env, provedor: string, chave: string): Promise<string | null> {
+  return obterCredencialEfetiva(env, provedor, chave, true);
+}
+
+/** Usa a credencial real mesmo com a integração desligada, exclusivamente para validação/ativação. */
+export async function obterCredencialParaValidacao(env: Env, provedor: string, chave: string): Promise<string | null> {
+  return obterCredencialEfetiva(env, provedor, chave, false);
+}
+
+async function invalidarAtivacao(db: ReturnType<typeof createServiceSupabaseClient>, provedor: string, ator: string, motivo: string) {
+  const { error } = await db.from("integracoes_estado").upsert({
+    provedor, ativo: false, atualizado_por: ator, atualizado_em: new Date().toISOString(),
+  }, { onConflict: "provedor" });
+  if (!error) estadoCache = null;
+  await db.from("logs_alteracoes").insert({
+    usuario: ator,
+    acao: "invalidou_integracao_para_revalidacao",
+    entidade: "integracoes",
+    entidade_id: provedor,
+    detalhes: { motivo },
+  });
 }
 
 /**
@@ -159,6 +236,20 @@ export async function salvarCredencialInterna(env: Env, provedor: string, chave:
     atualizado_em: new Date().toISOString(),
   }, { onConflict: "provedor,chave" });
   if (error) throw new Error("FALHA_SALVAR_CREDENCIAL_INTERNA");
+}
+
+/**
+ * Remoção server-side de tokens OAuth (desconectar). Desliga a integração até nova validação,
+ * igual à remoção pelo painel.
+ */
+export async function removerCredenciaisInternas(env: Env, provedor: string, chaves: string[], actor: string) {
+  const validas = chaves.filter((chave) => campoDoProvedor(provedor, chave));
+  if (!validas.length) return;
+  const db = createServiceSupabaseClient(env);
+  if (!(await tabelaDisponivel(db))) throw new Error("TABELA_CREDENCIAIS_INDISPONIVEL");
+  const { error } = await db.from("integracoes_credenciais").delete().eq("provedor", provedor).in("chave", validas);
+  if (error) throw new Error("FALHA_REMOVER_CREDENCIAL_INTERNA");
+  await invalidarAtivacao(db, provedor, actor, `credenciais_removidas:${validas.join(",")}`);
 }
 
 export async function credenciaisApi(request: Request, env: Env): Promise<Response | null> {
@@ -186,10 +277,14 @@ export async function credenciaisApi(request: Request, env: Env): Promise<Respon
       : { data: [] as { provedor: string; chave: string; valor_mascarado: string; ativo: boolean; atualizado_em: string }[] };
     const salvos = new Map((linhas ?? []).map((linha) => [`${linha.provedor}:${linha.chave}`, linha]));
 
+    const estados = await estadosIntegracoes(env, true);
     const provedores = Object.entries(CATALOGO_PROVEDORES).map(([id, config]) => ({
       id,
       nome: config.nome,
       grupo: config.grupo,
+      ativo: estados.get(id)?.ativo === true,
+      ativacaoConfigurada: estados.has(id),
+      estadoAtualizadoEm: estados.get(id)?.atualizado_em ?? null,
       campos: config.campos.map((campo: CampoCredencial) => {
         const salvo = salvos.get(`${id}:${campo.chave}`);
         const noAmbiente = Boolean(env[campo.envVar as keyof Env]);
@@ -212,16 +307,31 @@ export async function credenciaisApi(request: Request, env: Env): Promise<Respon
     const disponivel = await tabelaDisponivel(db);
     if (!disponivel) return json({ erro: "A estrutura para armazenar credenciais ainda não foi aplicada neste ambiente (migration_035)." }, 409);
 
-    const body = await request.json().catch(() => ({})) as { provedor?: string; chave?: string; valor?: string; remover?: boolean };
+    const body = await request.json().catch(() => ({})) as { provedor?: string; chave?: string; valor?: string; remover?: boolean; ativo?: boolean };
     const provedor = String(body.provedor || "");
     const chave = String(body.chave || "");
+
+    // Desativar é imediato. Ativar exige teste real e passa por /api/admin/integrations/estado.
+    if (!chave && typeof body.ativo === "boolean") {
+      if (!CATALOGO_PROVEDORES[provedor]) return json({ erro: "Provedor desconhecido." }, 400);
+      if (body.ativo) return json({
+        erro: "A ativação exige validação real do provedor. Use a ação Validar e ativar.",
+        codigo: "ATIVACAO_REQUER_VALIDACAO",
+      }, 409);
+      const { error } = await db.from("integracoes_estado").upsert({ provedor, ativo: false, atualizado_por: colaborador.id, atualizado_em: new Date().toISOString() }, { onConflict: "provedor" });
+      if (error) return json({ erro: "A estrutura de liga/desliga ainda não foi aplicada neste ambiente (migration_087)." }, 409);
+      estadoCache = null;
+      await db.from("logs_alteracoes").insert({ usuario: colaborador.id, acao: "desativou_integracao", entidade: "integracoes", entidade_id: provedor, detalhes: { validacaoReal: true } });
+      return json({ ok: true, provedor, ativo: false });
+    }
     const campo = campoDoProvedor(provedor, chave);
     if (!campo) return json({ erro: "Provedor ou campo de credencial desconhecido." }, 400);
 
     if (body.remover) {
       await db.from("integracoes_credenciais").delete().eq("provedor", provedor).eq("chave", chave);
-      await db.from("logs_alteracoes").insert({ usuario: String(admin), acao: "removeu_credencial_integracao", entidade: "integracoes_credenciais", detalhes: { provedor, chave } });
-      return json({ ok: true });
+      await invalidarAtivacao(db, provedor, colaborador.id, `credencial_removida:${chave}`);
+      await db.from("logs_alteracoes").insert({ usuario: colaborador.id, acao: "removeu_credencial_integracao", entidade: "integracoes_credenciais", detalhes: { provedor, chave, requerRevalidacao: true } });
+      return json({ ok: true, ativo: false, requerRevalidacao: true });
     }
 
     const valor = String(body.valor || "").trim();
@@ -229,12 +339,13 @@ export async function credenciaisApi(request: Request, env: Env): Promise<Respon
     if (valor.length > 4000) return json({ erro: "Valor de credencial excede o tamanho permitido." }, 400);
 
     try {
-      await salvarCredencialInterna(env, provedor, chave, valor, String(admin));
+      await salvarCredencialInterna(env, provedor, chave, valor, colaborador.id);
     } catch {
       return json({ erro: "Não foi possível salvar a credencial." }, 500);
     }
-    await db.from("logs_alteracoes").insert({ usuario: String(admin), acao: "atualizou_credencial_integracao", entidade: "integracoes_credenciais", detalhes: { provedor, chave } });
-    return json({ ok: true });
+    await invalidarAtivacao(db, provedor, colaborador.id, `credencial_alterada:${chave}`);
+    await db.from("logs_alteracoes").insert({ usuario: colaborador.id, acao: "atualizou_credencial_integracao", entidade: "integracoes_credenciais", detalhes: { provedor, chave, requerRevalidacao: true } });
+    return json({ ok: true, ativo: false, requerRevalidacao: true });
   }
 
   return json({ erro: "Método não suportado." }, 405);

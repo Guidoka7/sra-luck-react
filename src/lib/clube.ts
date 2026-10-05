@@ -9,6 +9,7 @@ export interface ClubeRecompensa {
   ordem: number;
   icone_key: string | null;
   instrucoes_pos_resgate: string | null;
+  imagem_url?: string | null;
 }
 
 export interface ClubePontosEvento {
@@ -26,6 +27,8 @@ export interface ClubeBeneficio {
   status: "disponivel" | "utilizado" | "cancelado";
   origem: string;
   created_at: string;
+  solicitado_em?: string | null;
+  arquivo_disponivel?: boolean;
 }
 
 export interface ClubeIndicacao {
@@ -34,7 +37,24 @@ export interface ClubeIndicacao {
   status: "enviada" | "qualificada" | "venda" | "invalidada";
   pontos_creditados: number;
   created_at: string;
+  status_atualizado_em?: string | null;
+  pontos_creditados_em?: string | null;
 }
+
+export interface ClubeConfig { pontosPrimeiraParcela: number; pontosParcelaEmDia: number; pontosIndicacao: number }
+export type ClubeCampanhaTipo = "primeira_parcela" | "parcela_em_dia" | "indicacao" | "resgate" | "informativa";
+export interface ClubeCampanha {
+  id: string; chave?: string | null; tipo: ClubeCampanhaTipo; titulo: string; descricao: string | null;
+  recompensa_texto: string | null; ativo: boolean; ordem: number; created_at: string;
+}
+
+export interface ClubeMissoes {
+  primeiraParcela: { concluida: boolean; pontos: number };
+  parcelaEmDia: { vezes: number; pontosGanhos: number; pontosPorParcela: number; proxima: { numero: number; vencimento: string | null } | null };
+  indicacao: { creditadas: number; pontosGanhos: number; pontosPorIndicacao: number };
+}
+
+export interface ClubeResgate { id: string; titulo: string; pontos: number; status: "solicitado" | "aprovado" | "separacao" | "entregue" | "cancelado"; created_at: string }
 
 export interface ClubeData {
   saldo: number;
@@ -42,6 +62,10 @@ export interface ClubeData {
   historico: ClubePontosEvento[];
   beneficios: ClubeBeneficio[];
   indicacoes: { confirmadas: number; emAnalise: number; itens: ClubeIndicacao[] };
+  config?: ClubeConfig;
+  missoes?: ClubeMissoes;
+  campanhas?: ClubeCampanha[];
+  resgates?: ClubeResgate[];
 }
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -67,10 +91,10 @@ export function resgatarPremio(recompensaId: string, idempotencyKey: string) {
   });
 }
 
-export function indicarAmiga(nome: string, telefone: string) {
+export function indicarAmiga(nome: string, telefone: string, consentimentoContato: boolean) {
   return api<{ indicacao: unknown }>("/api/cliente/credit-ops/referrals", {
     method: "POST",
-    body: JSON.stringify({ nome, telefone }),
+    body: JSON.stringify({ nome, telefone, consentimentoContato }),
   });
 }
 
@@ -79,3 +103,11 @@ export function usarBeneficio(beneficioId: string) {
 }
 
 export const VOUCHER_CONSULTA_KEY = "voucher_consulta_doutor";
+
+export function solicitarVoucher(beneficioId: string) {
+  return api<{ beneficio: ClubeBeneficio }>(`/api/cliente/credit-ops/beneficios/${beneficioId}/solicitar`, { method: "POST" });
+}
+
+export function abrirArquivoVoucher(beneficioId: string) {
+  return api<{ url: string }>(`/api/cliente/credit-ops/beneficios/${beneficioId}/arquivo`);
+}

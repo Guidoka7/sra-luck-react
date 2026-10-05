@@ -1,0 +1,114 @@
+/* Cartão "Seus pontos" do Clube de Vantagens: rosé claro no modo claro, ameixa no escuro. */
+.client-app {
+  --pontos-fundo:
+    radial-gradient(110% 90% at 100% 0%, rgba(214, 150, 160, 0.18) 0%, rgba(214, 150, 160, 0) 55%),
+    linear-gradient(150deg, #FFFFFF 0%, #FBF3F2 55%, #F5E4E6 100%);
+  --pontos-borda: #EEDDD9;
+  --pontos-sombra: 0 10px 26px rgba(94, 31, 43, 0.08);
+  --pontos-texto: #3D2426;
+  --pontos-numero: #6B1F2E;
+  --pontos-suave: #8A7471;
+  --pontos-dourado: #A8773F;
+  --pontos-painel: rgba(255, 255, 255, 0.6);
+  --pontos-painel-borda: #E9D6D2;
+  --pontos-trilho: #EEE1DE;
+  --pontos-cta-fundo: #6B1F2E;
+  --pontos-cta-texto: #FFFFFF;
+}
+html[data-tema-cliente="escuro"] .client-app {
+  --pontos-fundo:
+    radial-gradient(120% 90% at 100% 0%, rgba(230, 162, 178, 0.2) 0%, rgba(230, 162, 178, 0) 55%),
+    radial-gradient(90% 80% at 0% 100%, rgba(216, 178, 106, 0.1) 0%, rgba(216, 178, 106, 0) 60%),
+    linear-gradient(150deg, #3E2029 0%, #2C1820 60%, #221419 100%);
+  --pontos-borda: #3A2A30;
+  --pontos-sombra: 0 16px 34px rgba(0, 0, 0, 0.35);
+  --pontos-dourado: #D8B26A;
+  --pontos-painel: rgba(255, 255, 255, 0.05);
+  --pontos-painel-borda: rgba(255, 255, 255, 0.08);
+  --pontos-texto: #FFF7F5;
+  --pontos-numero: #FFF7F5;
+  --pontos-suave: rgba(255, 238, 238, 0.74);
+  --pontos-trilho: rgba(255, 255, 255, 0.14);
+  --pontos-cta-fundo: #B0526A;
+  --pontos-cta-texto: #FFFFFF;
+}
+
+.client-app .sl-pontos {
+  position: relative;
+  overflow: hidden;
+  margin: 16px 20px 0;
+  padding: 18px 18px 16px;
+  border: 1px solid var(--pontos-borda);
+  border-radius: 24px;
+  background: var(--pontos-fundo);
+  box-shadow: var(--pontos-sombra);
+  color: var(--pontos-texto);
+}
+.client-app .sl-pontos-topo { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.client-app .sl-pontos-rotulo {
+  color: var(--pontos-dourado);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.client-app .sl-pontos-extrato {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border: 1px solid var(--pontos-painel-borda);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--pontos-texto);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.client-app .sl-pontos-saldo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 4px; }
+.client-app .sl-pontos-numero {
+  font-family: var(--font-heading, Georgia, serif);
+  font-size: 42px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: var(--pontos-numero);
+}
+.client-app .sl-pontos-unidade { color: var(--pontos-suave); font-size: 13px; }
+.client-app .sl-pontos-meta { margin-top: 14px; }
+.client-app .sl-pontos-meta-linha {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--pontos-suave);
+  font-size: 12.5px;
+}
+.client-app .sl-pontos-meta-linha span:first-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.client-app .sl-pontos-meta-linha strong { color: var(--pontos-texto); font-weight: 700; }
+.client-app .sl-pontos-barra {
+  height: 5px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--pontos-trilho);
+}
+.client-app .sl-pontos-barra-cheia { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #F2D7B0, #E3B56E); }
+.client-app .sl-pontos-dica { margin: 8px 0 0; color: var(--pontos-suave); font-size: 11.5px; line-height: 1.4; }
+
+.client-app .sl-pontos-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 14px;
+  padding: 13px 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--pontos-cta-fundo);
+  color: var(--pontos-cta-texto);
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 8px 18px rgba(107, 31, 46, 0.18);
+  transition: transform 160ms ease;
+}
+.client-app .sl-pontos-cta:active { transform: scale(0.98); }

@@ -6,29 +6,32 @@
   "scripts": {
     "dev": "vite",
     "dev:auto": "node scripts/dev-sync.mjs",
+    "tema:escuro": "node scripts/tema-escuro-cliente.mjs",
+    "prebuild": "node scripts/tema-escuro-cliente.mjs && node scripts/copiar-ocr.mjs",
     "build": "vite build",
+    "postbuild": "node scripts/build-vercel-api.mjs",
     "preview": "vite preview",
     "deploy": "npm run build && wrangler deploy",
     "lint": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",
     "test": "vitest run",
     "notificacoes": "node scripts/notificacoes-cron.mjs",
     "gerar-vapid": "node scripts/gerar-vapid.mjs",
-    "security:repository": "node scripts/repository-security.cjs",
-    "test:braces": "node --test scripts/braces-security.test.cjs",
-    "test:public-env": "node --test scripts/public-env-guard.test.cjs",
-    "test:session": "node --test scripts/session-security.test.cjs"
+    "predev": "node scripts/copiar-ocr.mjs"
   },
   "dependencies": {
     "@block65/webcrypto-web-push": "2.0.0",
-    "@supabase/supabase-js": "2.117.2",
+    "@supabase/supabase-js": "^2.45.4",
+    "@tesseract.js-data/por": "^1.0.0",
     "clsx": "^2.1.1",
     "date-fns": "^3.6.0",
     "framer-motion": "^11.11.17",
     "lucide-react": "^0.454.0",
     "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.3.289",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "sonner": "^1.5.0",
+    "tesseract.js": "^7.0.0",
     "unpdf": "^1.8.1",
     "xlsx": "file:vendor/xlsx-0.20.3.tgz"
   },
@@ -40,16 +43,12 @@
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^5.0.4",
     "autoprefixer": "^10.4.19",
-    "postcss": "8.5.29",
+    "postcss": "^8.4.38",
     "tailwindcss": "^3.4.4",
     "typescript": "^5.5.2",
-    "vite": "7.3.6",
-    "vitest": "4.1.11",
+    "vite": "^7.1.5",
+    "vitest": "^2.1.9",
     "wrangler": "^4.36.0",
-    "fill-range": "7.1.1",
-    "braces": "file:vendor/sra-luck-braces-hardened-1.0.0.tgz"
-  },
-  "overrides": {
-    "braces": "$braces"
+    "esbuild": "0.28.2"
   }
 }

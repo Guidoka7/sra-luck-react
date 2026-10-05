@@ -1,5 +1,10 @@
+import { normalizarUrlImagem, salvarImagemRecompensa } from "./clube-imagens";
+import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { getCookie, verificarTokenAdmin, verificarTokenSessao } from "./session";
+import { clubeAdminApi, clubeClienteApi } from "./clube";
+import { dataCivilValida, hojeSaoPaulo, intervaloDiaOperacionalUtc } from "../src/lib/dataCivil";
 
 interface InstallmentSummaryRow {
   id: string;
@@ -64,18 +69,29 @@ export async function creditOpsApi(request: Request, env: Env): Promise<Response
     if (["POST", "PATCH", "PUT", "DELETE"].includes(request.method) && !mesmaOrigem(request)) {
       return json({ erro: "Requisição de origem não autorizada." }, 403);
     }
+    const colaborador = await buscarColaboradorAdminAtivo(adminId, env).catch(() => null);
+    if (!colaborador) return json({ erro: "Acesso administrativo não autorizado." }, 403);
+    const pode = (permissao: string) => temPermissaoAdmin(colaborador, permissao);
     const db = createServiceSupabaseClient(env);
+
+    // Clube de Vantagens: indicações, vouchers e pontuação (worker/clube.ts).
+    if (path.startsWith("/api/admin/credit-ops/club/")) {
+      if (!pode(PERMISSOES_ADMIN.CREDITO_GERENCIAR)) return json({ erro: "Seu papel não tem permissão para operar o Clube de Vantagens." }, 403);
+      const resposta = await clubeAdminApi(path, request, db, `admin:${adminId}`);
+      if (resposta) return resposta;
+    }
 
     if (path === "/api/admin/credit-ops/contracts" && request.method === "GET") {
       const { data, error } = await db
         .from("contratos_credito")
         .select("*, clientes(id,nome_completo,cpf,telefone,email)")
         .order("created_at", { ascending: false });
-      if (error) return json({ erro: error.message }, 500);
+      if (error) return json({ erro: publicError(error) }, 500);
       return json({ contratos: data ?? [] });
     }
 
     if (path === "/api/admin/credit-ops/contracts" && request.method === "POST") {
+      if (!pode(PERMISSOES_ADMIN.CREDITO_GERENCIAR)) return json({ erro: "Seu papel não tem permissão para criar contratos de crédito." }, 403);
       const b = await body(request);
       const clienteId = String(b.clienteId ?? "");
       const codigo = String(b.codigo ?? "").trim();
@@ -92,12 +108,13 @@ export async function creditOpsApi(request: Request, env: Env): Promise<Response
         percentual_minimo: Number(b.percentualMinimo ?? 60),
         etapa: "aguardando_conferencia",
       }).select("*").single();
-      if (error) return json({ erro: error.message }, 400);
+      if (error) return json({ erro: publicError(error) }, 400);
       return json({ contrato: data }, 201);
     }
 
     const contract = path.match(/^\/api\/admin\/credit-ops\/contracts\/([^/]+)$/);
     if (contract && request.method === "PATCH") {
+      if (!pode(PERMISSOES_ADMIN.CREDITO_GERENCIAR)) return json({ erro: "Seu papel não tem permissão para alterar contratos de crédito." }, 403);
       const b = await body(request);
       const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
       const map: Record<string, string> = {
@@ -116,23 +133,24 @@ export async function creditOpsApi(request: Request, env: Env): Promise<Response
       };
       for (const [from, to] of Object.entries(map)) if (b[from] !== undefined) patch[to] = b[from];
       const { data, error } = await db.from("contratos_credito").update(patch).eq("id", decodeURIComponent(contract[1])).select("*").single();
-      if (error) return json({ erro: error.message }, 400);
+      if (error) return json({ erro: publicError(error) }, 400);
       return json({ contrato: data });
     }
 
     if (path === "/api/admin/credit-ops/finance/daily" && request.method === "GET") {
-      const day = url.searchParams.get("date") || new Date().toISOString().slice(0, 10);
-      const start = `${day}T00:00:00.000Z`;
-      const end = `${day}T23:59:59.999Z`;
+      const solicitado = url.searchParams.get("date");
+      if (solicitado && !dataCivilValida(solicitado)) return json({ erro: "Data inválida." }, 400);
+      const day = solicitado || hojeSaoPaulo();
+      const { inicio: start, fimExclusivo: end } = intervaloDiaOperacionalUtc(day);
       const [paid, proofs, overdue, events] = await Promise.all([
-        db.from("boletos").select("*, clientes(id,nome_completo)").gte("recebido_em", start).lte("recebido_em", end).order("recebido_em", { ascending: false }),
+        db.from("boletos").select("*, clientes(id,nome_completo)").gte("recebido_em", start).lt("recebido_em", end).order("recebido_em", { ascending: false }),
         db.from("comprovantes_pagamento").select("*, clientes(id,nome_completo), boletos(id,numero_parcela,total_parcelas,valor,banco_emissor)").in("status", ["aguardando_validacao", "em_analise"]).order("created_at", { ascending: false }).limit(200),
         db.from("boletos").select("*, clientes(id,nome_completo)").lt("data_vencimento", day).neq("status", "pago").order("data_vencimento", { ascending: true }).limit(200),
-        db.from("conciliacao_financeira_eventos").select("*").gte("created_at", start).lte("created_at", end).order("created_at", { ascending: false }).limit(300),
+        db.from("conciliacao_financeira_eventos").select("*").gte("created_at", start).lt("created_at", end).order("created_at", { ascending: false }).limit(300),
       ]);
       const errors = [paid.error, proofs.error, overdue.error, events.error]
         .filter((value): value is NonNullable<typeof value> => Boolean(value))
-        .map((value) => value.message);
+        .map((value) => publicError(value));
       return json({
         data: day,
         liquidados: paid.data ?? [],
@@ -144,23 +162,128 @@ export async function creditOpsApi(request: Request, env: Env): Promise<Response
     }
 
     if (path === "/api/admin/credit-ops/rewards" && request.method === "GET") {
-      const { data, error } = await db.from("clube_recompensas").select("*").order("pontos", { ascending: true });
-      if (error) return json({ erro: error.message }, 500);
+      const { data, error } = await db.from("clube_recompensas").select("*").is("excluido_em", null).order("ordem").order("pontos", { ascending: true });
+      if (error) return json({ erro: publicError(error) }, 500);
       return json({ recompensas: data ?? [] });
     }
 
     if (path === "/api/admin/credit-ops/rewards" && request.method === "POST") {
+      if (!pode(PERMISSOES_ADMIN.CREDITO_GERENCIAR)) return json({ erro: "Seu papel não tem permissão para alterar recompensas." }, 403);
       const b = await body(request);
-      const { data, error } = await db.from("clube_recompensas").insert({
-        titulo: b.titulo,
-        descricao: b.descricao || null,
-        categoria: b.categoria || null,
-        pontos: Number(b.pontos),
-        estoque: b.estoque === undefined ? null : Number(b.estoque),
+      const titulo = String(b.titulo ?? "").trim().replace(/\s+/g, " ");
+      const pontos = Number(b.pontos);
+      const estoque = b.estoque === undefined || b.estoque === null || b.estoque === "" ? null : Number(b.estoque);
+      const ordem = b.ordem === undefined || b.ordem === null || b.ordem === "" ? 0 : Number(b.ordem);
+      const imagemBruta = String(b.imagemUrl ?? b.imagem_url ?? "").trim();
+      let imagemUrl: string | null = null;
+      if (imagemBruta) {
+        const normalizada = normalizarUrlImagem(imagemBruta);
+        if (!normalizada.ok) return json({ erro: normalizada.erro }, 400);
+        imagemUrl = normalizada.url;
+      }
+      if (titulo.length < 2 || titulo.length > 160) return json({ erro: "Informe um nome de benefício entre 2 e 160 caracteres." }, 400);
+      if (!Number.isInteger(pontos) || pontos <= 0 || pontos > 10_000_000) return json({ erro: "Informe uma pontuação inteira maior que zero." }, 400);
+      if (estoque !== null && (!Number.isInteger(estoque) || estoque < 0 || estoque > 1_000_000)) return json({ erro: "Informe um estoque válido ou deixe em branco para estoque livre." }, 400);
+      if (!Number.isInteger(ordem) || ordem < -10_000 || ordem > 10_000) return json({ erro: "Informe uma ordem válida." }, 400);
+      const payload = {
+        titulo,
+        descricao: String(b.descricao ?? "").trim().slice(0, 800) || null,
+        categoria: String(b.categoria ?? "").trim().slice(0, 100) || null,
+        pontos,
+        estoque,
         ativo: b.ativo !== false,
-      }).select("*").single();
-      if (error) return json({ erro: error.message }, 400);
+        imagem_url: imagemUrl,
+        ordem,
+        instrucoes_pos_resgate: String(b.instrucoesPosResgate ?? b.instrucoes_pos_resgate ?? "").trim().slice(0, 1000) || null,
+        excluido_em: null,
+      };
+      const { data, error } = await db.from("clube_recompensas").insert(payload).select("*").single();
+      if (error) return json({ erro: publicError(error) }, 400);
+      await db.from("logs_alteracoes").insert({ usuario: `admin:${adminId}`, acao: "criou_recompensa_clube", entidade: "clube_recompensas", entidade_id: data.id, detalhes: payload });
       return json({ recompensa: data }, 201);
+    }
+
+    const rewardImagem = path.match(/^\/api\/admin\/credit-ops\/rewards\/([0-9a-f-]{36})\/imagem$/i);
+    if (rewardImagem && request.method === "POST") {
+      if (!pode(PERMISSOES_ADMIN.CREDITO_GERENCIAR)) return json({ erro: "Seu papel não tem permissão para alterar recompensas." }, 403);
+      const id = rewardImagem[1];
+      const { data: atual, error: erroAtual } = await db.from("clube_recompensas").select("id,imagem_path").eq("id", id).is("excluido_em", null).maybeSingle();
+      if (erroAtual) return json({ erro: publicError(erroAtual) }, 500);
+      if (!atual) return json({ erro: "Benefício não encontrado." }, 404);
+      const form = await request.formData().catch(() => null);
+      const arquivo = form?.get("imagem");
+      if (!(arquivo instanceof File)) return json({ erro: "Selecione a imagem do benefício." }, 400);
+      const r = await salvarImagemRecompensa(db, id, arquivo, (atual as { imagem_path?: string | null }).imagem_path ?? null);
+      if (!r.ok) return json({ erro: r.erro }, r.status);
+      const { data, error } = await db.from("clube_recompensas").update({ imagem_path: r.caminho, imagem_url: r.url }).eq("id", id).select("*").single();
+      if (error) return json({ erro: publicError(error) }, 500);
+      await db.from("logs_alteracoes").insert({ usuario: `admin:${adminId}`, acao: "enviou_imagem_recompensa_clube", entidade: "clube_recompensas", entidade_id: id, detalhes: { imagem_path: r.caminho } });
+      return json({ recompensa: data });
+    }
+
+    const reward = path.match(/^\/api\/admin\/credit-ops\/rewards\/([^/]+)$/);
+    if (reward && request.method === "PATCH") {
+      if (!pode(PERMISSOES_ADMIN.CREDITO_GERENCIAR)) return json({ erro: "Seu papel não tem permissão para alterar recompensas." }, 403);
+      const id = decodeURIComponent(reward[1]);
+      const b = await body(request);
+      const patch: Record<string, unknown> = {};
+
+      if (b.titulo !== undefined) {
+        const titulo = String(b.titulo ?? "").trim().replace(/\s+/g, " ");
+        if (titulo.length < 2 || titulo.length > 160) return json({ erro: "Informe um nome de benefício entre 2 e 160 caracteres." }, 400);
+        patch.titulo = titulo;
+      }
+      if (b.descricao !== undefined) patch.descricao = String(b.descricao ?? "").trim().slice(0, 800) || null;
+      if (b.categoria !== undefined) patch.categoria = String(b.categoria ?? "").trim().slice(0, 100) || null;
+      if (b.pontos !== undefined) {
+        const pontos = Number(b.pontos);
+        if (!Number.isInteger(pontos) || pontos <= 0 || pontos > 10_000_000) return json({ erro: "Informe uma pontuação inteira maior que zero." }, 400);
+        patch.pontos = pontos;
+      }
+      if (b.estoque !== undefined) {
+        const estoque = b.estoque === null || b.estoque === "" ? null : Number(b.estoque);
+        if (estoque !== null && (!Number.isInteger(estoque) || estoque < 0 || estoque > 1_000_000)) return json({ erro: "Informe um estoque válido ou deixe em branco para estoque livre." }, 400);
+        patch.estoque = estoque;
+      }
+      if (b.ativo !== undefined) patch.ativo = Boolean(b.ativo);
+      if (b.ordem !== undefined) {
+        const ordem = Number(b.ordem);
+        if (!Number.isInteger(ordem) || ordem < -10_000 || ordem > 10_000) return json({ erro: "Informe uma ordem válida." }, 400);
+        patch.ordem = ordem;
+      }
+      if (b.imagemUrl !== undefined || b.imagem_url !== undefined) {
+        const imagemBruta = String(b.imagemUrl ?? b.imagem_url ?? "").trim();
+        if (!imagemBruta) patch.imagem_url = null;
+        else {
+          const normalizada = normalizarUrlImagem(imagemBruta);
+          if (!normalizada.ok) return json({ erro: normalizada.erro }, 400);
+          patch.imagem_url = normalizada.url;
+        }
+      }
+      if (b.instrucoesPosResgate !== undefined || b.instrucoes_pos_resgate !== undefined) {
+        patch.instrucoes_pos_resgate = String(b.instrucoesPosResgate ?? b.instrucoes_pos_resgate ?? "").trim().slice(0, 1000) || null;
+      }
+      if (!Object.keys(patch).length) return json({ erro: "Nenhuma alteração informada." }, 400);
+
+      const { data, error } = await db.from("clube_recompensas").update(patch).eq("id", id).is("excluido_em", null).select("*").maybeSingle();
+      if (error) return json({ erro: publicError(error) }, 400);
+      if (!data) return json({ erro: "Benefício não encontrado." }, 404);
+      await db.from("logs_alteracoes").insert({ usuario: `admin:${adminId}`, acao: "alterou_recompensa_clube", entidade: "clube_recompensas", entidade_id: id, detalhes: patch });
+      return json({ recompensa: data });
+    }
+
+    if (reward && request.method === "DELETE") {
+      if (!pode(PERMISSOES_ADMIN.CREDITO_GERENCIAR)) return json({ erro: "Seu papel não tem permissão para excluir recompensas." }, 403);
+      const id = decodeURIComponent(reward[1]);
+      const excluidoEm = new Date().toISOString();
+      const { data, error } = await db.from("clube_recompensas")
+        .update({ ativo: false, excluido_em: excluidoEm })
+        .eq("id", id).is("excluido_em", null)
+        .select("id,titulo").maybeSingle();
+      if (error) return json({ erro: publicError(error) }, 400);
+      if (!data) return json({ erro: "Benefício não encontrado." }, 404);
+      await db.from("logs_alteracoes").insert({ usuario: `admin:${adminId}`, acao: "excluiu_recompensa_clube", entidade: "clube_recompensas", entidade_id: id, detalhes: { titulo: data.titulo, excluido_em: excluidoEm } });
+      return json({ sucesso: true });
     }
 
     if (path === "/api/admin/credit-ops/team" && request.method === "GET") {
@@ -174,6 +297,7 @@ export async function creditOpsApi(request: Request, env: Env): Promise<Response
     }
 
     if (path === "/api/admin/credit-ops/team/commission-rules" && request.method === "POST") {
+      if (!pode(PERMISSOES_ADMIN.EQUIPE_GERENCIAR)) return json({ erro: "Seu papel não tem permissão para alterar regras de comissão." }, 403);
       const b = await body(request);
       const { data, error } = await db.from("comissao_regras").insert({
         perfil: b.perfil,
@@ -183,11 +307,12 @@ export async function creditOpsApi(request: Request, env: Env): Promise<Response
         meta_base: b.metaBase === undefined ? null : Number(b.metaBase),
         configuracao: b.configuracao || {},
       }).select("*").single();
-      if (error) return json({ erro: error.message }, 400);
+      if (error) return json({ erro: publicError(error) }, 400);
       return json({ regra: data }, 201);
     }
 
     if (path === "/api/admin/credit-ops/team/trainings" && request.method === "POST") {
+      if (!pode(PERMISSOES_ADMIN.EQUIPE_GERENCIAR)) return json({ erro: "Seu papel não tem permissão para criar treinamentos." }, 403);
       const b = await body(request);
       const { data, error } = await db.from("treinamentos").insert({
         titulo: b.titulo,
@@ -198,7 +323,7 @@ export async function creditOpsApi(request: Request, env: Env): Promise<Response
         perfis: Array.isArray(b.perfis) ? b.perfis : ["todos"],
         obrigatorio: Boolean(b.obrigatorio),
       }).select("*").single();
-      if (error) return json({ erro: error.message }, 400);
+      if (error) return json({ erro: publicError(error) }, 400);
       return json({ treinamento: data }, 201);
     }
 
@@ -215,7 +340,7 @@ export async function creditOpsApi(request: Request, env: Env): Promise<Response
 
     if (path === "/api/cliente/credit-ops/summary" && request.method === "GET") {
       const { data: contrato, error } = await db.from("contratos_credito").select("*").eq("cliente_id", clienteId).neq("etapa", "cancelado").order("created_at", { ascending: false }).limit(1).maybeSingle();
-      if (error) return json({ erro: error.message }, 500);
+      if (error) { console.error("Falha ao carregar contrato da cliente:", error); return json({ erro: "Não foi possível carregar seu contrato agora." }, 500); }
       if (!contrato) return json({ contrato: null });
 
       const { data: parcelasData, error: parcelasError } = await db
@@ -223,7 +348,7 @@ export async function creditOpsApi(request: Request, env: Env): Promise<Response
         .select("id,numero_parcela,total_parcelas,valor,status,data_vencimento,data_pagamento,valor_recebido,comprovante_url,boleto_url,banco_emissor")
         .eq("cliente_id", clienteId)
         .order("numero_parcela");
-      if (parcelasError) return json({ erro: parcelasError.message }, 500);
+      if (parcelasError) { console.error("Falha ao carregar parcelas da cliente:", parcelasError); return json({ erro: "Não foi possível carregar suas parcelas agora." }, 500); }
 
       const parcelas = (parcelasData ?? []) as unknown as InstallmentSummaryRow[];
       const pagas = parcelas.filter((parcela) => parcela.status === "pago");
@@ -253,40 +378,9 @@ export async function creditOpsApi(request: Request, env: Env): Promise<Response
       });
     }
 
-    if (path === "/api/cliente/credit-ops/club" && request.method === "GET") {
-      const [{ data: saldo }, { data: rewards }, { data: history }, { data: beneficios }, { data: indicacoes }] = await Promise.all([
-        db.from("cliente_pontos").select("saldo").eq("cliente_id", clienteId).maybeSingle(),
-        db.from("clube_recompensas").select("*").eq("ativo", true).order("ordem").order("pontos"),
-        db.from("cliente_pontos_eventos").select("*").eq("cliente_id", clienteId).order("created_at", { ascending: false }).limit(50),
-        db.from("clube_beneficios_cliente").select("*").eq("cliente_id", clienteId),
-        db.from("indicacoes_clientes").select("id,nome_indicado,status,pontos_creditados,created_at").eq("indicador_cliente_id", clienteId).order("created_at", { ascending: false }),
-      ]);
-      const listaIndicacoes = indicacoes ?? [];
-      return json({
-        saldo: Number(saldo?.saldo ?? 0),
-        recompensas: rewards ?? [],
-        historico: history ?? [],
-        beneficios: beneficios ?? [],
-        indicacoes: {
-          confirmadas: listaIndicacoes.filter((item) => item.status === "venda").length,
-          emAnalise: listaIndicacoes.filter((item) => item.status === "enviada" || item.status === "qualificada").length,
-          itens: listaIndicacoes,
-        },
-      });
-    }
-
-    if (path === "/api/cliente/credit-ops/referrals" && request.method === "POST") {
-      const b = await body(request);
-      const nome = String(b.nome ?? "").trim();
-      if (!nome) return json({ erro: "Informe o nome da pessoa indicada." }, 400);
-      const { data, error } = await db.from("indicacoes_clientes").insert({
-        indicador_cliente_id: clienteId,
-        nome_indicado: nome,
-        telefone_indicado: b.telefone || null,
-      }).select("*").single();
-      if (error) return json({ erro: error.message }, 400);
-      return json({ indicacao: data }, 201);
-    }
+    // Clube de Vantagens da cliente (leitura, indicação, voucher): worker/clube.ts.
+    const clube = await clubeClienteApi(path, request, db, clienteId);
+    if (clube) return clube;
 
     const usarBeneficio = path.match(/^\/api\/cliente\/credit-ops\/beneficios\/([^/]+)\/usar$/);
     if (usarBeneficio && request.method === "POST") {
@@ -299,7 +393,7 @@ export async function creditOpsApi(request: Request, env: Env): Promise<Response
         .eq("status", "disponivel")
         .select("*")
         .maybeSingle();
-      if (error) return json({ erro: error.message }, 400);
+      if (error) { console.error("Falha ao utilizar benefício da cliente:", error); return json({ erro: "Não foi possível utilizar o benefício agora." }, 500); }
       if (!data) return json({ erro: "Benefício não encontrado ou já utilizado." }, 404);
       return json({ beneficio: data });
     }
@@ -315,7 +409,16 @@ export async function creditOpsApi(request: Request, env: Env): Promise<Response
         p_recompensa_id: rewardId,
         p_idempotency_key: idempotencyKey,
       });
-      if (error) return json({ erro: error.message }, 400);
+      if (error) {
+        const mensagem = String(error.message ?? "");
+        if (mensagem.includes("Saldo de pontos insuficiente")) return json({ erro: "Você não possui pontos suficientes para este resgate." }, 409);
+        if (mensagem.includes("Recompensa indisponivel")) return json({ erro: "Esta recompensa não está mais disponível." }, 409);
+        if (mensagem.includes("Recompensa sem estoque disponivel")) return json({ erro: "Esta recompensa está sem estoque no momento." }, 409);
+        if (mensagem.includes("Chave de idempotencia invalida")) return json({ erro: "Não foi possível validar esta solicitação. Tente novamente." }, 400);
+        if (mensagem.includes("Chave de idempotencia ja utilizada")) return json({ erro: "Esta solicitação já foi utilizada em outro resgate." }, 409);
+        console.error("Falha ao resgatar recompensa da cliente:", error);
+        return json({ erro: "Não foi possível concluir o resgate agora." }, 500);
+      }
       const { data: pontos } = await db.from("cliente_pontos").select("saldo").eq("cliente_id", clienteId).maybeSingle();
       return json({ resgate, saldo: Number(pontos?.saldo ?? 0) }, 201);
     }

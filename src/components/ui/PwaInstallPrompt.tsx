@@ -1,19 +1,26 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, Loader2, Smartphone, X } from "lucide-react";
+import { Loader2, Smartphone } from "lucide-react";
 import { toast } from "sonner";
+import {
+  PWA_DISMISS_KEY,
+  isIOSDevice,
+  isPwaInstalada,
+  isStandalonePwa,
+  marcarPwaInstalada,
+} from "@/lib/pwaInstall";
+import "@/styles/convite-app.css";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
 }
 
-const DISMISS_KEY = "sra-luck-pwa-install-dismissed-date";
 const GLOBAL_EVENT_KEY = "__sraLuckBeforeInstallPrompt";
-const PUSH_AFTER_INSTALL_KEY = "sra-luck-push-after-install";
+const PWA_INSTALL_RELOAD_KEY = "sra-luck-pwa-install-reload-v1";
 
-type WindowWithInstallEvent = Window & {
+type WindowWithInstallPrompt = Window & {
   [GLOBAL_EVENT_KEY]?: BeforeInstallPromptEvent | null;
 };
 
@@ -21,234 +28,246 @@ function hoje() {
   return new Date().toLocaleDateString("sv-SE");
 }
 
-function isStandalone() {
-  return (
-    typeof window !== "undefined" &&
-    (window.matchMedia?.("(display-mode: standalone)").matches ||
-      ("standalone" in navigator &&
-        Boolean((navigator as Navigator & { standalone?: boolean }).standalone)))
-  );
-}
-
-function isIOS() {
-  return (
-    typeof navigator !== "undefined" &&
-    (/iphone|ipad|ipod/i.test(navigator.userAgent) ||
-      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
-  );
-}
+const isStandalone = isStandalonePwa;
+const isIOS = isIOSDevice;
+const isKnownInstalled = isPwaInstalada;
+const marcarInstalado = marcarPwaInstalada;
 
 function foiDispensadoHoje() {
   try {
-    return localStorage.getItem(DISMISS_KEY) === hoje();
+    return localStorage.getItem(PWA_DISMISS_KEY) === hoje();
   } catch {
     return false;
   }
 }
 
-function prepararNotificacoesPosInstalacao(dispararEvento = false) {
-  try {
-    localStorage.setItem(PUSH_AFTER_INSTALL_KEY, "pending");
-  } catch {}
+async function aguardarPrompt(timeoutMs = 2500): Promise<BeforeInstallPromptEvent | null> {
+  const existente = (window as WindowWithInstallPrompt)[GLOBAL_EVENT_KEY] ?? null;
+  if (existente) return existente;
 
-  if (dispararEvento) {
-    window.dispatchEvent(new Event("sra-luck-pwa-installed"));
-  }
-}
+  return new Promise((resolve) => {
+    let finalizado = false;
 
-function registrarInstalacao() {
-  try {
-    const deviceKey = localStorage.getItem("sra-luck-device-key");
-    if (!deviceKey) return;
+    const concluir = (evento: BeforeInstallPromptEvent | null) => {
+      if (finalizado) return;
+      finalizado = true;
+      window.clearTimeout(timer);
+      window.removeEventListener("sra-luck-pwa-ready", aoFicarPronto);
+      resolve(evento);
+    };
 
-    void fetch("/api/cliente/app-telemetry", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        deviceKey,
-        deviceType:
-          window.innerWidth < 768 ? "mobile" : window.innerWidth < 1024 ? "tablet" : "desktop",
-        displayMode: "standalone",
-        isPwaInstalled: true,
-        notificationPermission: "Notification" in window ? Notification.permission : "default",
-        pushActive: false,
-      }),
-      keepalive: true,
-    });
-  } catch {}
+    const aoFicarPronto = () => {
+      concluir((window as WindowWithInstallPrompt)[GLOBAL_EVENT_KEY] ?? null);
+    };
+
+    const timer = window.setTimeout(() => concluir(null), timeoutMs);
+    window.addEventListener("sra-luck-pwa-ready", aoFicarPronto, { once: true });
+  });
 }
 
 export function PwaInstallPrompt() {
-  const [evento, setEvento] = useState<BeforeInstallPromptEvent | null>(null);
   const [visivel, setVisivel] = useState(false);
+  const [evento, setEvento] = useState<BeforeInstallPromptEvent | null>(null);
   const [instalando, setInstalando] = useState(false);
   const [ios, setIos] = useState(false);
-  const [preparando, setPreparando] = useState(false);
+  const [semPromptDisponivel, setSemPromptDisponivel] = useState(false);
 
   useEffect(() => {
-    if (isStandalone()) return;
-
     setIos(isIOS());
 
-    const mostrar = () => {
-      if (!isStandalone() && !foiDispensadoHoje()) {
-        setVisivel(true);
+    if (isStandalone()) {
+      marcarInstalado();
+      return;
+    }
+
+    const sincronizar = () => {
+      const capturado = (window as WindowWithInstallPrompt)[GLOBAL_EVENT_KEY] ?? null;
+      if (capturado) {
+        setEvento(capturado);
+        setSemPromptDisponivel(false);
+        try { sessionStorage.removeItem(PWA_INSTALL_RELOAD_KEY); } catch {}
       }
+      if (!isKnownInstalled() && !foiDispensadoHoje()) setVisivel(true);
     };
 
-    const recuperar = () => {
-      const e = (window as WindowWithInstallEvent)[GLOBAL_EVENT_KEY] ?? null;
-      if (e) {
-        setEvento(e);
-        setPreparando(false);
-      }
-      mostrar();
-    };
-
-    const receber = (event: Event) => {
-      const e = event as BeforeInstallPromptEvent;
+    const receberPrompt = (event: Event) => {
+      const promptEvent = event as BeforeInstallPromptEvent;
       event.preventDefault();
-      (window as WindowWithInstallEvent)[GLOBAL_EVENT_KEY] = e;
-      setEvento(e);
-      setPreparando(false);
-      mostrar();
+      (window as WindowWithInstallPrompt)[GLOBAL_EVENT_KEY] = promptEvent;
+      setEvento(promptEvent);
+      setSemPromptDisponivel(false);
+      try { sessionStorage.removeItem(PWA_INSTALL_RELOAD_KEY); } catch {}
+      if (!foiDispensadoHoje()) setVisivel(true);
     };
 
     const instalado = () => {
-      (window as WindowWithInstallEvent)[GLOBAL_EVENT_KEY] = null;
+      (window as WindowWithInstallPrompt)[GLOBAL_EVENT_KEY] = null;
       setEvento(null);
+      try { sessionStorage.removeItem(PWA_INSTALL_RELOAD_KEY); } catch {}
+      marcarInstalado();
       setVisivel(false);
-      setPreparando(false);
-      prepararNotificacoesPosInstalacao(true);
-      registrarInstalacao();
       toast.success("Aplicativo instalado. Agora ative as notificações.");
     };
 
-    window.addEventListener("beforeinstallprompt", receber);
-    window.addEventListener("sra-luck-pwa-ready", recuperar);
-    window.addEventListener("appinstalled", instalado);
-    window.addEventListener("pageshow", recuperar);
-    document.addEventListener("visibilitychange", recuperar);
-    mostrar();
-    recuperar();
+    const solicitarInstalacao = () => {
+      if (isKnownInstalled()) {
+        toast.success("O aplicativo Sra. Luck já está instalado neste celular.");
+        return;
+      }
+      setVisivel(true);
+      sincronizar();
+    };
 
-    const interval = window.setInterval(recuperar, 500);
+    window.addEventListener("beforeinstallprompt", receberPrompt);
+    window.addEventListener("sra-luck-pwa-ready", sincronizar);
+    window.addEventListener("appinstalled", instalado);
+    window.addEventListener("sra-luck-pwa-install-request", solicitarInstalacao);
+    window.addEventListener("pageshow", sincronizar);
+    document.addEventListener("visibilitychange", sincronizar);
+
+    sincronizar();
 
     return () => {
-      window.clearInterval(interval);
-      window.removeEventListener("beforeinstallprompt", receber);
-      window.removeEventListener("sra-luck-pwa-ready", recuperar);
+      window.removeEventListener("beforeinstallprompt", receberPrompt);
+      window.removeEventListener("sra-luck-pwa-ready", sincronizar);
       window.removeEventListener("appinstalled", instalado);
-      window.removeEventListener("pageshow", recuperar);
-      document.removeEventListener("visibilitychange", recuperar);
+      window.removeEventListener("sra-luck-pwa-install-request", solicitarInstalacao);
+      window.removeEventListener("pageshow", sincronizar);
+      document.removeEventListener("visibilitychange", sincronizar);
     };
   }, []);
 
   async function instalar() {
-    if (ios) {
-      toast.info("No iPhone, toque em Compartilhar e depois em 'Adicionar à Tela de Início'.");
+    if (isKnownInstalled()) {
+      setVisivel(false);
+      toast.success("O aplicativo Sra. Luck já está instalado neste celular.");
       return;
     }
 
-    let eventoAtual = evento ?? (window as WindowWithInstallEvent)[GLOBAL_EVENT_KEY] ?? null;
-
-    if (!eventoAtual) {
-      setPreparando(true);
-      window.dispatchEvent(new Event("sra-luck-pwa-ready"));
-      await new Promise((resolve) => setTimeout(resolve, 1200));
-      eventoAtual = (window as WindowWithInstallEvent)[GLOBAL_EVENT_KEY] ?? null;
-    }
-
-    if (!eventoAtual) {
-      setPreparando(false);
-      toast.info(
-        "O Chrome ainda não liberou a instalação. Se o app já estiver instalado, abra-o pela tela inicial; caso contrário, use o menu do Chrome > Adicionar à tela inicial.",
-      );
+    if (ios) {
+      toast.info("No iPhone, toque em Compartilhar e depois em ‘Adicionar à Tela de Início’. Depois abra o ícone Sra. Luck.");
       return;
     }
 
     setInstalando(true);
 
     try {
-      await eventoAtual.prompt();
-      const escolha = await eventoAtual.userChoice;
+      let promptEvent = evento ?? (window as WindowWithInstallPrompt)[GLOBAL_EVENT_KEY] ?? null;
 
-      if (escolha.outcome === "accepted") {
-        prepararNotificacoesPosInstalacao(false);
-        setVisivel(false);
+      if (!promptEvent) {
+        if ("serviceWorker" in navigator) {
+          try {
+            const registration = await navigator.serviceWorker.register("/simulador-iphone-sw.js", {
+              scope: "/",
+              updateViaCache: "none",
+            });
+            await registration.update().catch(() => undefined);
+            await Promise.race([
+              navigator.serviceWorker.ready,
+              new Promise((resolve) => window.setTimeout(resolve, 2200)),
+            ]);
+          } catch {
+            // O fallback visual abaixo continua disponível se o SW falhar.
+          }
+        }
+        promptEvent = await aguardarPrompt(3500);
       }
 
-      (window as WindowWithInstallEvent)[GLOBAL_EVENT_KEY] = null;
+      if (!promptEvent) {
+        // Em alguns Androids o Chrome só reavalia a instalabilidade depois
+        // que o SW assumiu controle da primeira navegação. Fazemos UMA única
+        // recarga, acionada pelo clique da própria cliente, e nunca entramos
+        // em loop.
+        let jaRecarregou = false;
+        try {
+          jaRecarregou = sessionStorage.getItem(PWA_INSTALL_RELOAD_KEY) === "true";
+        } catch {}
+
+        if (!jaRecarregou) {
+          try { sessionStorage.setItem(PWA_INSTALL_RELOAD_KEY, "true"); } catch {}
+          window.location.reload();
+          return;
+        }
+
+        toast.info("O Chrome não disponibilizou o instalador automático. Use ⋮ → Instalar aplicativo ou Adicionar à tela inicial.");
+        setSemPromptDisponivel(true);
+        setVisivel(true);
+        return;
+      }
+
+      setSemPromptDisponivel(false);
+      await promptEvent.prompt();
+      const escolha = await promptEvent.userChoice;
+
+      (window as WindowWithInstallPrompt)[GLOBAL_EVENT_KEY] = null;
       setEvento(null);
-    } catch {
-      toast.error(
-        "O navegador não conseguiu abrir a instalação. Tente novamente pelo botão Instalar aplicativo.",
-      );
+
+      if (escolha.outcome === "accepted") {
+        // A instalação real só é confirmada pelo evento nativo "appinstalled" (ver `instalado`).
+        setVisivel(false);
+      } else {
+        setVisivel(true);
+      }
+    } catch (error) {
+      console.error("Falha ao abrir instalador PWA", error);
+      toast.error("Não foi possível abrir a instalação. Tente novamente pelo botão Instalar aplicativo.");
+      setVisivel(true);
     } finally {
       setInstalando(false);
-      setPreparando(false);
     }
   }
 
   function dispensar() {
     try {
-      localStorage.setItem(DISMISS_KEY, hoje());
+      localStorage.setItem(PWA_DISMISS_KEY, hoje());
     } catch {}
     setVisivel(false);
   }
 
-  if (!visivel || isStandalone()) return null;
+  if (!visivel || isKnownInstalled()) return null;
+
+  const ponto = ios || evento ? "sl-convite-ponto--ok" : semPromptDisponivel ? "sl-convite-ponto--alerta" : "";
 
   return (
-    <div className="mb-4 rounded-2xl border border-burgundy/10 bg-white/95 p-4 shadow-card backdrop-blur-sm dark:border-white/10 dark:bg-white/[0.055]">
-      <div className="flex items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blush text-burgundy dark:bg-white/10 dark:text-[#F4D9DC]">
-          <Smartphone className="h-5 w-5" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-burgundy dark:text-pearl">Instale o aplicativo Sra. Luck</p>
-          <p className="mt-0.5 text-xs leading-relaxed text-clay/60 dark:text-pearl/55">
-            {ios
-              ? "No iPhone, use Compartilhar → Adicionar à Tela de Início para abrir como aplicativo."
-              : "Instale no celular para abrir em tela cheia, receber avisos e ter acesso mais rápido."}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={instalar}
-              disabled={instalando || preparando}
-              className="inline-flex items-center gap-2 rounded-xl bg-burgundy px-3.5 py-2 text-xs font-semibold text-pearl disabled:opacity-60"
-            >
-              {instalando || preparando ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Download className="h-4 w-4" />
-              )}
+    <div className="sl-convite-fundo" onClick={(e) => { if (e.target === e.currentTarget && !instalando) dispensar(); }}>
+      <div className="sl-convite" role="dialog" aria-modal="true" aria-labelledby="pwa-install-title">
+        <div className="sl-convite-icone" aria-hidden><Smartphone className="h-7 w-7" /></div>
+        <h2 id="pwa-install-title" className="sl-convite-titulo">Instale na tela inicial</h2>
+        <p className="sl-convite-texto">
+          {ios
+            ? "No iPhone, a instalação é feita pelo Safari: Compartilhar → Adicionar à Tela de Início."
+            : "Instale para acessar mais rápido e receber avisos importantes."}
+        </p>
+
+        <div className="sl-convite-status">
+          <div className="sl-convite-status-linha">
+            <span className={`sl-convite-ponto ${ponto}`} />
+            <span>
               {ios
-                ? "Como instalar"
-                : instalando
-                  ? "Abrindo instalação..."
-                  : preparando
-                    ? "Preparando..."
-                    : "Instalar aplicativo"}
-            </button>
-            <button
-              type="button"
-              onClick={dispensar}
-              className="inline-flex items-center gap-2 rounded-xl border border-burgundy/10 px-3.5 py-2 text-xs font-semibold text-burgundy dark:border-white/10 dark:text-pearl"
-            >
-              Agora não
-            </button>
+                ? "Use o menu Compartilhar do Safari para concluir."
+                : evento
+                  ? "O Chrome está pronto para instalar o aplicativo."
+                  : semPromptDisponivel
+                    ? "O Chrome ainda não liberou o instalador nesta visita."
+                    : "O Chrome está preparando o instalador."}
+            </span>
           </div>
+          {!ios && semPromptDisponivel && (
+            <p>
+              Toque no menu <b>⋮</b> do Chrome (canto superior direito) e escolha <b>Instalar aplicativo</b> ou <b>Adicionar à tela inicial</b>. Depois, abra o ícone Sra. Luck pela tela inicial para ativar as notificações.
+            </p>
+          )}
         </div>
-        <button
-          type="button"
-          aria-label="Não instalar agora"
-          onClick={dispensar}
-          className="flex h-8 w-8 items-center justify-center rounded-full text-clay/40 hover:bg-blush dark:hover:bg-white/10"
-        >
-          <X className="h-4 w-4" />
+
+        <div className="sl-convite-acoes">
+        <button type="button" className="sl-convite-principal" onClick={instalar} disabled={instalando}>
+          {instalando ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+          {instalando ? "Preparando..." : ios ? "Como instalar no iPhone" : "Instalar aplicativo"}
         </button>
+        <button type="button" className="sl-convite-secundario" onClick={dispensar}>
+          Agora não
+        </button>
+        </div>
       </div>
     </div>
   );

@@ -7,6 +7,16 @@ export interface Env {
   NOTIFICACOES_CRON_SECRET?: string;
   LOG_PSEUDONYM_KEY?: string;
 
+  // Segredo compartilhado exclusivamente entre os backends do Dev Console e
+  // do Sra. Luck. Nunca deve ser exposto ao navegador.
+  DEV_CONSOLE_SERVICE_TOKEN?: string;
+  /** "production" | "preview" | "development" (Vercel). */
+  VERCEL_ENV?: string;
+  /** "1" só no Preview que aponta para o banco de TESTE: libera a integração Conta Azul lá. */
+  CONTA_AZUL_PREVIEW_PERMITIDO?: string;
+  /** "1" só depois da autorização: liga a Conta Azul em Production. Sem ela, fica desligada. */
+  CONTA_AZUL_PRODUCAO_PERMITIDA?: string;
+
   // Web Push. A chave pública pode ser exposta ao navegador; subject e chave privada
   // permanecem exclusivamente no backend/cofre de integrações.
   WEB_PUSH_VAPID_PUBLIC_KEY?: string;
@@ -26,6 +36,8 @@ export interface Env {
   CONTA_AZUL_CLIENT_SECRET?: string;
   CONTA_AZUL_ACCESS_TOKEN?: string;
   CONTA_AZUL_REFRESH_TOKEN?: string;
+  CONTA_AZUL_REDIRECT_URI?: string;
+  CONTA_AZUL_TOKEN_EXPIRES_AT?: string;
   MERCADO_PAGO_ACCESS_TOKEN?: string;
   MERCADO_PAGO_WEBHOOK_SECRET?: string;
   PUBLIC_APP_URL?: string;
@@ -35,6 +47,13 @@ export interface Env {
   SANTANDER_WEBHOOK_SECRET?: string;
   SICREDI_WEBHOOK_SECRET?: string;
   EFI_WEBHOOK_SECRET?: string;
+
+  // Mensagem do dia (Google Gemini, plano gratuito) — worker/frase-do-dia.ts.
+  GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
+  GEMINI_PROMPT?: string;
+  // Segredo do Vercel Cron (enviado como "Authorization: Bearer <CRON_SECRET>").
+  CRON_SECRET?: string;
 }
 
 export function createServiceSupabaseClient(env: Env): SupabaseClient {

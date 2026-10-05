@@ -1,9 +1,23 @@
+import { rotinaAgendadaAutorizada } from "./cron-auth";
+import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { getCookie, verificarTokenAdmin, verificarTokenSessao } from "./session";
-import { credenciaisApi, obterCredencial } from "./integrations-credenciais";
-import { rdStationReadonlyApi } from "./rd-station-readonly";
-import { webPushConfigApi } from "./web-push-config";
+import { CATALOGO_PROVEDORES, credenciaisApi, integracaoDesativada, obterCredencial, obterCredencialParaValidacao, salvarCredencialInterna } from "./integrations-credenciais";
+import { garantirWebhooksRd, rdStationReadonlyApi } from "./rd-station-readonly";
+import { validarConfiguracaoVapid, webPushConfigApi } from "./web-push-config";
 import { pseudonymizeActorId, requestLogger } from "./logger";
+import { testarGemini } from "./frase-do-dia";
+import { caRequest, contaAzulApi, contaAzulBloqueadaNoAmbiente, depsPadrao, ErroContaAzul, MENSAGEM_PREVIEW_BLOQUEADO, sincronizarContaAzul } from "./conta-azul";
+import { contaAzulVinculosApi } from "./conta-azul-vinculos";
+import { importacaoAgendadaSeDevida, importarCrm, reprocessarNegociacao } from "./crm-importacao";
+import { avancarOrigemGeral } from "./crm-origem-geral";
+import { carregarContatosDoEspelho } from "./crm-espelho";
+import { avancarContagens } from "./crm-contagens";
+import { atualizarCatalogoSeVencido } from "./crm-catalogo";
+import { pendenciasApi } from "./integracao-pendencias";
+import { catalogo, ESQUEMAS_CONFIG, salvarConfig } from "./integracoes-registro";
+import { calcularEncargosAtraso } from "../src/lib/financeiro/encargos";
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -33,6 +47,20 @@ async function requireAdmin(request: Request, env: Env) {
   return session?.adminId ?? null;
 }
 
+async function requireAdminPermission(request: Request, env: Env, permission: string): Promise<{ adminId: string; colaboradorId: string } | Response> {
+  const adminId = await requireAdmin(request, env);
+  if (!adminId) return json({ erro: "Sessão administrativa expirada." }, 401);
+  try {
+    const colaborador = await buscarColaboradorAdminAtivo(adminId, env);
+    if (!colaborador || !temPermissaoAdmin(colaborador, permission)) {
+      return json({ erro: "Seu papel não tem permissão para executar esta operação." }, 403);
+    }
+    return { adminId, colaboradorId: colaborador.id };
+  } catch {
+    return json({ erro: "Não foi possível validar sua permissão agora." }, 503);
+  }
+}
+
 async function requireClient(request: Request, env: Env) {
   if (!env.CLIENTE_SESSION_SECRET) return null;
   const session = await verificarTokenSessao(getCookie(request, "cliente_session"), env.CLIENTE_SESSION_SECRET);
@@ -43,16 +71,6 @@ function sameOrigin(request: Request) {
   const origin = request.headers.get("Origin");
   if (!origin) return true;
   try { return origin === new URL(request.url).origin; } catch { return false; }
-}
-
-function encargosPorAtraso(valor: number, dataVencimento: string) {
-  const vencimento = new Date(`${dataVencimento}T00:00:00`);
-  const hoje = new Date();
-  hoje.setHours(0, 0, 0, 0);
-  const diasEmAtraso = Math.max(0, Math.floor((hoje.getTime() - vencimento.getTime()) / 86_400_000));
-  const juros = valor * diasEmAtraso * 0.002;
-  const multa = valor * Math.ceil(diasEmAtraso / 30) * 0.02;
-  return { diasEmAtraso, encargos: diasEmAtraso > 0 ? juros + multa : 0 };
 }
 
 async function createMercadoPagoPreference(request: Request, env: Env) {
@@ -81,7 +99,7 @@ async function createMercadoPagoPreference(request: Request, env: Env) {
   if (boleto.suspensa) return json({ erro: "Essa parcela está suspensa e não pode ser paga agora." }, 409);
 
   const valorNominal = Number(boleto.valor);
-  const { encargos } = encargosPorAtraso(valorNominal, boleto.data_vencimento);
+  const { encargos } = calcularEncargosAtraso(valorNominal, boleto.data_vencimento);
   const cliente = Array.isArray(boleto.clientes) ? boleto.clientes[0] : boleto.clientes;
   const taxaCartao = Number(cliente?.financeiro_taxa_cartao ?? 5.4);
   const valorComTaxa = Math.round((valorNominal + encargos) * (1 + taxaCartao / 100) * 100) / 100;
@@ -115,10 +133,10 @@ async function validateMercadoPagoSignature(request: Request, webhookSecret: str
   if (!webhookSecret) return false;
   const signature = request.headers.get("x-signature") || "";
   const requestId = request.headers.get("x-request-id") || "";
-  const dataId = new URL(request.url).searchParams.get("data.id") || new URL(request.url).searchParams.get("data_id") || "";
+  const dataId = (new URL(request.url).searchParams.get("data.id") || new URL(request.url).searchParams.get("data_id") || "").toLowerCase();
   const parts = Object.fromEntries(signature.split(",").map((item) => item.trim().split("=")).filter(([k, v]) => k && v));
   const ts = parts.ts || "", v1 = parts.v1 || "";
-  if (!ts || !v1) return false;
+  if (!dataId || !ts || !v1) return false;
   let manifest = "";
   if (dataId) manifest += `id:${dataId};`;
   if (requestId) manifest += `request-id:${requestId};`;
@@ -136,8 +154,9 @@ async function handleMercadoPagoWebhook(request: Request, env: Env) {
     log.warn("Webhook Mercado Pago com assinatura inválida", { eventCode: "MP_WEBHOOK_INVALID_SIGNATURE", statusCode: 401 });
     return json({ erro: "Assinatura inválida." }, 401);
   }
-  const payload = await request.json().catch(() => ({})) as any;
-  const paymentId = String(new URL(request.url).searchParams.get("data.id") || payload?.data?.id || "");
+  const contentLength = Number(request.headers.get("content-length") || 0);
+  if (contentLength > 512_000) return json({ erro: "Evento muito grande." }, 413);
+  const paymentId = String(new URL(request.url).searchParams.get("data.id") || new URL(request.url).searchParams.get("data_id") || "");
   if (!paymentId) return json({ ok: true, ignored: true }, 200);
   const db = createServiceSupabaseClient(env);
 
@@ -159,7 +178,7 @@ async function handleMercadoPagoWebhook(request: Request, env: Env) {
   const pagoEm = payment.date_approved ? String(payment.date_approved) : null;
   const { data: existente } = await db.from("pagamentos_externos").select("id,status_validacao").eq("provedor", "mercado_pago").eq("external_payment_id", paymentId).maybeSingle();
 
-  const dadosProvedor = { boleto_id: boleto.id, cliente_id: boleto.cliente_id, external_reference: externalReference || null, valor: Number.isFinite(valorPago) ? valorPago : null, status_provedor: statusProvedor, metodo: String(payment.payment_method_id || payment.payment_type_id || "cartao"), pago_em: pagoEm, payload: payment };
+  const dadosProvedor = { boleto_id: boleto.id, cliente_id: boleto.cliente_id, external_reference: externalReference || null, valor: Number.isFinite(valorPago) ? valorPago : null, status_provedor: statusProvedor, metodo: String(payment.payment_method_id || payment.payment_type_id || "cartao"), pago_em: pagoEm, payload: { id: paymentId, status: statusProvedor, transaction_amount: valorPago, date_approved: pagoEm } };
   if (existente) {
     const { error } = await db.from("pagamentos_externos").update(dadosProvedor).eq("id", existente.id);
     if (error) {
@@ -182,7 +201,7 @@ async function handleMercadoPagoWebhook(request: Request, env: Env) {
     if (error) log.error("Pagamento aprovado, mas parcela não entrou na fila humana", { entityType: "boleto", entityId: boleto.id, eventCode: "MP_PENDING_CONFIRMATION_FAILED", error });
   }
 
-  const { error: integrationEventError } = await db.from("integracao_eventos").upsert({ provedor: "mercado_pago", event_id: paymentId, event_type: "payment_status", referencia: boleto.id, payload: payment, status: "processado", processado_em: new Date().toISOString() }, { onConflict: "provedor,event_id", ignoreDuplicates: false });
+  const { error: integrationEventError } = await db.from("integracao_eventos").upsert({ provedor: "mercado_pago", event_id: paymentId, event_type: "payment_status", referencia: boleto.id, payload: dadosProvedor, status: "processado", processado_em: new Date().toISOString() }, { onConflict: "provedor,event_id", ignoreDuplicates: false });
   if (integrationEventError) log.warn("Webhook processado, mas evento de integração não foi persistido", { entityType: "boleto", entityId: boleto.id, eventCode: "MP_INTEGRATION_EVENT_FAILED", error: integrationEventError });
 
   const { error: auditError } = await db.from("logs_alteracoes").insert({ usuario: "sistema:mercado_pago", acao: "recebeu_evento_mercado_pago", entidade: "boletos", entidade_id: boleto.id, detalhes: { paymentId, statusProvedor, transactionAmount: payment.transaction_amount ?? null, cliente_id: boleto.cliente_id, baixaAutomatica: false, aguardandoConferenciaHumana: statusProvedor === "approved" } });
@@ -192,110 +211,319 @@ async function handleMercadoPagoWebhook(request: Request, env: Env) {
   return json({ ok: true, statusProvedor, aguardandoConferencia: statusProvedor === "approved", baixaAutomatica: false }, 200);
 }
 
-async function contaAzulRequest(env: Env, path: string, init: RequestInit = {}) {
-  if (!env.CONTA_AZUL_ACCESS_TOKEN) throw new Error("Conta Azul não configurado.");
-  const response = await fetch(`https://api-v2.contaazul.com${path}`, { ...init, headers: { Authorization: `Bearer ${env.CONTA_AZUL_ACCESS_TOKEN}`, "Content-Type": "application/json", ...(init.headers || {}) } });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(`Conta Azul HTTP ${response.status}`);
-  return data;
+type ResultadoTesteIntegracao = {
+  conectado: boolean;
+  detalhe: string;
+  latenciaMs: number;
+  codigo?: string;
+  tipoValidacao: "api_real" | "criptografica";
+};
+
+async function credenciaisObrigatoriasAusentes(env: Env, provedor: string) {
+  const config = CATALOGO_PROVEDORES[provedor];
+  if (!config) return ["Provedor desconhecido"];
+  const ausentes: string[] = [];
+  for (const campo of config.campos.filter((c) => c.obrigatorio)) {
+    const valor = await obterCredencialParaValidacao(env, provedor, campo.chave);
+    if (!valor?.trim()) ausentes.push(campo.label);
+  }
+  return ausentes;
 }
 
-async function handleContaAzulAdmin(request: Request, env: Env) {
-  const admin = await requireAdmin(request, env);
-  if (!admin) return json({ erro: "Sessão administrativa expirada." }, 401);
-  if (!sameOrigin(request)) return json({ erro: "Requisição de origem não autorizada." }, 403);
-  const log = requestLogger(request).child({ actorType: "admin", actorId: await pseudonymizeActorId(admin, env), action: "conta_azul.admin", provider: "conta_azul" });
-  const url = new URL(request.url);
-  const path = url.pathname;
-  const db = createServiceSupabaseClient(env);
-  const body = await request.json().catch(() => ({})) as any;
+async function testarProvedorReal(env: Env, provedor: string): Promise<ResultadoTesteIntegracao> {
+  const inicio = Date.now();
+  const finalizar = (parcial: Omit<ResultadoTesteIntegracao, "latenciaMs">): ResultadoTesteIntegracao => ({ ...parcial, latenciaMs: Date.now() - inicio });
+  const ausentes = await credenciaisObrigatoriasAusentes(env, provedor);
+  if (ausentes.length) return finalizar({
+    conectado: false,
+    detalhe: `Credenciais obrigatórias ausentes: ${ausentes.join(", ")}.`,
+    codigo: "CREDENCIAL_AUSENTE",
+    tipoValidacao: "api_real",
+  });
 
-  if (path === "/api/admin/integrations/conta-azul/create-receivable" && request.method === "POST") {
-    const boletoId = String(body.boletoId || "");
-    const contaFinanceira = String(body.contaFinanceiraId || "");
-    const contato = String(body.contatoId || "");
-    if (!boletoId || !contaFinanceira || !contato) return json({ erro: "Parcela, contato e conta financeira são obrigatórios." }, 400);
-    const { data: boleto, error } = await db.from("boletos").select("*, clientes(nome_completo), contratos_credito(codigo)").eq("id", boletoId).maybeSingle();
-    if (error || !boleto) return json({ erro: "Parcela não encontrada." }, 404);
-    const payload = {
-      data_competencia: boleto.data_vencimento,
-      valor: Number(boleto.valor),
-      observacao: `Sra. Luck · ${boleto.contratos_credito?.codigo || boleto.id}`,
-      descricao: `Parcela ${boleto.numero_parcela}/${boleto.total_parcelas || ""} · ${boleto.clientes?.nome_completo || "Cliente"}`,
-      contato,
-      conta_financeira: contaFinanceira,
-      rateio: Array.isArray(body.rateio) ? body.rateio : [],
-      condicao_pagamento: { parcelas: [{ descricao: `Parcela ${boleto.numero_parcela}/${boleto.total_parcelas || ""}`, data_vencimento: boleto.data_vencimento, nota: "Gerada pelo Sra. Luck", conta_financeira: contaFinanceira, detalhe_valor: { multa: 0, juros: 0, valor_bruto: Number(boleto.valor), valor_liquido: Number(boleto.valor), desconto: 0, taxa: 0 }, metodo_pagamento: "BOLETO_BANCARIO" }] },
+  if (provedor === "mercado_pago") {
+    const accessToken = await obterCredencialParaValidacao(env, "mercado_pago", "access_token");
+    if (!accessToken) return finalizar({ conectado: false, detalhe: "Access Token não configurado.", codigo: "CREDENCIAL_AUSENTE", tipoValidacao: "api_real" });
+    try {
+      const response = await fetch("https://api.mercadopago.com/v1/payment_methods", { headers: { Authorization: `Bearer ${accessToken}` } });
+      if (response.ok) return finalizar({ conectado: true, detalhe: "Mercado Pago autenticou o Access Token e respondeu à API real.", tipoValidacao: "api_real" });
+      return finalizar({ conectado: false, detalhe: `Mercado Pago rejeitou a credencial (HTTP ${response.status}).`, codigo: response.status === 401 || response.status === 403 ? "AUTENTICACAO_RECUSADA" : "PROVEDOR_RECUSOU", tipoValidacao: "api_real" });
+    } catch {
+      return finalizar({ conectado: false, detalhe: "Falha de rede ao contatar o Mercado Pago.", codigo: "PROVEDOR_INDISPONIVEL", tipoValidacao: "api_real" });
+    }
+  }
+
+  if (provedor === "gemini") {
+    const apiKey = await obterCredencialParaValidacao(env, "gemini", "api_key");
+    const modelo = await obterCredencialParaValidacao(env, "gemini", "modelo");
+    if (!apiKey) return finalizar({ conectado: false, detalhe: "API Key do Gemini não configurada.", codigo: "CREDENCIAL_AUSENTE", tipoValidacao: "api_real" });
+    try {
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`, { headers: { Accept: "application/json" } });
+      const data = await response.json().catch(() => ({})) as any;
+      if (!response.ok) return finalizar({ conectado: false, detalhe: `Google Gemini rejeitou a chave (HTTP ${response.status}).`, codigo: response.status === 400 || response.status === 401 || response.status === 403 ? "AUTENTICACAO_RECUSADA" : "PROVEDOR_RECUSOU", tipoValidacao: "api_real" });
+      const nomes = Array.isArray(data?.models) ? data.models.map((m: any) => String(m?.name || "").replace(/^models\//, "")) : [];
+      if (modelo && nomes.length && !nomes.includes(modelo.replace(/^models\//, ""))) {
+        return finalizar({ conectado: false, detalhe: `A chave é válida, mas o modelo configurado "${modelo}" não está disponível para ela.`, codigo: "CONFIGURACAO_INVALIDA", tipoValidacao: "api_real" });
+      }
+      return finalizar({ conectado: true, detalhe: modelo ? `Gemini autenticado; modelo "${modelo}" disponível.` : "Gemini autenticado; a API listou os modelos disponíveis.", tipoValidacao: "api_real" });
+    } catch {
+      return finalizar({ conectado: false, detalhe: "Falha de rede ao contatar o Gemini.", codigo: "PROVEDOR_INDISPONIVEL", tipoValidacao: "api_real" });
+    }
+  }
+
+  if (provedor === "web_push") {
+    const [subject, publicKey, privateKey] = await Promise.all([
+      obterCredencialParaValidacao(env, "web_push", "vapid_subject"),
+      obterCredencialParaValidacao(env, "web_push", "vapid_public_key"),
+      obterCredencialParaValidacao(env, "web_push", "vapid_private_key"),
+    ]);
+    if (!subject || !publicKey || !privateKey) return finalizar({ conectado: false, detalhe: "As três credenciais VAPID precisam estar configuradas.", codigo: "CREDENCIAL_AUSENTE", tipoValidacao: "criptografica" });
+    const v = await validarConfiguracaoVapid({ subject, publicKey, privateKey });
+    return finalizar(v.valido
+      ? { conectado: true, detalhe: "Par VAPID validado criptograficamente: pública e privada pertencem ao mesmo par P-256.", tipoValidacao: "criptografica" }
+      : { conectado: false, detalhe: v.detalhe, codigo: "CONFIGURACAO_INVALIDA", tipoValidacao: "criptografica" });
+  }
+
+  if (provedor === "rd_station") {
+    const access = (await obterCredencialParaValidacao(env, "rd_station", "access_token"))
+      || (await obterCredencialParaValidacao(env, "rd_station", "api_access_token"));
+    if (!access) return finalizar({ conectado: false, detalhe: "RD Station ainda não possui Access Token autorizado. Conclua o OAuth.", codigo: "OAUTH_NAO_AUTORIZADO", tipoValidacao: "api_real" });
+    try {
+      const response = await fetch("https://api.rd.services/crm/v2/users?page[number]=1&page[size]=1", { headers: { Authorization: `Bearer ${access}`, Accept: "application/json" } });
+      if (response.ok) return finalizar({ conectado: true, detalhe: "RD Station autenticou o token e respondeu à API CRM v2 em modo somente leitura.", tipoValidacao: "api_real" });
+      return finalizar({ conectado: false, detalhe: `RD Station rejeitou o token (HTTP ${response.status}). Refaça o OAuth se necessário.`, codigo: response.status === 401 || response.status === 403 ? "AUTENTICACAO_RECUSADA" : "PROVEDOR_RECUSOU", tipoValidacao: "api_real" });
+    } catch {
+      return finalizar({ conectado: false, detalhe: "Falha de rede ao contatar o RD Station.", codigo: "PROVEDOR_INDISPONIVEL", tipoValidacao: "api_real" });
+    }
+  }
+
+  if (provedor === "conta_azul") {
+    const credenciais = {
+      obter: (chave: string) => obterCredencialParaValidacao(env, "conta_azul", chave),
+      salvar: (chave: string, valor: string, ator: string) => salvarCredencialInterna(env, "conta_azul", chave, valor, ator),
     };
-    const { data: op } = await db.from("conta_azul_operacoes").insert({ boleto_id: boletoId, contrato_credito_id: boleto.contrato_credito_id, tipo: "criar_receber", status: "enviado", request_payload: payload }).select("id").single();
     try {
-      const result: any = await contaAzulRequest(env, "/v1/financeiro/eventos-financeiros/contas-a-receber", { method: "POST", body: JSON.stringify(payload) });
-      await db.from("conta_azul_operacoes").update({ protocolo: result?.protocolo || null, status: result?.status === "ERROR" ? "erro" : "sucesso", response_payload: result, updated_at: new Date().toISOString() }).eq("id", op?.id);
-      return json({ ok: true, resultado: result });
+      const r = await caRequest(depsPadrao(env, { credenciais }), "GET", "/v1/pessoas/conta-conectada") as Record<string, unknown>;
+      return finalizar({ conectado: true, detalhe: `Conta Azul autenticada na empresa ${String(r?.nome_fantasia || r?.razao_social || "conectada")}.`, tipoValidacao: "api_real" });
     } catch (error) {
-      await db.from("conta_azul_operacoes").update({ status: "erro", erro: error instanceof Error ? error.message : "Erro Conta Azul", updated_at: new Date().toISOString() }).eq("id", op?.id);
-      log.error("Falha ao sincronizar conta a receber com Conta Azul", { entityType: "boleto", entityId: boletoId, eventCode: "CONTA_AZUL_RECEIVABLE_FAILED", statusCode: 502, error });
-      return json({ erro: "Falha ao sincronizar com Conta Azul." }, 502);
+      const detalhe = error instanceof ErroContaAzul ? error.message : "Falha ao contatar a Conta Azul.";
+      const codigo = error instanceof ErroContaAzul && [401, 403].includes(error.status) ? "AUTENTICACAO_RECUSADA" : error instanceof ErroContaAzul && error.retentavel ? "PROVEDOR_INDISPONIVEL" : "CONFIGURACAO_INVALIDA";
+      return finalizar({ conectado: false, detalhe, codigo, tipoValidacao: "api_real" });
     }
   }
 
-  if (path === "/api/admin/integrations/conta-azul/update-installment" && request.method === "POST") {
-    const externalId = String(body.contaAzulParcelaId || "");
-    const version = Number(body.versao);
-    if (!externalId || !Number.isFinite(version)) return json({ erro: "ID e versão da parcela no Conta Azul são obrigatórios." }, 400);
-    const patch = { nota: body.nota, descricao: body.descricao, vencimento: body.vencimento, composicao_valor: body.composicaoValor, versao: version, data_pagamento_esperado: body.dataPagamentoEsperado, metodo_pagamento: body.metodoPagamento, id_conta_financeira: body.contaFinanceiraId };
-    Object.keys(patch).forEach((key) => (patch as any)[key] === undefined && delete (patch as any)[key]);
-    try {
-      const result = await contaAzulRequest(env, `/v1/financeiro/eventos-financeiros/parcelas/${encodeURIComponent(externalId)}`, { method: "PATCH", body: JSON.stringify(patch) });
-      return json({ ok: true, resultado: result });
-    } catch (error) {
-      log.error("Falha ao atualizar parcela no Conta Azul", { eventCode: "CONTA_AZUL_INSTALLMENT_UPDATE_FAILED", statusCode: 502, error });
-      return json({ erro: "Falha ao atualizar a parcela no Conta Azul." }, 502);
-    }
-  }
+  return finalizar({ conectado: false, detalhe: "Este adaptador ainda não possui validação real implementada; por segurança, não pode ser ativado.", codigo: "VALIDACAO_REAL_INDISPONIVEL", tipoValidacao: "api_real" });
+}
 
-  return null;
+async function registrarTesteIntegracao(env: Env, usuario: string, provedor: string, resultado: ResultadoTesteIntegracao) {
+  const db = createServiceSupabaseClient(env);
+  await db.from("logs_alteracoes").insert({
+    usuario,
+    acao: "testou_conexao_integracao",
+    entidade: "integracoes",
+    entidade_id: provedor,
+    detalhes: resultado,
+  });
 }
 
 async function testarConexao(request: Request, env: Env) {
-  const admin = await requireAdmin(request, env);
-  if (!admin) return json({ erro: "Sessão administrativa expirada." }, 401);
+  const authorization = await requireAdminPermission(request, env, PERMISSOES_ADMIN.INTEGRACOES_GERENCIAR_CREDENCIAIS);
+  if (authorization instanceof Response) return authorization;
   if (!sameOrigin(request)) return json({ erro: "Requisição de origem não autorizada." }, 403);
   const body = await request.json().catch(() => ({})) as { provedor?: string };
   const provedor = String(body.provedor || "");
+  const resultado = await testarProvedorReal(env, provedor);
+  await registrarTesteIntegracao(env, authorization.colaboradorId, provedor, resultado);
+  requestLogger(request).info("Teste real de integração concluído", { eventCode: "INTEGRATION_REAL_TEST_COMPLETED", provider: provedor, connected: resultado.conectado, latencyMs: resultado.latenciaMs, code: resultado.codigo });
+  return json(resultado, resultado.conectado ? 200 : 422);
+}
+
+async function alterarEstadoIntegracao(request: Request, env: Env) {
+  const authorization = await requireAdminPermission(request, env, PERMISSOES_ADMIN.INTEGRACOES_GERENCIAR_CREDENCIAIS);
+  if (authorization instanceof Response) return authorization;
+  if (!sameOrigin(request)) return json({ erro: "Requisição de origem não autorizada." }, 403);
+  const body = await request.json().catch(() => ({})) as { provedor?: string; ativo?: boolean };
+  const provedor = String(body.provedor || "");
+  if (typeof body.ativo !== "boolean" || !provedor) return json({ erro: "Informe provedor e estado ativo." }, 400);
+
   const db = createServiceSupabaseClient(env);
-  const log = requestLogger(request).child({ actorType: "admin", actorId: await pseudonymizeActorId(admin, env), action: "integration.connection.test", provider: provedor });
+  if (!body.ativo) {
+    const { error } = await db.from("integracoes_estado").upsert({ provedor, ativo: false, atualizado_por: authorization.colaboradorId, atualizado_em: new Date().toISOString() }, { onConflict: "provedor" });
+    if (error) return json({ erro: "Não foi possível desativar a integração." }, 409);
+    await db.from("logs_alteracoes").insert({ usuario: authorization.colaboradorId, acao: "desativou_integracao", entidade: "integracoes", entidade_id: provedor, detalhes: { validacaoReal: true } });
+    return json({ ok: true, provedor, ativo: false });
+  }
 
-  let resultado: { conectado: boolean; detalhe: string };
-  if (provedor === "mercado_pago") {
-    const accessToken = await obterCredencial(env, "mercado_pago", "access_token");
-    if (!accessToken) resultado = { conectado: false, detalhe: "Nenhum access token configurado." };
-    else {
-      try {
-        const response = await fetch("https://api.mercadopago.com/v1/payment_methods", { headers: { Authorization: `Bearer ${accessToken}` } });
-        resultado = response.ok ? { conectado: true, detalhe: "Token válido — API respondeu com sucesso." } : { conectado: false, detalhe: `Provedor rejeitou o token (HTTP ${response.status}).` };
-      } catch {
-        resultado = { conectado: false, detalhe: "Falha de rede ao contatar o provedor." };
-      }
-    }
-  } else return json({ erro: "Teste de conexão ainda não implementado para este provedor." }, 501);
+  const resultado = await testarProvedorReal(env, provedor);
+  await registrarTesteIntegracao(env, authorization.colaboradorId, provedor, resultado);
+  if (!resultado.conectado) {
+    await db.from("integracoes_estado").upsert({ provedor, ativo: false, atualizado_por: authorization.colaboradorId, atualizado_em: new Date().toISOString() }, { onConflict: "provedor" });
+    await db.from("logs_alteracoes").insert({ usuario: authorization.colaboradorId, acao: "falhou_ativacao_integracao", entidade: "integracoes", entidade_id: provedor, detalhes: resultado });
+    return json({ erro: resultado.detalhe, codigo: resultado.codigo || "VALIDACAO_FALHOU", resultado, ativo: false }, 422);
+  }
 
-  const { error: auditError } = await db.from("logs_alteracoes").insert({ usuario: `admin:${admin}`, acao: "testou_conexao_integracao", entidade: "integracoes", entidade_id: provedor, detalhes: resultado });
-  if (auditError) log.warn("Teste de integração concluído, mas auditoria não foi persistida", { eventCode: "INTEGRATION_TEST_AUDIT_FAILED", error: auditError });
-  log.info("Teste de integração concluído", { eventCode: "INTEGRATION_TEST_COMPLETED", connected: resultado.conectado });
+  const { error } = await db.from("integracoes_estado").upsert({ provedor, ativo: true, atualizado_por: authorization.colaboradorId, atualizado_em: new Date().toISOString() }, { onConflict: "provedor" });
+  if (error) return json({ erro: "A validação passou, mas não foi possível persistir a ativação." }, 409);
+  await db.from("logs_alteracoes").insert({ usuario: authorization.colaboradorId, acao: "ativou_integracao_validada", entidade: "integracoes", entidade_id: provedor, detalhes: resultado });
+  return json({ ok: true, provedor, ativo: true, resultado });
+}
+
+/**
+ * Agendador (pg_cron a cada 15 min, ou Vercel Cron): importação do CRM na frequência
+ * configurada e sincronização da Conta Azul, cada uma só se estiver ligada.
+ */
+type BackgroundContext = { waitUntil?: (p: Promise<unknown>) => void };
+
+export { cronAutorizadoPeloBanco } from "./cron-auth";
+
+async function cronIntegracoes(request: Request, env: Env, ctx?: BackgroundContext) {
+  if (!(await rotinaAgendadaAutorizada(request, env))) return json({ erro: "Não autorizado." }, 401);
+  const resultado: Record<string, unknown> = {};
+
+  try { resultado.rdWebhooks = await garantirWebhooksRd(env, "sistema:agendador"); }
+  catch { resultado.rdWebhooks = { erro: "Falha ao garantir webhooks do RD Station." }; }
+
+  const crm = importacaoAgendadaSeDevida(env, { orcamentoMs: ORCAMENTO_IMPORTACAO_MS });
+  if (ctx?.waitUntil) {
+    ctx.waitUntil(crm.then(() => undefined).catch(() => undefined));
+    resultado.crm = { agendada: true, processamento: "segundo_plano" };
+  } else {
+    try { resultado.crm = await crm; } catch { resultado.crm = { erro: "Falha na importação agendada do CRM." }; }
+  }
+
+  // Catálogo de funis/campos do RD: renova quando vence (6 h) para a tela abrir sem esperar o RD.
+  const catalogo = atualizarCatalogoSeVencido(env);
+  if (ctx?.waitUntil) {
+    ctx.waitUntil(catalogo.then(() => undefined).catch(() => undefined));
+    resultado.rdCatalogo = { agendado: true, processamento: "segundo_plano" };
+  } else {
+    try { resultado.rdCatalogo = await catalogo; } catch { resultado.rdCatalogo = { erro: "Falha ao atualizar o catálogo do RD Station." }; }
+  }
+
+  try { resultado.contaAzul = await sincronizarContaAzul(env, { origem: "agendada", ator: "sistema:agendador" }); } catch { resultado.contaAzul = { erro: "Falha na sincronização da Conta Azul." }; }
   return json(resultado);
 }
 
-export async function integrationsApi(request: Request, env: Env): Promise<Response | null> {
+/**
+ * Rodada curta (pg_cron a cada 5 min, migration_118): só continua uma importação do CRM feita em
+ * etapas que ainda não terminou. Sem passada em andamento, não lê nada no RD.
+ */
+/** Margem abaixo dos 300 s da hospedagem para a rodada terminar e gravar a posição. */
+/**
+ * Tempo máximo de cada rodada de 5 min. Era 260 s (quase a rodada inteira ocupando uma função)
+ * e, com todos os funis, o uso do plano da hospedagem estourou e o projeto foi pausado (30/09/2026).
+ * Rodadas curtas: a importação anda um pouco mais devagar, mas cabe no limite.
+ */
+const LIMITE_EXECUCAO_MS = 110_000;
+const ORCAMENTO_IMPORTACAO_MS = 75_000;
+
+async function cronContinuacaoCrm(request: Request, env: Env, ctx?: BackgroundContext) {
+  if (!(await rotinaAgendadaAutorizada(request, env))) return json({ erro: "Não autorizado." }, 401);
+  // Carga única dos contatos; depois a importação; no tempo que sobra (a hospedagem encerra em 300 s),
+  // a contagem dos funis e a origem. Uma depois da outra: nunca disputam o limite de 120 consultas/min do RD.
+  const inicio = Date.now();
+  // Antes de tudo, a carga única dos contatos do RD no espelho (100 por consulta): enquanto ela não
+  // termina, a importação gastaria uma consulta por cliente nova. Termina em poucas rodadas e não volta.
+  const tarefa = carregarContatosDoEspelho(env, { orcamentoMs: ORCAMENTO_IMPORTACAO_MS }).catch(() => ({ executada: false, concluida: true, lidos: 0 })).then(async (carga) => {
+    if (carga.executada && !carga.concluida) return { carga };
+    return importacaoAgendadaSeDevida(env, { somenteContinuacao: true, orcamentoMs: ORCAMENTO_IMPORTACAO_MS }).then(async (crm) => {
+      let restante = LIMITE_EXECUCAO_MS - (Date.now() - inicio);
+      const contagens = restante < 20_000
+        ? { executada: false, motivo: "sem_tempo_nesta_rodada" }
+        : await avancarContagens(env, { orcamentoMs: Math.min(40_000, restante) }).catch(() => ({ executada: false, motivo: "falha" }));
+      // Por último, no tempo que sobra: fonte e campanha de todas as negociações (espelho do RD) e das vendas.
+      restante = LIMITE_EXECUCAO_MS - (Date.now() - inicio);
+      const origem = restante < 30_000
+        ? { executada: false, motivo: "sem_tempo_nesta_rodada" }
+        : await avancarOrigemGeral(env, { orcamentoMs: Math.min(40_000, restante - 15_000) }).catch(() => ({ executada: false, motivo: "falha" }));
+      return { carga, crm, contagens, origem };
+    });
+  });
+  if (ctx?.waitUntil) {
+    ctx.waitUntil(tarefa.then(() => undefined).catch(() => undefined));
+    return json({ crm: { agendada: true, processamento: "segundo_plano" } });
+  }
+  try { return json(await tarefa); } catch { return json({ crm: { erro: "Falha na continuação da importação do CRM." } }); }
+}
+
+/** Padrão de integrações: registro + configuração por função + uso de hoje (sem segredos). */
+async function catalogoApi(request: Request, env: Env) {
+  const authorization = await requireAdminPermission(request, env, PERMISSOES_ADMIN.INTEGRACOES_GERENCIAR_CREDENCIAIS);
+  if (authorization instanceof Response) return authorization;
+  try {
+    return json(await catalogo(env));
+  } catch {
+    return json({ erro: "Não foi possível montar o catálogo de integrações agora." }, 503);
+  }
+}
+
+/** Grava a configuração (não secreta) de uma função, com versão e auditoria. */
+async function salvarConfigApi(request: Request, env: Env) {
+  const authorization = await requireAdminPermission(request, env, PERMISSOES_ADMIN.INTEGRACOES_GERENCIAR_CREDENCIAIS);
+  if (authorization instanceof Response) return authorization;
+  if (!sameOrigin(request)) return json({ erro: "Requisição de origem não autorizada." }, 403);
+  const body = await request.json().catch(() => ({})) as { provedor?: unknown; funcao?: unknown; config?: unknown; versao?: unknown };
+  if (ESQUEMAS_CONFIG[String(body.provedor)]?.[String(body.funcao)]?.permissao === "financeiro") {
+    const financeiro = await requireAdminPermission(request, env, PERMISSOES_ADMIN.INTEGRACOES_OPERAR_FINANCEIRO);
+    if (financeiro instanceof Response) return financeiro;
+  }
+  const r = await salvarConfig(env, body, authorization.colaboradorId);
+  if (!r.ok) return json({ erro: r.erro, codigo: r.codigo, ...("versaoAtual" in r ? { versaoAtual: r.versaoAtual } : {}) }, r.status);
+  requestLogger(request).info("Configuração de função de integração salva", { eventCode: "INTEGRATION_FUNCTION_CONFIGURED", provider: r.provedor, funcao: r.funcao, versao: r.versao });
+  return json(r);
+}
+
+const ROTAS_GERAIS_DE_INTEGRACAO = new Set([
+  "/api/admin/integrations/credenciais",
+  "/api/admin/integrations/config",
+  "/api/admin/integrations/testar-conexao",
+  "/api/admin/integrations/estado",
+]);
+
+/**
+ * Conta Azul desligada no ambiente (Production sem autorização): as telas gerais de integração
+ * não gravam credencial, configuração nem ativação da Conta Azul. Remover e desativar continuam
+ * permitidos, porque só devolvem o ambiente ao estado seguro.
+ */
+export async function contaAzulTravadaNasRotasGerais(request: Request, env: Env, path: string): Promise<Response | null> {
+  if (request.method !== "POST" || !ROTAS_GERAIS_DE_INTEGRACAO.has(path) || !contaAzulBloqueadaNoAmbiente(env)) return null;
+  const body = await request.clone().json().catch(() => ({})) as { provedor?: unknown; remover?: unknown; ativo?: unknown; chave?: unknown };
+  if (body.provedor !== "conta_azul") return null;
+  const voltaAoSeguro = (path.endsWith("/credenciais") && (body.remover === true || (!body.chave && body.ativo === false)))
+    || (path.endsWith("/estado") && body.ativo === false);
+  if (voltaAoSeguro) return null;
+  return json({ erro: MENSAGEM_PREVIEW_BLOQUEADO, codigo: "CONTA_AZUL_AMBIENTE_DESLIGADO" }, 503);
+}
+
+export async function integrationsApi(request: Request, env: Env, ctx?: BackgroundContext): Promise<Response | null> {
+  // Fila de pendências antes das rotas do RD (que devolvem 404 para caminhos que não conhecem).
+  const pendencias = await pendenciasApi(request, env, {
+    negociacao: (e, db, id, ator) => reprocessarNegociacao(e, db, id, ator),
+    execucao: async (e, ator) => {
+      const r = await importarCrm(e, { origem: "manual", ator });
+      return r.ok ? { ok: true } : { ok: false, erro: "erro" in r && r.erro ? r.erro : "A execução não foi concluída." };
+    },
+  });
+  if (pendencias) return pendencias;
   const webPush = await webPushConfigApi(request, env);
   if (webPush) return webPush;
-  const rd = await rdStationReadonlyApi(request, env);
+  const rd = await rdStationReadonlyApi(request, env, ctx);
   if (rd) return rd;
   const path = new URL(request.url).pathname;
+  const travaContaAzul = await contaAzulTravadaNasRotasGerais(request, env, path);
+  if (travaContaAzul) return travaContaAzul;
   if (path === "/api/integrations/mercado-pago/webhook" && request.method === "POST") return handleMercadoPagoWebhook(request, env);
   if (path === "/api/cliente/payments/mercado-pago/preference" && request.method === "POST") return createMercadoPagoPreference(request, env);
   if (path === "/api/admin/integrations/credenciais") return credenciaisApi(request, env);
+  if (path === "/api/admin/integrations/catalogo" && request.method === "GET") return catalogoApi(request, env);
+  if (path === "/api/admin/integrations/config" && request.method === "POST") return salvarConfigApi(request, env);
   if (path === "/api/admin/integrations/testar-conexao" && request.method === "POST") return testarConexao(request, env);
-  if (path.startsWith("/api/admin/integrations/conta-azul/")) return handleContaAzulAdmin(request, env);
+  if (path === "/api/admin/integrations/estado" && request.method === "POST") return alterarEstadoIntegracao(request, env);
+  if (path === "/api/cron/integracoes" && (request.method === "GET" || request.method === "POST")) return cronIntegracoes(request, env, ctx);
+  if (path === "/api/cron/integracoes/crm" && request.method === "POST") return cronContinuacaoCrm(request, env, ctx);
+  const contaAzulVinculos = await contaAzulVinculosApi(request, env);
+  if (contaAzulVinculos) return contaAzulVinculos;
+  const contaAzul = await contaAzulApi(request, env);
+  if (contaAzul) return contaAzul;
   return null;
 }

@@ -1,5 +1,7 @@
-import { exigirAdmin } from "./admin-auth";
+import { publicError } from "./http-security";
+import { buscarColaboradorAdminAtivo, exigirAdmin, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { ADMIN_COOKIE_NAME, getCookie, verificarTokenAdmin } from "./session";
 import { agoraSaoPaulo, calcularLiberacaoCirurgica, dataSaoPaulo } from "./surgery-release";
 
 function json(data: unknown, status = 200) {
@@ -31,13 +33,16 @@ function erroAgendaCirurgica(error: any, liberacaoMinima?: string | null) {
   const mensagem = String(error?.message ?? "");
   if (mensagem.includes("TERMOS_NAO_ASSINADOS")) return json({ erro: "Os termos ainda não foram assinados." }, 409);
   if (mensagem.includes("SALDO_NAO_QUITADO")) return json({ erro: "A quitação do saldo ainda não foi confirmada." }, 409);
-  if (mensagem.includes("PRAZO_CIRURGICO_EXCEDIDO")) {
+  if (mensagem.includes("PRAZO_CIRURGICO_NAO_CONCLUIDO")) {
     return json({
       erro: liberacaoMinima
-        ? `Essa data excede o prazo máximo de liberação (até ${formatarData(liberacaoMinima)}).`
-        : "Essa data excede o prazo máximo de liberação da agenda cirúrgica.",
+        ? `O prazo de liberação da agenda cirúrgica ainda não foi concluído (previsto para ${formatarData(liberacaoMinima)}, ou libere manualmente).`
+        : "O prazo de liberação da agenda cirúrgica ainda não foi concluído.",
       agendaCirurgicaLiberarEm: liberacaoMinima ?? null,
     }, 409);
+  }
+  if (mensagem.includes("TETO_MENSAL_CIRURGIA_EXCEDIDO")) {
+    return json({ erro: "O teto mensal de R$ 100.000,00 em carta de crédito para cirurgias já foi atingido nesse mês. Escolha outra data." }, 409);
   }
   if (mensagem.includes("DATA_CIRURGIA_INDISPONIVEL")) return json({ erro: "Essa data não foi liberada pela equipe ou já não está disponível." }, 409);
   if (mensagem.includes("DATA_CIRURGIA_OCUPADA")) return json({ erro: "Essa data acabou de ser ocupada. Escolha outra data disponível." }, 409);
@@ -53,7 +58,7 @@ async function listarAgendamentosTermos(env: Env) {
     .eq("status", "confirmado")
     .order("data", { ascending: true, foreignTable: "datas" })
     .order("horario_termos", { ascending: true });
-  if (error) return json({ erro: error.message }, 500);
+  if (error) return json({ erro: publicError(error) }, 500);
 
   const hoje = agoraSaoPaulo();
   const agendamentos = (data ?? []).map((a: any) => {
@@ -91,7 +96,7 @@ async function listarCirurgiasConfirmadas(env: Env) {
     .select("id,cliente_id,data_cirurgia,valor_contrato,clientes(id,nome_completo,cpf,status_cirurgia)")
     .not("data_cirurgia", "is", null)
     .order("data_cirurgia", { ascending: true });
-  if (error) return json({ erro: error.message }, 500);
+  if (error) return json({ erro: publicError(error) }, 500);
 
   const hoje = agoraSaoPaulo().data;
   const cirurgias = (data ?? []).map((a: any) => {
@@ -111,7 +116,7 @@ async function listarCirurgiasConfirmadas(env: Env) {
   return json({ cirurgias, hoje });
 }
 
-async function confirmarAssinaturaTermos(request: Request, env: Env) {
+async function confirmarAssinaturaTermos(request: Request, env: Env, usuario: string) {
   if (!sameOrigin(request)) return json({ erro: "Requisição de origem não autorizada." }, 403);
   const body = await parseBody(request);
   const id = typeof body.id === "string" ? body.id : "";
@@ -143,7 +148,7 @@ async function confirmarAssinaturaTermos(request: Request, env: Env) {
   if (error) return json({ erro: "Não foi possível confirmar a assinatura." }, 500);
 
   await db.from("logs_alteracoes").insert({
-    usuario: "admin_worker",
+    usuario,
     acao: "confirmou_assinatura_termos",
     entidade: "agendamentos",
     entidade_id: agendamento.id,
@@ -152,7 +157,7 @@ async function confirmarAssinaturaTermos(request: Request, env: Env) {
       termos_assinados_em: assinatura,
       custeio_confirmado_em: cliente?.custeio_confirmado_em ?? null,
       agenda_cirurgica_liberar_em: liberacao,
-      regra: "termos_assinados + quitacao_confirmada + prazo_maximo_90_dias_corridos",
+      regra: "termos_assinados + quitacao_confirmada + prazo_padrao_5_dias_uteis",
     },
   });
 
@@ -165,7 +170,7 @@ async function confirmarAssinaturaTermos(request: Request, env: Env) {
   });
 }
 
-async function atualizarCiclo(request: Request, env: Env, agendamentoId: string) {
+async function atualizarCiclo(request: Request, env: Env, agendamentoId: string, usuario: string) {
   if (!sameOrigin(request)) return json({ erro: "Requisição de origem não autorizada." }, 403);
   const body = await parseBody(request);
   const db = createServiceSupabaseClient(env);
@@ -202,11 +207,11 @@ async function atualizarCiclo(request: Request, env: Env, agendamentoId: string)
     .eq("id", cliente.id)
     .select("id,nome_completo,status_cirurgia,status_financeiro,custeio_confirmado_em")
     .single();
-  if (error) return json({ erro: error.message }, 500);
+  if (error) return json({ erro: publicError(error) }, 500);
 
   const liberacao = calcularLiberacaoCirurgica(agendamento.termos_assinados_em, custeioConfirmadoEm);
   await db.from("logs_alteracoes").insert({
-    usuario: "admin_worker",
+    usuario,
     acao: "atualizou_ciclo_liberacao",
     entidade: "clientes",
     entidade_id: cliente.id,
@@ -228,7 +233,7 @@ async function atualizarCiclo(request: Request, env: Env, agendamentoId: string)
   });
 }
 
-async function salvarDataCirurgia(request: Request, env: Env, agendamentoId: string) {
+async function salvarDataCirurgia(request: Request, env: Env, agendamentoId: string, usuario: string) {
   if (!sameOrigin(request)) return json({ erro: "Requisição de origem não autorizada." }, 403);
   const body = await parseBody(request);
   const data = typeof body.previsaoLiberacaoFinanceira === "string" ? body.previsaoLiberacaoFinanceira : "";
@@ -246,12 +251,12 @@ async function salvarDataCirurgia(request: Request, env: Env, agendamentoId: str
     if (!agendamento.termos_assinados_em) return json({ erro: "Os termos ainda não foram assinados." }, 409);
     return json({ erro: "A quitação do saldo ainda não foi confirmada." }, 409);
   }
-  if (data > liberacao) return json({ erro: `Essa data excede o prazo máximo de liberação (até ${formatarData(liberacao)}).`, agendaCirurgicaLiberarEm: liberacao }, 409);
+  if (data < liberacao) return json({ erro: `A data precisa ser igual ou posterior a ${formatarData(liberacao)} (prazo de 5 dias úteis desde termos + quitação, ou libere manualmente).`, agendaCirurgicaLiberarEm: liberacao }, 409);
 
   const { error } = await db.rpc("agendar_cirurgia_data", { p_agendamento_id: agendamentoId, p_data: data });
   if (error) return erroAgendaCirurgica(error, liberacao);
   await db.from("logs_alteracoes").insert({
-    usuario: "admin_worker",
+    usuario,
     acao: "agendou_cirurgia",
     entidade: "agendamentos",
     entidade_id: agendamentoId,
@@ -266,7 +271,7 @@ async function listarSolicitacoes(env: Env) {
     .select("id,cliente_id,agendamento_id,forma_custeio,saldo_restante,taxa_cartao,total_com_taxa,status,observacao,created_at,updated_at,clientes(nome_completo,cpf,quantidade_parcelas,custeio_confirmado_em),agendamentos(previsao_liberacao_financeira,termos_assinados_em,datas(data))")
     .in("status", ["pendente", "em_analise", "aprovada"])
     .order("created_at", { ascending: true });
-  if (error) return json({ erro: error.message }, 500);
+  if (error) return json({ erro: publicError(error) }, 500);
   const solicitacoes = (data ?? [])
     .filter((item: any) => !one(item.agendamentos)?.previsao_liberacao_financeira)
     .map((item: any) => {
@@ -341,18 +346,18 @@ async function liberacaoInteligente(url: URL, env: Env) {
       const data = `${anoM}-${mesStr}-${String(dia).padStart(2, "0")}`;
       const ocupante = ocupadas.get(data);
       const passado = data < hoje;
-      // Fase 2: não há mais piso mínimo (a liberação pode ocorrer a partir de hoje).
-      // O que existe agora é um teto — dias depois do prazo máximo ficam fora da janela.
-      const foraDoPrazoMaximo = Boolean(cliente?.agendaCirurgicaLiberarEm && data > cliente.agendaCirurgicaLiberarEm);
+      // V46: prazo padrão de 5 dias úteis é um PISO — dias antes do prazo
+      // calculado (termos + quitação) ficam fora da janela, não depois.
+      const antesDoPrazo = Boolean(cliente?.agendaCirurgicaLiberarEm && data < cliente.agendaCirurgicaLiberarEm);
       const disponibilizada = disponibilizadas.has(data);
       const depois = comprometido + (cliente?.valor ?? 0);
       const ultrapassagem = Math.max(0, depois - orcamentoMensal);
-      const estado = passado || foraDoPrazoMaximo ? "passado" : ocupante ? "vermelho" : !disponibilizada ? "cinza" : !cliente ? "verde" : depois <= orcamentoMensal ? "verde" : "amarelo";
+      const estado = passado || antesDoPrazo ? "passado" : ocupante ? "vermelho" : !disponibilizada ? "cinza" : !cliente ? "verde" : depois <= orcamentoMensal ? "verde" : "amarelo";
       return {
         data,
         dia,
         estado,
-        vagasDisponiveis: !passado && !foraDoPrazoMaximo && !ocupante && disponibilizada,
+        vagasDisponiveis: !passado && !antesDoPrazo && !ocupante && disponibilizada,
         oracamentoAntes: comprometido,
         oracamentoDepois: cliente ? depois : comprometido,
         ultrapassagem,
@@ -365,11 +370,11 @@ async function liberacaoInteligente(url: URL, env: Env) {
 
   const dias = analisar(ano, mes);
   let melhorData: any = null;
-  const prazoMaximo = cliente?.agendaCirurgicaLiberarEm as string | null | undefined;
-  if (prazoMaximo) {
-    // Fase 2: não existe mais "primeiro dia elegível" fixo — buscamos, dentro da
-    // janela [hoje, prazoMaximo], o primeiro dia realmente disponível e, entre
-    // esses, preferimos um que já caiba no orçamento mensal.
+  const prazoMinimo = cliente?.agendaCirurgicaLiberarEm as string | null | undefined;
+  if (prazoMinimo) {
+    // V46: o prazo de 5 dias úteis é um piso, não um teto — buscamos, a
+    // partir dele, o primeiro dia realmente disponível e, entre esses,
+    // preferimos um que já caiba no orçamento mensal.
     const candidato = dias.find((item: any) => item.vagasDisponiveis && item.dentroOrcamento) ?? dias.find((item: any) => item.vagasDisponiveis);
     if (candidato) {
       melhorData = {
@@ -382,7 +387,7 @@ async function liberacaoInteligente(url: URL, env: Env) {
         valorCliente: cliente.valor,
         totalDepois: candidato.oracamentoDepois,
         dentroOrcamento: candidato.dentroOrcamento,
-        motivo: `Primeiro dia disponível dentro do prazo máximo (até ${prazoMaximo.split("-").reverse().join("/")}).`,
+        motivo: `Primeiro dia disponível a partir do prazo mínimo de liberação (${prazoMinimo.split("-").reverse().join("/")}).`,
       };
     }
   }
@@ -408,18 +413,38 @@ export async function adminSurgeryFlow(request: Request, env: Env): Promise<Resp
   const denied = await exigirAdmin(request, env);
   if (denied) return denied;
 
+  const sessao = env.CLIENTE_SESSION_SECRET
+    ? await verificarTokenAdmin(getCookie(request, ADMIN_COOKIE_NAME), env.CLIENTE_SESSION_SECRET)
+    : null;
+  if (!sessao) return json({ erro: "Sessão administrativa expirada." }, 401);
+  const colaborador = await buscarColaboradorAdminAtivo(sessao.adminId, env).catch(() => null);
+  if (!colaborador) return json({ erro: "Acesso administrativo não autorizado." }, 403);
+  const pode = (permissao: string) => temPermissaoAdmin(colaborador, permissao);
+  const usuario = colaborador.id;
+
   if (path === "/api/admin/agendamentos-termos") {
     if (request.method === "GET") return listarAgendamentosTermos(env);
-    if (request.method === "POST") return confirmarAssinaturaTermos(request, env);
+    if (request.method === "POST") {
+      if (!pode(PERMISSOES_ADMIN.AGENDA_GERENCIAR)) return json({ erro: "Seu papel não tem permissão para confirmar assinatura de termos." }, 403);
+      return confirmarAssinaturaTermos(request, env, usuario);
+    }
     return json({ erro: "Método não suportado." }, 405);
   }
   if (ciclo) {
     if (request.method !== "PATCH") return json({ erro: "Método não suportado." }, 405);
-    return atualizarCiclo(request, env, decodeURIComponent(ciclo[1]));
+    const body = await request.clone().json().catch(() => ({})) as Record<string, unknown>;
+    if (typeof body.custeioConfirmado === "boolean" && !pode(PERMISSOES_ADMIN.FINANCEIRO_BAIXA_MANUAL)) {
+      return json({ erro: "Seu papel não tem permissão para confirmar quitação financeira." }, 403);
+    }
+    if (typeof body.cirurgiaRealizada === "boolean" && !pode(PERMISSOES_ADMIN.AGENDA_GERENCIAR)) {
+      return json({ erro: "Seu papel não tem permissão para atualizar o status da cirurgia." }, 403);
+    }
+    return atualizarCiclo(request, env, decodeURIComponent(ciclo[1]), usuario);
   }
   if (previsao) {
     if (request.method !== "PATCH") return null;
-    return salvarDataCirurgia(request, env, decodeURIComponent(previsao[1]));
+    if (!pode(PERMISSOES_ADMIN.AGENDA_GERENCIAR)) return json({ erro: "Seu papel não tem permissão para agendar cirurgia." }, 403);
+    return salvarDataCirurgia(request, env, decodeURIComponent(previsao[1]), usuario);
   }
   if (path === "/api/admin/cirurgias-confirmadas" && request.method === "GET") return listarCirurgiasConfirmadas(env);
   if (path === "/api/admin/solicitacoes-liberacao-financeira" && request.method === "GET") return listarSolicitacoes(env);

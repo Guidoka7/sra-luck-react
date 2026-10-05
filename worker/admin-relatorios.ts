@@ -1,9 +1,11 @@
+import { publicError } from "./http-security";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import * as XLSX from "xlsx";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { getCookie, verificarTokenAdmin } from "./session";
 import { buscarColaboradorAdminAtivo, temPermissaoAdmin, PERMISSOES_ADMIN } from "./admin-auth";
 import { forecastLiberacoes } from "./admin-reports";
+import { agoraSaoPaulo, calcularPrazoCirurgicoComAjuste } from "./surgery-release";
 
 type Db = ReturnType<typeof createServiceSupabaseClient>;
 
@@ -12,6 +14,18 @@ function json(data: unknown, status = 200) {
     status,
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
   });
+}
+
+function dataSaoPaulo(value: unknown) {
+  if (!value) return "";
+  const data = new Date(String(value));
+  if (Number.isNaN(data.getTime())) return "";
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(data);
 }
 
 /**
@@ -93,7 +107,7 @@ export const REPORT_CATALOG: RelatorioDef[] = [
   { id: "a5", modulo: "agenda", nome: "Remarcações de termos", desc: "Solicitações de remarcação do tipo termos.", icone: "↻" },
   { id: "a6", modulo: "agenda", nome: "Quitações confirmadas", desc: "Clientes com quitação financeira confirmada.", icone: "$" },
   { id: "a7", modulo: "agenda", nome: "Solicitações de liberação financeira", desc: "Clientes com solicitação de liberação registrada.", icone: "L" },
-  { id: "a8", modulo: "agenda", nome: "Clientes na janela de 90 dias", desc: "Clientes com termos e quitação confirmados, dentro do prazo máximo de 90 dias corridos.", icone: "90" },
+  { id: "a8", modulo: "agenda", nome: "Clientes no prazo de 5 dias úteis", desc: "Clientes com termos e quitação confirmados, dentro do prazo de 5 dias úteis para liberação da agenda cirúrgica.", icone: "5" },
   { id: "a9", modulo: "agenda", nome: "Agenda cirúrgica liberada", desc: "Clientes com data de cirurgia já definida.", icone: "★" },
   { id: "a10", modulo: "agenda", nome: "Cirurgias agendadas", desc: "Clientes com status_cirurgia = agendada.", icone: "◷" },
   { id: "a11", modulo: "agenda", nome: "Cirurgias realizadas", desc: "Clientes com status_cirurgia = realizada.", icone: "✓" },
@@ -107,7 +121,7 @@ export const REPORT_CATALOG: RelatorioDef[] = [
   { id: "p6", modulo: "previsoes", nome: "Impacto de atrasos", desc: "Clientes com parcelas vencidas que afetam a previsão de liberação.", icone: "!" },
   { id: "p7", modulo: "previsoes", nome: "Impacto de suspensões", desc: "Clientes com contrato suspenso e previsão em aberto.", icone: "Ⅱ" },
   { id: "p8", modulo: "previsoes", nome: "Alterações de previsão", desc: "Histórico de ações administrativas sobre agendamento/cirurgia.", icone: "↺" },
-  { id: "p9", modulo: "previsoes", nome: "Próximas do limite de 90 dias", desc: "Clientes com termos e quitação confirmados, a até 10 dias do limite máximo.", icone: "90" },
+  { id: "p9", modulo: "previsoes", nome: "No dia do prazo de liberação", desc: "Clientes com termos e quitação confirmados cujo prazo de 5 dias úteis se cumpre hoje.", icone: "5" },
   { id: "p10", modulo: "previsoes", nome: "Projeção do teto orçamentário", desc: "Valor previsto por mês comparado à referência de planejamento (meta_orcamento_mensal).", icone: "R$" },
 
   { id: "o1", modulo: "operacao", nome: "Acessos ao app / PWA", desc: "Dispositivos com acesso registrado ao app da cliente.", icone: "PWA" },
@@ -179,7 +193,7 @@ const LABEL_SITUACAO_FORECAST: Record<string, string> = { sem_regra: "Sem regra"
 
 async function fetchClientes(db: Db) {
   const { data, error } = await db.from("clientes").select(
-    "id,nome_completo,cpf,status_contrato,consultora,vendedora_id,procedimento,valor_contrato,ativo,created_at,suspenso_desde,financeiro_confirmado_em,status_revisao_financeira",
+    "id,nome_completo,cpf,status_contrato,status_cirurgia,consultora,vendedora_id,procedimento,valor_contrato,ativo,created_at,updated_at,suspenso_desde,financeiro_confirmado_em,status_revisao_financeira",
   );
   if (error) throw new Error(error.message);
   return data ?? [];
@@ -204,7 +218,7 @@ async function fetchRecebimentos(db: Db) {
 async function fetchAgendamentos(db: Db) {
   const { data, error } = await db
     .from("agendamentos")
-    .select("id,cliente_id,status,termos_assinados_em,data_cirurgia,previsao_liberacao_financeira,created_at,clientes(nome_completo,cpf,status_cirurgia,consultora)");
+    .select("id,cliente_id,status,termos_assinados_em,data_cirurgia,previsao_liberacao_financeira,agenda_cirurgica_liberada_em,prazo_cirurgico_dias_extras,created_at,clientes(nome_completo,cpf,status_cirurgia,consultora,custeio_confirmado_em)");
   if (error) throw new Error(error.message);
   return data ?? [];
 }
@@ -443,18 +457,17 @@ async function executarRelatorio(id: string, db: Db, filtros: Filtros): Promise<
     case "a8":
     case "p9": {
       const agendamentos = await fetchAgendamentos(db);
-      const hoje = new Date();
+      const hoje = agoraSaoPaulo().data;
       const rows = agendamentos
-        .filter((a) => a.termos_assinados_em && rel<any>(a.clientes)?.status_financeiro !== undefined)
+        .filter((a) => a.termos_assinados_em && rel<any>(a.clientes)?.custeio_confirmado_em)
         .map((a) => {
           const c = rel<any>(a.clientes);
-          const inicio = a.termos_assinados_em ? new Date(a.termos_assinados_em) : null;
-          const limite = inicio ? new Date(inicio.getTime() + 90 * 24 * 60 * 60 * 1000) : null;
-          const diasRestantes = limite ? Math.ceil((limite.getTime() - hoje.getTime()) / (24 * 60 * 60 * 1000)) : null;
-          return { a, c, limite, diasRestantes };
+          const prazo = calcularPrazoCirurgicoComAjuste(a.termos_assinados_em, c?.custeio_confirmado_em ?? null, (a as any).prazo_cirurgico_dias_extras ?? 0);
+          const diasRestantes = prazo ? Math.max(0, Math.round((new Date(`${prazo}T00:00:00Z`).getTime() - new Date(`${hoje}T00:00:00Z`).getTime()) / 86400000)) : null;
+          return { a, c, prazo, diasRestantes };
         })
-        .filter(({ diasRestantes }) => diasRestantes != null && (id === "a8" ? diasRestantes >= 0 : diasRestantes >= 0 && diasRestantes <= 10));
-      return { colunas: ["Cliente", "CPF", "Termos assinados em", "Limite (90 dias)", "Dias restantes"], linhas: rows.map(({ a, c, limite, diasRestantes }) => [c?.nome_completo ?? "—", c?.cpf ?? "—", dataHoraBr(a.termos_assinados_em), limite ? dataBr(limite.toISOString()) : "—", String(diasRestantes)]), resumo: resumoContagem(rows.length), totalRegistros: rows.length };
+        .filter(({ diasRestantes }) => diasRestantes != null && (id === "a8" ? diasRestantes >= 0 : diasRestantes === 0));
+      return { colunas: ["Cliente", "CPF", "Termos assinados em", "Prazo (5 dias úteis)", "Dias restantes"], linhas: rows.map(({ a, c, prazo, diasRestantes }) => [c?.nome_completo ?? "—", c?.cpf ?? "—", dataHoraBr(a.termos_assinados_em), prazo ? dataBr(prazo) : "—", String(diasRestantes)]), resumo: resumoContagem(rows.length), totalRegistros: rows.length };
     }
     case "a9": {
       const rows = (await fetchAgendamentos(db)).filter((a) => Boolean(a.data_cirurgia));
@@ -652,8 +665,177 @@ export async function adminRelatorios(request: Request, env: Env): Promise<Respo
   if (!session) return json({ erro: "Sessão administrativa expirada." }, 401);
   const colaborador = await buscarColaboradorAdminAtivo(session.adminId, env);
   if (!colaborador) return json({ erro: "Acesso administrativo não autorizado." }, 403);
+  if (["POST", "PATCH", "PUT", "DELETE"].includes(request.method)) {
+    const origin = request.headers.get("Origin");
+    if (origin) {
+      try {
+        if (new URL(origin).origin !== new URL(request.url).origin) return json({ erro: "Requisição de origem não autorizada." }, 403);
+      } catch {
+        return json({ erro: "Requisição de origem não autorizada." }, 403);
+      }
+    }
+  }
 
   const db = createServiceSupabaseClient(env);
+
+  if (url.pathname === "/api/admin/relatorios/dashboard" && request.method === "GET") {
+    if (!temPermissaoAdmin(colaborador, PERMISSOES_ADMIN.RELATORIOS_VISUALIZAR)) {
+      return json({ erro: "Seu papel não tem permissão para visualizar relatórios." }, 403);
+    }
+    try {
+      const agora = new Date();
+      const periodo = /^\d{4}-\d{2}$/.test(url.searchParams.get("periodo") ?? "")
+        ? String(url.searchParams.get("periodo"))
+        : agoraSaoPaulo().data.slice(0, 7);
+      const [ano, mes] = periodo.split("-").map(Number);
+      const inicio = periodo + "-01";
+      const proximo = new Date(Date.UTC(ano, mes, 1)).toISOString().slice(0, 10);
+      const anteriorDate = new Date(Date.UTC(ano, mes - 2, 1));
+      const periodoAnterior = anteriorDate.toISOString().slice(0, 7);
+      const inicioAnterior = periodoAnterior + "-01";
+      const fimAnterior = inicio;
+      const responsavel = String(url.searchParams.get("responsavel") ?? "todos");
+      const procedimento = String(url.searchParams.get("procedimento") ?? "todos");
+      const status = String(url.searchParams.get("status") ?? "todos");
+
+      const [clientesRaw, boletosRaw, recebimentosRaw, agendamentosRaw, logsRaw] = await Promise.all([
+        fetchClientes(db),
+        fetchBoletos(db),
+        fetchRecebimentos(db),
+        fetchAgendamentos(db),
+        fetchLogs(db, "clientes"),
+      ]);
+
+      const clientes = clientesRaw.filter((c: any) =>
+        (responsavel === "todos" || String(c.consultora ?? "") === responsavel)
+        && (procedimento === "todos" || String(c.procedimento ?? "") === procedimento)
+        && (status === "todos" || String(c.status_contrato ?? "") === status)
+      );
+      const ids = new Set(clientes.map((c: any) => String(c.id)));
+      const boletos = boletosRaw.filter((b: any) => ids.has(String(b.cliente_id)));
+      const recebimentos = recebimentosRaw.filter((r: any) => ids.has(String(r.cliente_id)));
+      const agendamentos = agendamentosRaw.filter((a: any) => ids.has(String(a.cliente_id)));
+      const logs = logsRaw.filter((l: any) => ids.has(String(l.entidade_id)));
+
+      const somaRecebimentos = (ini: string, fim: string) => recebimentos
+        .filter((r: any) => r.data_pagamento && String(r.data_pagamento).slice(0, 10) >= ini && String(r.data_pagamento).slice(0, 10) < fim)
+        .reduce((soma: number, r: any) => soma + Number(r.valor_recebido ?? 0), 0);
+      const contaReativacoes = (ini: string, fim: string) => logs.filter((l: any) => {
+        if (l.acao !== "alterou_status_contrato") return false;
+        const data = dataSaoPaulo(l.created_at);
+        const detalhes = (l.detalhes ?? {}) as Record<string, unknown>;
+        return data >= ini && data < fim
+          && detalhes.para === "ativo"
+          && ["suspenso", "negativado", "cancelado"].includes(String(detalhes.de ?? ""));
+      }).length;
+      const contaCancelamentos = (ini: string, fim: string) => logs.filter((l: any) => {
+        if (l.acao !== "alterou_status_contrato") return false;
+        const data = dataSaoPaulo(l.created_at);
+        const detalhes = (l.detalhes ?? {}) as Record<string, unknown>;
+        return data >= ini && data < fim && detalhes.para === "cancelado";
+      }).length;
+      const contaLiberacoes = (ini: string, fim: string) => agendamentos.filter((a: any) => {
+        const data = dataSaoPaulo(a.agenda_cirurgica_liberada_em);
+        return Boolean(data) && data >= ini && data < fim;
+      }).length;
+
+      const valorRecebido = somaRecebimentos(inicio, proximo);
+      const valorRecebidoAnterior = somaRecebimentos(inicioAnterior, fimAnterior);
+      const reativacoes = contaReativacoes(inicio, proximo);
+      const reativacoesAnterior = contaReativacoes(inicioAnterior, fimAnterior);
+      const cancelamentos = contaCancelamentos(inicio, proximo);
+      const cancelamentosAnterior = contaCancelamentos(inicioAnterior, fimAnterior);
+      const liberacoes = contaLiberacoes(inicio, proximo);
+      const liberacoesAnterior = contaLiberacoes(inicioAnterior, fimAnterior);
+
+      const meses6 = Array.from({ length: 6 }, (_, i) => {
+        const d = new Date(Date.UTC(ano, mes - 1 - (5 - i), 1));
+        const chave = d.toISOString().slice(0, 7);
+        const fimD = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
+        const iniD = chave + "-01";
+        const receb = somaRecebimentos(iniD, fimD);
+        const inad = boletos.filter((b: any) =>
+          b.data_vencimento
+          && String(b.data_vencimento).slice(0, 10) >= iniD
+          && String(b.data_vencimento).slice(0, 10) < fimD
+          && b.status !== "pago"
+        ).reduce((total: number, b: any) => total + Number(b.valor ?? 0), 0);
+        const cirConfirmadas = agendamentos.filter((a: any) =>
+          a.data_cirurgia
+          && String(a.data_cirurgia).slice(0, 10) >= iniD
+          && String(a.data_cirurgia).slice(0, 10) < fimD
+          && rel<any>(a.clientes)?.status_cirurgia !== "cancelada"
+        ).length;
+        const cirCanceladas = agendamentos.filter((a: any) =>
+          a.data_cirurgia
+          && String(a.data_cirurgia).slice(0, 10) >= iniD
+          && String(a.data_cirurgia).slice(0, 10) < fimD
+          && rel<any>(a.clientes)?.status_cirurgia === "cancelada"
+        ).length;
+        return { mes: chave, recebimentos: receb, inadimplencia: inad, cirurgiasConfirmadas: cirConfirmadas, cirurgiasCanceladas: cirCanceladas };
+      });
+
+      const cadastro = clientes.length;
+      const emAnalise = clientes.filter((c: any) => c.status_revisao_financeira === "pendente").length;
+      const aguardandoLiberacao = agendamentos.filter((a: any) => a.termos_assinados_em && rel<any>(a.clientes)?.custeio_confirmado_em && !a.data_cirurgia).length;
+      const cirurgiaConfirmada = agendamentos.filter((a: any) => a.data_cirurgia && rel<any>(a.clientes)?.status_cirurgia === "agendada").length;
+      const posOperatorio = clientes.filter((c: any) => c.status_cirurgia === "realizada").length;
+
+      const desempenhoMap = new Map<string, number>();
+      for (const a of agendamentos) {
+        const c = rel<any>(a.clientes);
+        if (!a.data_cirurgia || String(a.data_cirurgia).slice(0, 10) < inicio || String(a.data_cirurgia).slice(0, 10) >= proximo) continue;
+        if (c?.status_cirurgia === "cancelada") continue;
+        const nome = String(c?.consultora ?? "Equipe Central");
+        desempenhoMap.set(nome, (desempenhoMap.get(nome) ?? 0) + 1);
+      }
+      const desempenho = [...desempenhoMap.entries()]
+        .map(([nome, total]) => ({ nome, total }))
+        .sort((a, b) => b.total - a.total)
+        .slice(0, 5);
+
+      const totalPrevistoMes = boletos.filter((b: any) => b.data_vencimento && String(b.data_vencimento).slice(0, 10) >= inicio && String(b.data_vencimento).slice(0, 10) < proximo)
+        .reduce((soma: number, b: any) => soma + Number(b.valor ?? 0), 0);
+      const inadimplenciaMes = boletos.filter((b: any) => b.data_vencimento && String(b.data_vencimento).slice(0, 10) >= inicio && String(b.data_vencimento).slice(0, 10) < proximo && b.status !== "pago")
+        .reduce((soma: number, b: any) => soma + Number(b.valor ?? 0), 0);
+      const taxaInadimplencia = totalPrevistoMes > 0 ? Math.round(inadimplenciaMes / totalPrevistoMes * 1000) / 10 : 0;
+
+      const percent = (atual: number, anterior: number) => anterior > 0 ? Math.round((atual - anterior) / anterior * 1000) / 10 : null;
+      return json({
+        periodo,
+        filtros: { responsavel, procedimento, status },
+        opcoes: {
+          responsaveis: [...new Set(clientesRaw.map((c: any) => c.consultora).filter(Boolean))].sort(),
+          procedimentos: [...new Set(clientesRaw.map((c: any) => c.procedimento).filter(Boolean))].sort(),
+        },
+        kpis: {
+          recebimentos: { valor: valorRecebido, variacao: percent(valorRecebido, valorRecebidoAnterior) },
+          reativacoes: { valor: reativacoes, variacao: percent(reativacoes, reativacoesAnterior) },
+          cancelamentos: { valor: cancelamentos, variacao: percent(cancelamentos, cancelamentosAnterior) },
+          liberacoes: { valor: liberacoes, variacao: percent(liberacoes, liberacoesAnterior) },
+        },
+        funil: [
+          { id: "cadastro", label: "Cadastro", valor: cadastro },
+          { id: "analise", label: "Em análise", valor: emAnalise },
+          { id: "liberacao", label: "Aguardando liberação", valor: aguardandoLiberacao },
+          { id: "cirurgia", label: "Cirurgia confirmada", valor: cirurgiaConfirmada },
+          { id: "pos", label: "Pós-operatório", valor: posOperatorio },
+        ],
+        meses: meses6,
+        desempenho,
+        insights: {
+          taxaInadimplencia,
+          melhorResponsavel: desempenho[0] ?? null,
+          recebimentosVariacao: percent(valorRecebido, valorRecebidoAnterior),
+          reativacoes,
+          cancelamentos,
+        },
+      });
+    } catch (error) {
+      console.error("Falha ao montar dashboard de relatórios:", error);
+      return json({ erro: "Não foi possível carregar o painel de relatórios." }, 500);
+    }
+  }
 
   if (url.pathname === "/api/admin/relatorios/catalogo" && request.method === "GET") {
     const grupos = ["clientes", "financeiro", "agenda", "previsoes", "operacao", "equipe", "integracoes"].map((modulo) => ({
@@ -665,6 +847,9 @@ export async function adminRelatorios(request: Request, env: Env): Promise<Respo
   }
 
   if (url.pathname === "/api/admin/relatorios/preview" && request.method === "POST") {
+    if (!temPermissaoAdmin(colaborador, PERMISSOES_ADMIN.RELATORIOS_VISUALIZAR)) {
+      return json({ erro: "Seu papel não tem permissão para visualizar relatórios." }, 403);
+    }
     const body = (await request.json().catch(() => ({}))) as { relatorioId?: string; filtros?: Filtros };
     const def = REPORT_CATALOG.find((r) => r.id === body.relatorioId);
     if (!def) return json({ erro: "Relatório não encontrado." }, 404);
@@ -679,7 +864,8 @@ export async function adminRelatorios(request: Request, env: Env): Promise<Respo
         indisponivel: resultado.indisponivel,
       });
     } catch (error) {
-      return json({ erro: error instanceof Error ? error.message : "Não foi possível gerar a prévia." }, 500);
+      console.error("Falha ao gerar prévia de relatório:", error);
+      return json({ erro: "Não foi possível gerar a prévia." }, 500);
     }
   }
 
@@ -696,7 +882,8 @@ export async function adminRelatorios(request: Request, env: Env): Promise<Respo
     try {
       resultado = await executarRelatorio(def.id, db, body.filtros ?? {});
     } catch (error) {
-      return json({ erro: error instanceof Error ? error.message : "Não foi possível gerar o relatório." }, 500);
+      console.error("Falha ao gerar relatório:", error);
+      return json({ erro: "Não foi possível gerar o relatório." }, 500);
     }
     if (resultado.indisponivel) {
       return json({ erro: resultado.indisponivel }, 501);
@@ -730,12 +917,15 @@ export async function adminRelatorios(request: Request, env: Env): Promise<Respo
   }
 
   if (url.pathname === "/api/admin/relatorios/historico" && request.method === "GET") {
+    if (!temPermissaoAdmin(colaborador, PERMISSOES_ADMIN.RELATORIOS_VISUALIZAR)) {
+      return json({ erro: "Seu papel não tem permissão para visualizar o histórico de relatórios." }, 403);
+    }
     const { data, error } = await db
       .from("relatorios_exportacoes")
       .select("id,modulo,relatorio_id,formato,total_linhas,nome_arquivo,gerado_por,created_at")
       .order("created_at", { ascending: false })
       .limit(50);
-    if (error) return json({ erro: error.message }, 500);
+    if (error) return json({ erro: publicError(error) }, 500);
 
     const geradoresIds = [...new Set((data ?? []).map((h) => h.gerado_por))];
     const { data: colaboradoresData } = geradoresIds.length

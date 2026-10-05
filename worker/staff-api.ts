@@ -1,4 +1,7 @@
+import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
+import { PERMISSOES_VALIDAS } from "../src/lib/permissoesEquipe";
 import {
   clearStaffSessionCookie,
   criarTokenStaff,
@@ -21,6 +24,11 @@ type ColaboradorAtivo = {
 };
 
 const CARGOS = new Set<Cargo>(["vendedora", "sdr", "financeiro", "gestao", "administrativo"]);
+// Catálogo de permissões do painel (fonte única: src/lib/permissoesEquipe.ts).
+const PERMISSOES_CONHECIDAS = PERMISSOES_VALIDAS;
+const MAX_TENTATIVAS_LOGIN_EQUIPE_IP = 8;
+const MAX_TENTATIVAS_LOGIN_EQUIPE_EMAIL = 12;
+const JANELA_LOGIN_EQUIPE_SEGUNDOS = 15 * 60;
 
 function json(data: unknown, status = 200, headers?: HeadersInit) {
   return new Response(JSON.stringify(data), {
@@ -39,6 +47,39 @@ function sameOrigin(request: Request) {
   try { return origin === new URL(request.url).origin; } catch { return false; }
 }
 
+function jsonGrande(request: Request, maxBytes: number) {
+  const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
+  if (!contentType.includes("application/json")) return false;
+  const length = Number(request.headers.get("content-length") || 0);
+  return Number.isFinite(length) && length > maxBytes;
+}
+
+async function hmacRateLimit(secret: string, material: string) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(material));
+  let binary = "";
+  for (const byte of new Uint8Array(signature)) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+async function chavesRateLimitEquipe(request: Request, secret: string, email: string) {
+  const ip = request.headers.get("CF-Connecting-IP")?.trim()
+    || request.headers.get("x-real-ip")?.trim()
+    || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
+    || "unknown";
+  const [ipKey, emailKey] = await Promise.all([
+    hmacRateLimit(secret, `staff-login:ip:${ip}`),
+    hmacRateLimit(secret, `staff-login:email:${email}`),
+  ]);
+  return { ipKey, emailKey };
+}
+
 function cargoValido(value: unknown): Cargo | null {
   const cargo = String(value ?? "") as Cargo;
   return CARGOS.has(cargo) ? cargo : null;
@@ -47,7 +88,12 @@ function cargoValido(value: unknown): Cargo | null {
 function permissoesValidas(value: unknown): string[] | null {
   if (value === undefined) return null;
   if (!Array.isArray(value)) return [];
-  return [...new Set(value.filter((item): item is string => typeof item === "string").map((item) => item.trim()).filter(Boolean))].slice(0, 100);
+  return [...new Set(
+    value
+      .filter((item): item is string => typeof item === "string")
+      .map((item) => item.trim())
+      .filter((item) => PERMISSOES_CONHECIDAS.has(item)),
+  )].slice(0, 100);
 }
 
 async function staffSessionAtiva(request: Request, env: Env): Promise<{ session: StaffSessionPayload; staff: ColaboradorAtivo } | null> {
@@ -85,10 +131,20 @@ async function staffSessionAtiva(request: Request, env: Env): Promise<{ session:
   };
 }
 
-async function adminAuthUserId(request: Request, env: Env): Promise<string | null> {
-  if (!env.CLIENTE_SESSION_SECRET) return null;
+async function adminEquipeAutorizado(request: Request, env: Env): Promise<{ adminId: string; colaboradorId: string; cargo: string } | Response> {
+  if (!env.CLIENTE_SESSION_SECRET) return json({ erro: "Serviço temporariamente indisponível." }, 503);
   const session = await verificarTokenAdmin(getCookie(request, "admin_session"), env.CLIENTE_SESSION_SECRET);
-  return session?.adminId ?? null;
+  if (!session) return json({ erro: "Sessão administrativa expirada." }, 401);
+
+  try {
+    const colaborador = await buscarColaboradorAdminAtivo(session.adminId, env);
+    if (!colaborador || !temPermissaoAdmin(colaborador, PERMISSOES_ADMIN.EQUIPE_GERENCIAR)) {
+      return json({ erro: "Seu papel não tem permissão para gerenciar a equipe." }, 403);
+    }
+    return { adminId: session.adminId, colaboradorId: colaborador.id, cargo: colaborador.cargo };
+  } catch {
+    return json({ erro: "Não foi possível validar sua permissão agora." }, 503);
+  }
 }
 
 function proximoMes(competencia: string) {
@@ -104,14 +160,35 @@ export async function staffApi(request: Request, env: Env): Promise<Response | n
 
   if (path === "/api/equipe/auth" && request.method === "POST") {
     if (!sameOrigin(request)) return json({ erro: "Requisição de origem não autorizada." }, 403);
+    if (jsonGrande(request, 16_384)) return json({ erro: "Requisição muito grande." }, 413);
     if (!env.CLIENTE_SESSION_SECRET) return json({ erro: "Serviço temporariamente indisponível." }, 503);
     const b = await parseBody(request);
     const email = String(b.email ?? "").trim().toLowerCase();
     const password = String(b.senha ?? "");
     if (!email || !password || email.length > 320 || password.length > 1024) return json({ erro: "E-mail ou senha incorretos." }, 401);
 
+    const { ipKey, emailKey } = await chavesRateLimitEquipe(request, env.CLIENTE_SESSION_SECRET, email);
+    const [limiteIp, limiteEmail] = await Promise.all([
+      db.rpc("rate_limit_consumir", {
+        p_chave: ipKey,
+        p_max_tentativas: MAX_TENTATIVAS_LOGIN_EQUIPE_IP,
+        p_janela_segundos: JANELA_LOGIN_EQUIPE_SEGUNDOS,
+      }),
+      db.rpc("rate_limit_consumir", {
+        p_chave: emailKey,
+        p_max_tentativas: MAX_TENTATIVAS_LOGIN_EQUIPE_EMAIL,
+        p_janela_segundos: JANELA_LOGIN_EQUIPE_SEGUNDOS,
+      }),
+    ]);
+    if (limiteIp.error || limiteEmail.error) return json({ erro: "Não foi possível validar o acesso agora." }, 503);
+    if (!Boolean(limiteIp.data) || !Boolean(limiteEmail.data)) {
+      return json({ erro: "Muitas tentativas de acesso. Aguarde alguns minutos e tente novamente." }, 429);
+    }
+
     const { data: auth, error: authError } = await db.auth.signInWithPassword({ email, password });
-    if (authError || !auth.user) return json({ erro: "E-mail ou senha incorretos." }, 401);
+    if (authError || !auth.user) {
+      return json({ erro: "E-mail ou senha incorretos." }, 401);
+    }
 
     const { data: staff, error } = await db
       .from("colaboradores")
@@ -119,7 +196,10 @@ export async function staffApi(request: Request, env: Env): Promise<Response | n
       .eq("auth_user_id", auth.user.id)
       .maybeSingle();
     const cargo = cargoValido(staff?.cargo);
-    if (error || !staff || !staff.ativo || !cargo) return json({ erro: "Seu acesso ao portal da equipe não está ativo." }, 403);
+    if (error || !staff || !staff.ativo || !cargo) {
+      return json({ erro: "Seu acesso ao portal da equipe não está ativo." }, 403);
+    }
+
 
     const token = await criarTokenStaff(String(staff.id), auth.user.id, cargo, env.CLIENTE_SESSION_SECRET);
     const secure = url.protocol === "https:";
@@ -144,6 +224,9 @@ export async function staffApi(request: Request, env: Env): Promise<Response | n
   }
 
   if (path.startsWith("/api/equipe/")) {
+    if (["POST", "PATCH", "PUT", "DELETE"].includes(request.method) && jsonGrande(request, 131_072)) {
+      return json({ erro: "Requisição muito grande." }, 413);
+    }
     const active = await staffSessionAtiva(request, env);
     if (!active) return json({ erro: "Sessão da equipe expirada ou acesso desativado." }, 401);
     const { staff } = active;
@@ -222,7 +305,7 @@ export async function staffApi(request: Request, env: Env): Promise<Response | n
         concluido_em: value >= 100 ? new Date().toISOString() : null,
         updated_at: new Date().toISOString(),
       }).select("*").single();
-      if (error) return json({ erro: error.message }, 400);
+      if (error) return json({ erro: publicError(error) }, 400);
       return json({ progresso: data });
     }
 
@@ -230,13 +313,14 @@ export async function staffApi(request: Request, env: Env): Promise<Response | n
   }
 
   if (path.startsWith("/api/admin/staff")) {
-    const adminId = await adminAuthUserId(request, env);
-    if (!adminId) return json({ erro: "Sessão administrativa expirada." }, 401);
+    const autorizacao = await adminEquipeAutorizado(request, env);
+    if (autorizacao instanceof Response) return autorizacao;
+    const { adminId, colaboradorId: adminColaboradorId, cargo: adminCargo } = autorizacao;
     if (["POST", "PATCH", "DELETE"].includes(request.method) && !sameOrigin(request)) return json({ erro: "Requisição de origem não autorizada." }, 403);
 
     if (path === "/api/admin/staff" && request.method === "GET") {
       const { data, error } = await db.from("colaboradores").select("id,nome,email,cargo,ativo,permissoes,created_at,updated_at").order("nome");
-      if (error) return json({ erro: error.message }, 500);
+      if (error) return json({ erro: publicError(error) }, 500);
       return json({ colaboradores: data ?? [] });
     }
 
@@ -248,7 +332,13 @@ export async function staffApi(request: Request, env: Env): Promise<Response | n
       const senhaTemporaria = String(b.senhaTemporaria ?? "");
       const permissoes = permissoesValidas(b.permissoes) ?? [];
       if (!nome || !email || !cargo) return json({ erro: "Nome, e-mail e cargo são obrigatórios." }, 400);
-      if (senhaTemporaria.length < 8) return json({ erro: "A senha temporária deve ter ao menos 8 caracteres." }, 400);
+      if (adminCargo !== "administrativo" && (cargo === "administrativo" || cargo === "gestao")) {
+        return json({ erro: "Somente o perfil administrativo pode criar acessos elevados." }, 403);
+      }
+      if (adminCargo !== "administrativo" && permissoes.length > 0) {
+        return json({ erro: "Somente o perfil administrativo pode conceder permissões administrativas." }, 403);
+      }
+      if (senhaTemporaria.length < 12) return json({ erro: "A senha temporária deve ter ao menos 12 caracteres." }, 400);
 
       const { data: auth, error: authError } = await db.auth.admin.createUser({
         email,
@@ -256,19 +346,15 @@ export async function staffApi(request: Request, env: Env): Promise<Response | n
         email_confirm: true,
         user_metadata: { nome, tipo: "colaborador", cargo },
       });
-      if (authError || !auth.user) return json({ erro: authError?.message ?? "Não foi possível criar o acesso." }, 400);
+      if (authError || !auth.user) return json({ erro: publicError(authError, "Não foi possível criar o acesso.") }, 400);
 
-      const { data, error } = await db.from("colaboradores").insert({
-        auth_user_id: auth.user.id,
-        nome,
-        email,
-        cargo,
-        permissoes,
-        ativo: true,
-      }).select("id,nome,email,cargo,ativo,permissoes,created_at,updated_at").single();
+      const { data, error } = await db.rpc("admin_salvar_colaborador_auditado", {
+        p_actor_auth_id: adminId, p_id: null,
+        p_dados: { auth_user_id: auth.user.id, nome, email, cargo, permissoes, ativo: true },
+      });
       if (error) {
         await db.auth.admin.deleteUser(auth.user.id).catch(() => undefined);
-        return json({ erro: error.message }, 400);
+        return json({ erro: publicError(error) }, error.code === "42501" ? 403 : 400);
       }
       return json({ colaborador: data }, 201);
     }
@@ -277,11 +363,20 @@ export async function staffApi(request: Request, env: Env): Promise<Response | n
     if (staffMatch && request.method === "PATCH") {
       const id = decodeURIComponent(staffMatch[1]);
       const b = await parseBody(request);
-      const { data: atual, error: atualError } = await db.from("colaboradores").select("id,auth_user_id,cargo,ativo").eq("id", id).maybeSingle();
+      const { data: atual, error: atualError } = await db.from("colaboradores").select("id,auth_user_id,email,cargo,ativo,permissoes").eq("id", id).maybeSingle();
       if (atualError || !atual) return json({ erro: "Colaborador não encontrado." }, 404);
+      if (adminCargo !== "administrativo") {
+        if (atual.cargo === "administrativo" || atual.cargo === "gestao") {
+          return json({ erro: "Somente o perfil administrativo pode alterar acessos elevados." }, 403);
+        }
+        if (b.cargo !== undefined || b.perfil !== undefined || b.permissoes !== undefined) {
+          return json({ erro: "Somente o perfil administrativo pode alterar cargo ou permissões." }, 403);
+        }
+      }
 
       const novoCargo = b.cargo !== undefined || b.perfil !== undefined ? cargoValido(b.cargo ?? b.perfil) : null;
       if ((b.cargo !== undefined || b.perfil !== undefined) && !novoCargo) return json({ erro: "Cargo inválido." }, 400);
+      if (b.ativo !== undefined && typeof b.ativo !== "boolean") return json({ erro: "Status inválido." }, 400);
       const novoAtivo = b.ativo !== undefined ? Boolean(b.ativo) : Boolean(atual.ativo);
       if (String(atual.auth_user_id) === adminId && (!novoAtivo || (novoCargo && novoCargo !== "administrativo"))) {
         return json({ erro: "Você não pode remover o próprio acesso administrativo." }, 409);
@@ -293,14 +388,61 @@ export async function staffApi(request: Request, env: Env): Promise<Response | n
         if (!nome) return json({ erro: "Nome inválido." }, 400);
         patch.nome = nome;
       }
+
+      // Dados de acesso (e-mail de login e senha): somente o cargo Administrativo.
+      const novoEmail = b.email !== undefined ? String(b.email).trim().toLowerCase() : null;
+      const novaSenha = b.senhaTemporaria !== undefined ? String(b.senhaTemporaria) : null;
+      if ((novoEmail !== null || novaSenha !== null) && adminCargo !== "administrativo") {
+        return json({ erro: "Somente o perfil administrativo pode alterar e-mail ou senha de acesso." }, 403);
+      }
+      if (novoEmail !== null && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(novoEmail)) return json({ erro: "E-mail inválido." }, 400);
+      if (novaSenha !== null && novaSenha.length < 12) return json({ erro: "A senha temporária deve ter ao menos 12 caracteres." }, 400);
+      if (novoEmail !== null || novaSenha !== null) {
+        const { error: authErro } = await db.auth.admin.updateUserById(String(atual.auth_user_id), {
+          ...(novoEmail !== null ? { email: novoEmail, email_confirm: true } : {}),
+          ...(novaSenha !== null ? { password: novaSenha } : {}),
+        });
+        if (authErro) return json({ erro: publicError(authErro, "Não foi possível atualizar o acesso.") }, 400);
+        if (novoEmail !== null) patch.email = novoEmail;
+        if (novaSenha !== null) {
+          await db.from("logs_alteracoes").insert({ usuario: adminColaboradorId, acao: "redefiniu_senha_colaborador", entidade: "colaboradores", entidade_id: id, detalhes: {} });
+        }
+      }
       if (novoCargo) patch.cargo = novoCargo;
       if (b.ativo !== undefined) patch.ativo = novoAtivo;
       const permissoes = permissoesValidas(b.permissoes);
       if (permissoes !== null) patch.permissoes = permissoes;
 
-      const { data, error } = await db.from("colaboradores").update(patch).eq("id", id).select("id,nome,email,cargo,ativo,permissoes,created_at,updated_at").single();
-      if (error) return json({ erro: error.message }, 400);
+      const { data, error } = await db.rpc("admin_salvar_colaborador_auditado", {
+        p_actor_auth_id: adminId, p_id: id, p_dados: patch,
+      });
+      if (error) {
+        // Mantém login e cadastro coerentes: se o cadastro não salvou, o e-mail de login volta.
+        if (novoEmail !== null && atual.email) await db.auth.admin.updateUserById(String(atual.auth_user_id), { email: String(atual.email), email_confirm: true }).catch(() => undefined);
+        return json({ erro: publicError(error) }, error.code === "42501" ? 403 : 400);
+      }
       return json({ colaborador: data });
+    }
+
+    // Excluir perfil: só Administrativo, nunca o próprio, e só sem histórico ligado.
+    if (staffMatch && request.method === "DELETE") {
+      if (adminCargo !== "administrativo") return json({ erro: "Somente o perfil administrativo pode excluir colaboradores." }, 403);
+      const id = decodeURIComponent(staffMatch[1]);
+      const { data, error } = await db.rpc("admin_excluir_colaborador_auditado", { p_actor_auth_id: adminId, p_id: id });
+      if (error) {
+        const msg = String(error.message ?? "");
+        if (msg.includes("STAFF_HAS_HISTORY")) {
+          let historico: Record<string, number> = {};
+          try { historico = JSON.parse(String((error as { details?: string }).details ?? "{}")); } catch { /* sem detalhe */ }
+          return json({ erro: "Este perfil tem histórico (vendas, clientes, comissões ou agendamentos) e não pode ser excluído. Desative o acesso para preservar o histórico.", codigo: "STAFF_HAS_HISTORY", historico }, 409);
+        }
+        if (msg.includes("STAFF_SELF_DELETE")) return json({ erro: "Você não pode excluir o próprio perfil." }, 409);
+        if (msg.includes("STAFF_NOT_FOUND")) return json({ erro: "Colaborador não encontrado." }, 404);
+        return json({ erro: publicError(error) }, error.code === "42501" ? 403 : 400);
+      }
+      const authUserId = (data as { auth_user_id?: string } | null)?.auth_user_id;
+      if (authUserId) await db.auth.admin.deleteUser(authUserId).catch(() => undefined);
+      return json({ excluido: true });
     }
 
     return null;

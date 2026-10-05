@@ -97,7 +97,9 @@ Procurar:
 - componentes de cliente herdados;
 - `worker/client-agenda.ts`;
 - `worker/client-boletos.ts`;
-- `worker/journey.ts`.
+- `worker/journey.ts`;
+- Início: `src/pages/client/HomeTab.tsx`, `src/components/cliente/home/` (carrossel, acesso rápido, institucional) e `src/styles/home-promo.css`;
+- Mensagem do dia (cartão final da Início): 1 mensagem por data, igual para todas as clientes. Rotina diária `GET /api/cron/mensagem-do-dia` (Vercel Cron em `vercel.json`, 00:05 de Brasília; idempotente) em `worker/frase-do-dia.ts` chama o Gemini no máximo 1 vez e grava a candidata como `aguardando_aprovacao`; o app só lê status `pronta` em `GET /api/cliente/frase-do-dia`. A publicação exige ação humana pelo Admin/Dev Console (migration 089). Reserva: catálogo `src/lib/fraseDoDia.ts` ou última mensagem válida. Config por ambiente: `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_PROMPT`, `CRON_SECRET` (chave/modelo também em Admin → Integrações → Gemini, que tem o botão "Mensagem de hoje"). Cartão em `src/components/cliente/home/DisciplinaCard.tsx`. A tabela `frases_do_dia` (079) ficou sem uso.
 
 Antes de redesenhar, comparar com `docs/PWA-FUNCTIONAL-BASELINE.md`.
 
@@ -114,6 +116,27 @@ Procurar:
 
 Regra crítica: percentual operacional usa quantidade de parcelas pagas.
 
+### Leitor de carnês (PDF/foto → parcelas)
+
+- `src/lib/leitor-carne/` — núcleo puro (sem DOM/rede, usado no navegador, no Worker e nos testes):
+  `tipos.ts` (contratos, códigos de alerta, `ProvedorLeituraDocumento`), `normalizadores.ts`
+  (CPF, datas ISO, centavos), `febraban.ts` (linha digitável/código de barras, sugestões de OCR),
+  `rotulos.ts` + `candidatos.ts` (rótulo + valor + posição + contexto), `segmentador.ts` (várias
+  parcelas por folha), `parcela.ts`, `documento.ts`, `layouts.ts` (registro de parsers +
+  fingerprint), `analise.ts` (sequência, anomalias, cliente), `confianca.ts`, `duplicidade.ts`,
+  `revisao.ts` (estado da revisão humana), `leitor.ts` (orquestração).
+- `src/features/leitor-carne/` — navegador: `intake.ts` (tipo por assinatura, SHA-256),
+  `pdf.ts` (pdfjs legacy: texto com posição, renderização), `preprocessamento.ts` e `ocr.ts`
+  (tesseract.js local em `/vendor/ocr`, copiado por `scripts/copiar-ocr.mjs`), `processador.ts`
+  (pipeline com progresso/cancelamento), `importacao.ts` (folhas + lotes + importar),
+  `LeitorCarneModal.tsx` (UI; aberto em `FinanceiroPanel` → "Ler carnê").
+- `worker/admin-carne-leitor.ts` — `GET/POST /api/admin/clientes/:id/leitor-carne[/folhas|/importar]`
+  (revalida tudo; `validarItens` é testável).
+- `supabase/migration_078_leitor_carne_importacao.sql` — `carne_importacoes` +
+  RPC `carne_importar_parcelas`.
+- Testes: `src/lib/leitor-carne/*.test.ts` (normalizadores, cenários sintéticos, revisão,
+  validação do servidor, OCR real sobre imagem sintética).
+
 ### Clientes e contratos
 
 Procurar:
@@ -122,6 +145,15 @@ Procurar:
 - `worker/admin-api.ts`/handlers de clientes;
 - tipos em `src/types/`;
 - tabela `clientes` e futuras entidades de contrato/política.
+
+Drawer único da cliente (Clientes, Financeiro e Central usam o mesmo componente):
+
+- `src/components/admin/cliente-drawer/ClienteDrawer.tsx` — casca (abas Processo/Perfil/Financeiro/Jornada, status do contrato, rodapé por aba, modais V46 do processo);
+- `src/components/admin/useClienteCadastro.ts` — estado e ações reais de Perfil + Financeiro (implementação única);
+- `src/components/admin/cliente-drawer/{PerfilPanel,FinanceiroPanel,JornadaPanel}.tsx` — painéis compartilhados;
+- `src/components/admin/cliente-drawer/drawerModel.ts` e `drawerFormat.ts` — regras puras de exibição (testadas em `drawerModel.test.ts`);
+- `src/features/scheduling/ProcessoTab.tsx` — conteúdo V46 da aba Processo (etapa real vem de `/api/admin/central/cliente/:id`);
+- `src/components/admin/lista/AdminLista.module.css` — padrão visual das listas de Clientes e Financeiro.
 
 Não mudar significado de `valor_contrato` sem migration e compatibilidade explícita.
 
@@ -132,9 +164,20 @@ Procurar:
 - `taxa_administrativa_percentual`;
 - `custo_total`;
 - geração/recalculo de parcelas;
-- relatórios de receita.
+- relatórios de receita;
+- `worker/financeiro-calculos.ts` — implementação única da receita administrativa contida em um valor pago/previsto (usada pelo Financeiro e pela Visão geral).
 
 Manter separado valor base/crédito de receita administrativa.
+
+### Visão geral do Admin
+
+Tela inicial do painel (`/admin/visao-geral`). Responde "o que exige ação agora?" — nenhum número é calculado no navegador.
+
+- `src/features/admin/visao-geral/` — `VisaoGeralPage.tsx` (página), `FilaTrabalho.tsx`, `AgendaSemana.tsx`, `GraficoRecebimentos.tsx`; `destinos.ts` traduz cada área em rota + permissão (links só aparecem para quem abre o destino); estilos em `src/styles/admin-visao-geral.css` (apenas tokens do shell `.zip-admin`).
+- `src/lib/visaoGeralContrato.ts` — contrato tipado de `GET /api/admin/visao-geral` (v2), compartilhado por tela e Worker.
+- `worker/admin-visao-geral.ts` — somente carrega dados (leitura); falhas de leituras secundárias viram `avisos`, não zeros.
+- `worker/visao-geral-agregacao.ts` — agregação pura e testada (`visao-geral-agregacao.test.ts`): fila de trabalho com severidade (crítica = prazo operacional vencido), finanças do mês, carteira, jornada V46 e agenda de 7 dias. Reaproveita `etapaCentral`/`prazoCirurgico` (`admin-agenda-central.ts`), `requiredPaid`, `getAppAccessRequirements` e `financeiro-calculos.ts` — não reimplementar essas regras aqui.
+- Permissão: `visao_geral.ver` ou `relatorios.visualizar` (`worker/admin-route-permissions.ts`).
 
 ### Financeiro
 
@@ -156,14 +199,17 @@ As rotas antigas `/admin/pagamentos` e `/admin/parcelas` são apenas redirects p
 
 Procurar:
 
-- página de agenda admin;
+- página de agenda admin (`/admin/agenda`): `src/features/scheduling/CentralAcompanhamento.tsx` com três abas — **Jornada das clientes** (`JornadaBoard.tsx`, quadro com as 5 etapas lado a lado, estilo funil de CRM, com filtro por quem precisa agir; cada lista separa "Ação da equipe" (cartões com a próxima ação) de "Aguardando" (linhas compactas da cliente/sistema)), **Agenda de termos** (`TermsAgendaTab.tsx`) e **Agenda cirúrgica** (`SurgeryAgendaTab.tsx`); calendário e painel do dia em `AgendaCalendar.tsx`; estilos em `agenda.css` (tokens do shell; o `.v46` interno segue servindo modais e drawer). Parâmetros de endereço: `?etapa=<preEligibility|financialReview|termsConfirmed|financialRelease|surgeryConfirmed>` (destaca a coluna), `?aba=termos|cirurgia` e `&data=AAAA-MM-DD`;
+- `src/features/scheduling/jornada.ts` — somente exibição (testado em `jornada.test.ts`): o que é cada uma das 5 etapas e seus passos internos, como a cliente sai dela, filtros por etapa, a situação de cada cliente com **quem age agora** (Equipe, Cliente ou Automático), a ação principal da equipe e os bloqueios por falta de datas. A etapa em si vem pronta do Worker (`etapaCentral`); não decidir regra aqui. Fluxo real e funções do banco: `docs/FLOWS.md` §7.1;
+- `src/features/scheduling/ProcessoTab.tsx` (+ `processo.css`) — aba Processo do drawer da cliente: trilha das 5 etapas e um único cartão "Agora" com a situação (mesma `situacao` de `jornada.ts` usada no quadro), quem age e só os dados/controles da sub-etapa atual (lista rótulo → valor → ação); histórico e documentos recolhidos. A ação principal fica no rodapé do drawer (`ClienteDrawer.tsx`, `botoesProcesso`);
+- `src/features/scheduling/AtendimentoModals.tsx` — fluxos guiados: "Preparar atendimento" (responsável + previsão cirúrgica antes do dia) e "Registrar atendimento" (previsão → comparecimento → quitação), executando as RPCs em ordem e mostrando onde parou;
 - calendário cliente;
 - `worker/client-agenda.ts`;
 - `worker/agendamento-acoes.ts`;
 - RPCs/constraints de vagas;
 - `worker/journey.ts`.
 
-Não reintroduzir a regra antiga de 5 dias úteis. Usar a regra atual (até 90 dias corridos, teto — não data automática) de `BUSINESS-RULES.md`.
+Usar a regra atual de `BUSINESS-RULES.md` §12: liberação em até 5 dias úteis após termos + quitação, e datas escolhíveis pela cliente só a partir da data dos termos + 90 dias (migration_076).
 
 ### Jornada/liberação
 
@@ -196,7 +242,13 @@ Procurar:
 
 - `src/features/admin/AdminSettingsPanel.tsx`;
 - `src/features/admin/adminAppearance.ts`;
-- ThemeProvider/ThemeToggle;
+- ThemeProvider/ThemeToggle (painel);
+- app da cliente — modo escuro premium: `src/lib/temaCliente.ts` (claro/escuro/automático,
+  `html[data-tema-cliente]`), controles em `src/components/cliente/tema/ControlesTema.tsx`
+  (menu Mais e Configurações → Aparência), paleta gerada por `scripts/tema-escuro-cliente.mjs`
+  → `src/styles/client-dark.generated.css` (roda no `prebuild`; não editar à mão) e ajustes
+  finos em `src/styles/client-dark.css`. Cor nova no app claro entra no escuro ao rodar
+  `npm run tema:escuro`;
 - tokens CSS;
 - API/configurações no Worker;
 - tabela `configuracoes`.

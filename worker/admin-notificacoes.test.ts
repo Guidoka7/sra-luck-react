@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { classificarStatusPush } from "./admin-notificacoes";
+import { agruparBoletosNotificaveis, boletoPodeReceberCobrancaAutomatica, classificarStatusPush } from "./admin-notificacoes";
 
 const source = readFileSync(new URL("./admin-notificacoes.ts", import.meta.url), "utf8");
 const sender = readFileSync(new URL("./web-push-sender.ts", import.meta.url), "utf8");
@@ -51,9 +51,46 @@ describe("Web Push administrativo", () => {
     expect(source).toContain("cronAuthorized(request, env)");
   });
 
+
+  it("não cobra automaticamente parcela suspensa ou contrato suspenso/cancelado", () => {
+    const base = { id: "b1", cliente_id: "c1", status: "nao_pago", suspensa: false, clientes: { nome_completo: "Ana", ativo: true, status_contrato: "ativo" } };
+    expect(boletoPodeReceberCobrancaAutomatica(base)).toBe(true);
+    expect(boletoPodeReceberCobrancaAutomatica({ ...base, suspensa: true })).toBe(false);
+    expect(boletoPodeReceberCobrancaAutomatica({ ...base, clientes: { ...base.clientes, status_contrato: "suspenso" } })).toBe(false);
+    expect(boletoPodeReceberCobrancaAutomatica({ ...base, clientes: { ...base.clientes, status_contrato: "cancelado" } })).toBe(false);
+    expect(boletoPodeReceberCobrancaAutomatica({ ...base, status: "pendente_confirmacao" })).toBe(false);
+  });
+
+  it("agrupa várias parcelas da mesma cliente em um único envio lógico", () => {
+    const cliente = { nome_completo: "Ana", ativo: true, status_contrato: "ativo" };
+    const grupos = agruparBoletosNotificaveis([
+      { id: "b2", cliente_id: "c1", status: "nao_pago", suspensa: false, data_vencimento: "2026-09-20", clientes: cliente },
+      { id: "b1", cliente_id: "c1", status: "nao_pago", suspensa: false, data_vencimento: "2026-08-20", clientes: cliente },
+      { id: "b3", cliente_id: "c2", status: "nao_pago", suspensa: false, data_vencimento: "2026-09-22", clientes: { ...cliente, nome_completo: "Bia" } },
+    ]);
+    expect(grupos).toHaveLength(2);
+    expect(grupos.find((g) => g.clienteId === "c1")?.boletos.map((b) => b.id)).toEqual(["b1", "b2"]);
+  });
+
   it("sender remove apenas endpoints expirados e usa VAPID do cofre", () => {
     expect(sender).toContain('obterCredencial(env, "web_push", "vapid_private_key")');
     expect(sender).toContain("response.status === 404 || response.status === 410");
     expect(sender).toContain('from("web_push_subscriptions").delete()');
+  });
+});
+
+describe("Central de Notificações (lotes) no módulo de notificações", () => {
+  it("com a central ligada, a rotina por parcela não envia (evita cobrança dupla)", () => {
+    expect(source).toContain("if ((await carregarConfigCentral(db)).ativa)");
+    expect(source).toContain('ignorado: "central_de_lotes_ativa"');
+  });
+  it("o lote usa o mesmo envio (registrarNotificacao) e o cron autenticado da rotina", () => {
+    expect(source).toContain("enviar: registrarNotificacao");
+    expect(source).toContain('path === "/api/cron/notificacoes-financeiras"');
+    expect(source).toContain("rotinaAutorizada(request, env)");
+  });
+  it("auditoria da central é só leitura e restrita às entidades da central", () => {
+    expect(source).toContain('path === "/api/admin/notificacoes/lotes/auditoria" && request.method === "GET"');
+    expect(source).toContain('.in("entidade", ["notificacao_lotes", "notificacoes_config"])');
   });
 });

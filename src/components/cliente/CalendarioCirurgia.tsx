@@ -1,42 +1,165 @@
 "use client";
 
-import { type FC, useEffect, useMemo, useState } from "react";
+import { type FC, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { addMonths, format, getDaysInMonth, isBefore, isToday, startOfDay, startOfMonth, subMonths } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { subscribeAgendaSync } from "@/lib/agendaRealtime";
+import { prazoLiberacaoDiasUteis, type AgendaData } from "@/lib/clienteAgenda";
 
 export interface DataCirurgiaDisponivel { id: string; data: string; vagasRestantes: number; }
-export interface CalendarioCirurgiaProps { dataAssinatura: string; dataCirurgiaAtual?: string | null; onConfirmada?: (data: string) => void; modoAlteracao?: boolean; onSolicitarAlteracao?: (data: string) => void; }
+type FormaCusteio = "cartao" | "pix" | "cheques" | "boleto_100";
+export interface CalendarioCirurgiaProps { dataAssinatura: string; dataCirurgiaAtual?: string | null; onConfirmada?: (data: string) => void; modoAlteracao?: boolean; onSolicitarAlteracao?: (data: string) => void; termosAssinados?: boolean; formaCusteio?: FormaCusteio | null; /** Dados já carregados pela página: renderiza na hora, sem consulta própria. */ snapshot?: AgendaData | null; }
 
 function parseDataLocal(iso: string) { const [ano, mes, dia] = iso.split("-").map(Number); return new Date(ano, mes - 1, dia); }
-function formatarData(iso: string | null) { return iso ? format(parseDataLocal(iso), "dd/MM/yyyy") : "—"; }
 const DIAS = ["D", "S", "T", "Q", "Q", "S", "S"];
+const HORARIOS_CIRURGIA = ["08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "14:00", "14:30", "15:00", "15:30", "16:00"];
 
-export const CalendarioCirurgia: FC<CalendarioCirurgiaProps> = ({ dataAssinatura, dataCirurgiaAtual = null, onConfirmada, modoAlteracao = false, onSolicitarAlteracao }) => {
+type EstadoMoldura = "bloqueada" | "liberacao" | "liberada";
+
+function IconeCadeado({ size = 15 }: { size?: number }) {
+  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round"><rect x="3.8" y="8" width="10.4" height="7" rx="1.8" /><path d="M6.2 8V5.9a2.8 2.8 0 0 1 5.6 0V8" /></svg>;
+}
+
+function IconeRelogio({ size = 15 }: { size?: number }) {
+  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.25"><circle cx="9" cy="9" r="6.2"/><path d="M9 5.6V9l2.3 1.5"/></svg>;
+}
+
+function IconeCalendario({ size = 15 }: { size?: number }) {
+  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="5" width="16" height="16" rx="3" /><path d="M8 3v4m8-4v4M4 11h16" /></svg>;
+}
+
+/** Moldura da agenda cirúrgica no mesmo padrão da agenda dos termos (cabeçalho + borda), com textos próprios da cirurgia. */
+function MolduraCirurgica({ estado, titulo, resumo, ariaLabel, children }: { estado: EstadoMoldura; titulo: string; resumo: string; ariaLabel?: string; children: ReactNode }) {
+  const liberada = estado === "liberada";
+  const cores = liberada
+    ? { borda: "border-[#CFE2D3] border-t-[3px] border-t-[#4F8A65]", cabecalho: "border-[#DDEADF] bg-[#F6FBF7]", icone: "border-[#D3E6D8] text-[#3F7D5B]", kicker: "text-[#3F7D5B]", badge: "border-[#D3E6D8] text-[#3F7D5B]" }
+    : estado === "liberacao"
+      ? { borda: "border-[#EBDAB2]", cabecalho: "border-[#F0E3C6] bg-[#FFFBF3]", icone: "border-[#EBDAB2] text-[#A77A24]", kicker: "text-[#A77A24]", badge: "border-[#EBDAB2] text-[#8A6720]" }
+      : { borda: "border-[#E8D6D9]", cabecalho: "border-[#EEDADD] bg-[#FFF6F7]", icone: "border-[#E9CDD3] text-[#A84759]", kicker: "text-[#B65B67]", badge: "border-[#E8CDD2] text-[#9E4353]" };
+  return (
+    <section aria-label={ariaLabel} className={`overflow-hidden rounded-[18px] border bg-white shadow-[0_10px_26px_rgba(70,42,44,.07)] ${cores.borda}`}>
+      <div className={`flex items-center justify-between gap-3 border-b px-[14px] py-[12px] ${cores.cabecalho}`}>
+        <span className="flex min-w-0 items-center gap-[10px]">
+          <span className={`flex h-[34px] w-[34px] flex-none items-center justify-center rounded-[10px] border bg-white shadow-[0_3px_9px_rgba(126,45,61,.06)] ${cores.icone}`}>
+            {liberada ? <IconeCalendario /> : estado === "liberacao" ? <IconeRelogio /> : <IconeCadeado />}
+          </span>
+          <span className="min-w-0">
+            <span className={`block text-[8.5px] font-bold uppercase tracking-[.14em] ${cores.kicker}`}>Agenda cirúrgica</span>
+            <span className="block pt-[1px] font-heading text-[16px] font-semibold leading-[1.15] text-[#7D2434]">{titulo}</span>
+            <span className="block pt-[2px] text-[9.5px] font-light leading-[1.35] text-[#7B6B66]">{resumo}</span>
+          </span>
+        </span>
+        <span className={`flex-none rounded-full border bg-white px-[8px] py-[4px] text-[7.3px] font-bold uppercase tracking-[.06em] ${cores.badge}`}>Etapa final</span>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export function deveExibirInformativoAnaliseCusteio(formaCusteio: FormaCusteio | null | undefined) {
+  return formaCusteio === "boleto_100" || formaCusteio === "cheques";
+}
+
+export const CalendarioCirurgia: FC<CalendarioCirurgiaProps> = ({ dataAssinatura, dataCirurgiaAtual = null, onConfirmada, modoAlteracao = false, onSolicitarAlteracao, termosAssinados = false, formaCusteio = null, snapshot = null }) => {
   const hoje = startOfDay(new Date());
-  const [datas, setDatas] = useState<DataCirurgiaDisponivel[]>([]);
+  const [datas, setDatas] = useState<DataCirurgiaDisponivel[]>(snapshot?.datasCirurgiaDisponiveis ?? []);
   const [mesAtual, setMesAtual] = useState(() => startOfMonth(dataCirurgiaAtual ? parseDataLocal(dataCirurgiaAtual) : hoje));
   const [diaSelecionado, setDiaSelecionado] = useState<string | null>(dataCirurgiaAtual);
+  const [horarioSelecionado, setHorarioSelecionado] = useState<string>(HORARIOS_CIRURGIA[0]);
   const [confirmando, setConfirmando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [agendaLiberarEm, setAgendaLiberarEm] = useState<string | null>(null);
-  const [agendaLiberada, setAgendaLiberada] = useState(false);
-  const [custeioConfirmado, setCusteioConfirmado] = useState(false);
+  const [atualizando, setAtualizando] = useState(false);
+  const [avisoAtualizacao, setAvisoAtualizacao] = useState<string | null>(null);
+  const consultaEmAndamento = useRef<Promise<void> | null>(null);
+  const [agendaLiberada, setAgendaLiberada] = useState(Boolean(snapshot?.agendaCirurgicaLiberada));
+  const [custeioConfirmado, setCusteioConfirmado] = useState(Boolean(snapshot?.financeiro?.custeioConfirmadoEm));
 
-  async function carregar() {
+  useEffect(() => {
+    if (!snapshot) return;
+    setDatas(snapshot.datasCirurgiaDisponiveis ?? []);
+    setAgendaLiberada(Boolean(snapshot.agendaCirurgicaLiberada));
+    setCusteioConfirmado(Boolean(snapshot.financeiro?.custeioConfirmadoEm));
+  }, [snapshot]);
+
+  async function carregar(manual = false) {
+    if (manual) { setAtualizando(true); setAvisoAtualizacao(null); }
     try {
-      const res = await fetch("/api/cliente/agenda", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = await res.json();
-      setDatas(data.datasCirurgiaDisponiveis ?? []);
-      setAgendaLiberarEm(data.agendaCirurgicaLiberarEm ?? null);
-      setAgendaLiberada(Boolean(data.agendaCirurgicaLiberada));
-      setCusteioConfirmado(Boolean(data.financeiro?.custeioConfirmadoEm));
-    } catch {}
+      if (!consultaEmAndamento.current) {
+        consultaEmAndamento.current = (async () => {
+          try {
+            const res = await fetch("/api/cliente/agenda", { cache: "no-store" });
+            if (!res.ok) throw new Error("Falha ao consultar a agenda.");
+            const data = await res.json();
+            setDatas(data.datasCirurgiaDisponiveis ?? []);
+            setAgendaLiberada(Boolean(data.agendaCirurgicaLiberada));
+            setCusteioConfirmado(Boolean(data.financeiro?.custeioConfirmadoEm));
+          } finally {
+            consultaEmAndamento.current = null;
+          }
+        })();
+      }
+      await consultaEmAndamento.current;
+      if (manual) setAvisoAtualizacao("Status atualizado.");
+    } catch {
+      if (manual) setAvisoAtualizacao("Não foi possível atualizar o status. Tente novamente.");
+    } finally {
+      if (manual) setAtualizando(false);
+    }
   }
 
-  useEffect(() => { void carregar(); const timer = setInterval(() => void carregar(), 5000); return () => clearInterval(timer); }, []);
+  useEffect(() => {
+    // Com snapshot, a página já mantém a agenda atualizada (realtime + polling).
+    if (snapshot) return;
+    void carregar();
+
+    const unsubscribeRealtime = subscribeAgendaSync((tipo) => {
+      if (tipo === "cirurgia") void carregar();
+    });
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void carregar();
+    }, 5000);
+    const aoVoltar = () => {
+      if (document.visibilityState === "visible") void carregar();
+    };
+    const aoFoco = () => void carregar();
+    const aoOnline = () => void carregar();
+
+    document.addEventListener("visibilitychange", aoVoltar);
+    window.addEventListener("focus", aoFoco);
+    window.addEventListener("online", aoOnline);
+
+    return () => {
+      unsubscribeRealtime();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", aoVoltar);
+      window.removeEventListener("focus", aoFoco);
+      window.removeEventListener("online", aoOnline);
+    };
+  }, [Boolean(snapshot)]);
 
   const porData = useMemo(() => new Map(datas.map((item) => [item.data, item])), [datas]);
+
+  // Abre direto no mês da primeira data disponível (uma única vez), para a
+  // cliente não precisar avançar meses lotados até encontrar uma vaga.
+  const posicionouMes = useRef(Boolean(dataCirurgiaAtual));
+  useEffect(() => {
+    if (posicionouMes.current) return;
+    const primeira = datas.filter((d) => d.vagasRestantes > 0).map((d) => d.data).sort()[0];
+    if (!primeira) return;
+    posicionouMes.current = true;
+    setMesAtual(startOfMonth(parseDataLocal(primeira)));
+  }, [datas]);
+
+  useEffect(() => {
+    if (!diaSelecionado) return;
+    if (modoAlteracao && diaSelecionado === dataCirurgiaAtual) return;
+    const atual = porData.get(diaSelecionado);
+    if (!atual || atual.vagasRestantes <= 0) {
+      setDiaSelecionado(null);
+      setErro("A data selecionada não está mais disponível. A agenda foi atualizada.");
+    }
+  }, [porData, diaSelecionado, modoAlteracao, dataCirurgiaAtual]);
+
   const celulas = Array.from({ length: mesAtual.getDay() + getDaysInMonth(mesAtual) }, (_, index) => index < mesAtual.getDay() ? null : index - mesAtual.getDay() + 1);
 
   function mudarMes(delta: 1 | -1) {
@@ -46,7 +169,7 @@ export const CalendarioCirurgia: FC<CalendarioCirurgiaProps> = ({ dataAssinatura
   }
 
   function selecionarDia(dia: Date) {
-    if (isBefore(dia, hoje)) return;
+    if ((!modoAlteracao && !agendaLiberada) || isBefore(dia, hoje)) return;
     const chave = format(dia, "yyyy-MM-dd");
     const entrada = porData.get(chave);
     if (!entrada || entrada.vagasRestantes <= 0) return;
@@ -55,47 +178,101 @@ export const CalendarioCirurgia: FC<CalendarioCirurgiaProps> = ({ dataAssinatura
   }
 
   async function confirmar() {
-    if (!diaSelecionado) return;
+    if (!diaSelecionado || confirmando || (!modoAlteracao && !agendaLiberada)) return;
     if (modoAlteracao) { onSolicitarAlteracao?.(diaSelecionado); return; }
     setConfirmando(true); setErro(null);
     try {
-      const res = await fetch("/api/cliente/agendar-cirurgia", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ data: diaSelecionado }) });
+      const res = await fetch("/api/cliente/agendar-cirurgia", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ data: diaSelecionado, horario: horarioSelecionado }) });
       const resultado = await res.json();
-      if (!res.ok) { setErro(resultado.erro ?? "Não foi possível confirmar a data da cirurgia."); return; }
+      if (!res.ok) {
+        setErro(resultado.erro ?? "Não foi possível confirmar a data da cirurgia.");
+        await carregar();
+        return;
+      }
       onConfirmada?.(resultado.data);
       await carregar();
     } catch { setErro("Erro de conexão. Tente novamente."); }
     finally { setConfirmando(false); }
   }
 
-  if (!modoAlteracao && !custeioConfirmado) {
-    return <section className="relative min-h-[305px] overflow-hidden rounded-[18px] border border-[#EFE4E1] bg-white p-[13px]">
-      <div className="pointer-events-none select-none opacity-[.36] blur-[4px]"><div className="pb-2 text-center font-heading text-[16px] font-semibold text-[#7D2434]">Escolha a data da sua cirurgia</div><CalendarGrid mesAtual={mesAtual} celulas={celulas} porData={porData} hoje={hoje} selecionado={null} onSelecionar={() => {}} mudarMes={mudarMes} bloqueado /></div>
-      <div className="absolute inset-0 flex items-center justify-center p-5"><div className="rounded-[15px] border border-[#E9D4B2] bg-white/[.97] p-[17px] text-center shadow-[0_14px_35px_rgba(95,54,58,.12)]"><svg width="20" height="20" viewBox="0 0 18 18" fill="none" stroke="#8E3243" strokeWidth="1.25" className="mx-auto"><rect x="3.8" y="8" width="10.4" height="7" rx="1.8"/><path d="M6.2 8V5.9a2.8 2.8 0 0 1 5.6 0V8"/></svg><div className="pt-[7px] font-heading text-[18px] font-semibold text-[#7D2434]">Agenda cirúrgica bloqueada</div><div className="pt-[5px] text-[10px] font-light leading-[1.5] text-[#7A6B67]">A quitação do saldo precisa ser confirmada antes da escolha da data da cirurgia.</div></div></div>
-    </section>;
+  const liberarEm = snapshot?.agendaCirurgicaLiberarEm ?? null;
+  const informativoInicio = `Sua agenda cirúrgica é liberada em até ${prazoLiberacaoDiasUteis()} dias úteis após a assinatura dos termos e a quitação do saldo.`;
+
+  if (!modoAlteracao && !termosAssinados && !custeioConfirmado) {
+    return <MolduraCirurgica estado="bloqueada" titulo="Data da sua cirurgia" resumo="Liberada após a assinatura dos termos e a quitação do saldo.">
+      <div className="relative isolate grid min-h-[305px]">
+        <div aria-hidden="true" className="pointer-events-none col-start-1 row-start-1 select-none p-[13px] opacity-[.36] blur-[4px]"><CalendarGrid mesAtual={mesAtual} celulas={celulas} porData={porData} hoje={hoje} selecionado={null} onSelecionar={() => {}} mudarMes={mudarMes} bloqueado /></div>
+        <div className="z-10 col-start-1 row-start-1 flex items-center justify-center p-4">
+          <div className="w-full max-w-[320px] rounded-[15px] border border-[#E9D4B2] bg-white/95 p-[17px] text-center shadow-[0_14px_35px_rgba(95,54,58,.12)]">
+            <span className="mx-auto flex h-[34px] w-[34px] items-center justify-center rounded-full bg-[#F9ECEF] text-[#8E3243]"><IconeCadeado size={18} /></span>
+            <div className="pt-[7px] font-heading text-[18px] font-semibold text-[#7D2434]">Agenda cirúrgica bloqueada</div>
+            <div className="pt-[5px] text-[11px] font-light leading-[1.5] text-[#7A6B67]">{informativoInicio}</div>
+          </div>
+        </div>
+      </div>
+    </MolduraCirurgica>;
   }
 
   if (!modoAlteracao && !agendaLiberada) {
-    return <section className="rounded-[18px] border border-[#EFD9AA] bg-[#FFF9EF] p-[14px]"><div className="flex items-start gap-[10px]"><span className="flex h-[31px] w-[31px] flex-none items-center justify-center rounded-full bg-[#FBF1DD] text-[#A77A24]"><svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.25"><circle cx="9" cy="9" r="6.2"/><path d="M9 5.6V9l2.3 1.5"/></svg></span><div><div className="text-[8.5px] font-bold uppercase tracking-[.13em] text-[#A77A24]">Agenda cirúrgica em preparação</div><div className="pt-[3px] font-heading text-[17px] font-semibold text-[#7D2434]">Estamos preparando sua agenda</div><div className="pt-[4px] text-[10px] font-light leading-[1.5] text-[#7A6B67]">{agendaLiberarEm ? <>A liberação tem prazo máximo até <b className="font-semibold text-[#7D2434]">{formatarData(agendaLiberarEm)}</b>, mas pode acontecer antes.</> : <>Estamos aguardando a confirmação dos marcos necessários para liberar sua agenda.</>}</div></div></div></section>;
+    return <MolduraCirurgica estado="liberacao" ariaLabel="Agenda cirúrgica aguardando liberação" titulo="Liberação em andamento" resumo={liberarEm ? `Previsão de liberação: ${format(parseDataLocal(liberarEm.slice(0, 10)), "dd/MM/yyyy")}.` : `Em até ${prazoLiberacaoDiasUteis()} dias úteis após termos e quitação.`}>
+      <div className="relative isolate grid min-h-[340px]">
+      <div aria-hidden="true" className="pointer-events-none col-start-1 row-start-1 select-none p-[13px] opacity-[.36] blur-[4px]">
+        <CalendarGrid mesAtual={mesAtual} celulas={celulas} porData={porData} hoje={hoje} selecionado={null} onSelecionar={() => {}} mudarMes={mudarMes} bloqueado />
+      </div>
+      <div className="z-10 col-start-1 row-start-1 flex items-center justify-center p-5">
+        <div className="w-full rounded-[15px] border border-[#E9D4B2] bg-white/95 p-[17px] text-center shadow-[0_14px_35px_rgba(95,54,58,.12)]">
+          <span className="mx-auto flex h-[34px] w-[34px] items-center justify-center rounded-full bg-[#FBF1DD] text-[#A77A24]">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.25"><circle cx="9" cy="9" r="6.2"/><path d="M9 5.6V9l2.3 1.5"/></svg>
+          </span>
+          <h3 className="pt-[9px] font-heading text-[18px] font-semibold text-[#7D2434]">Aguardando liberação</h3>
+          <p className="pt-[5px] text-[11px] font-light leading-[1.5] text-[#7A6B67]">{termosAssinados && custeioConfirmado ? `Termos assinados e quitação confirmada. Sua agenda cirúrgica é liberada em até ${prazoLiberacaoDiasUteis()} dias úteis.` : informativoInicio} Depois, é só escolher a data aqui.</p>
+          {deveExibirInformativoAnaliseCusteio(formaCusteio) && (
+            <details className="mt-3 text-[10px] leading-[1.5] text-[#7A6B67]">
+              <summary className="cursor-pointer rounded py-1 font-medium text-[#7D2434] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">Como funciona a liberação?</summary>
+              <p className="pt-2">A liberação depende da confirmação da assinatura dos termos, da quitação e do prazo aplicável ao seu processo. Quando essas etapas forem concluídas e a agenda estiver liberada, o calendário ficará disponível aqui para você escolher a data.</p>
+            </details>
+          )}
+          <button type="button" onClick={() => void carregar(true)} disabled={atualizando} className="mt-3 min-h-[40px] w-full rounded-[10px] border border-[#E9D4B2] bg-[#FFF9EF] px-3 py-2 text-[10px] font-medium text-[#7D2434] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
+            {atualizando ? "Atualizando..." : "Atualizar status"}
+          </button>
+          <p role="status" aria-live="polite" className="pt-2 text-[9.5px] leading-[1.5] text-[#7A6B67]">{avisoAtualizacao}</p>
+        </div>
+      </div>
+      </div>
+    </MolduraCirurgica>;
   }
 
   if (!modoAlteracao && agendaLiberada && datas.length === 0) {
-    return <section className="rounded-[18px] border border-[#DCEADF] bg-[#F0F7F1] p-[14px]"><div className="flex items-start gap-[10px]"><span className="flex h-[31px] w-[31px] flex-none items-center justify-center rounded-full bg-[#E3F1E6] text-[#3F7D5B]"><svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.25"><circle cx="9" cy="9" r="6.2"/><path d="m6 9 2 2 4-4"/></svg></span><div><div className="text-[8.5px] font-bold uppercase tracking-[.13em] text-[#3F7D5B]">Agenda cirúrgica liberada</div><div className="pt-[3px] font-heading text-[17px] font-semibold text-[#7D2434]">Aguardando novas datas da equipe</div><div className="pt-[4px] text-[10px] font-light leading-[1.5] text-[#698273]">Assim que novas datas forem publicadas, elas aparecerão aqui para escolha.</div></div></div></section>;
+    return <MolduraCirurgica estado="liberada" titulo="Agenda liberada" resumo="Aguardando a equipe publicar novas datas.">
+      <p className="m-0 p-5 text-center text-[11px] font-light leading-[1.5] text-[#698273]">Assim que novas datas forem publicadas, elas aparecerão aqui para escolha.</p>
+    </MolduraCirurgica>;
   }
 
-  return <section className="overflow-hidden rounded-[18px] border border-[#EFE4E1] bg-white shadow-[0_10px_26px_rgba(70,42,44,.07)]">
-    {!modoAlteracao && <div className="border-b border-[#F0DDDD] bg-[#FFF7F7] px-[13px] py-3"><div className="text-[8.5px] font-bold uppercase tracking-[.13em] text-[#B65B67]">Escolha a data da sua cirurgia</div><div className="pt-[2px] font-heading text-[15px] font-semibold text-[#7D2434]">Sua agenda cirúrgica está liberada</div><div className="pt-[2px] text-[9.5px] font-light text-[#7A6B67]">Os termos foram assinados em <b className="font-medium text-[#7D2434]">{format(parseDataLocal(dataAssinatura), "dd/MM/yyyy")}</b>. Escolha uma data liberada pela equipe.</div></div>}
-    <div className="p-[13px]">
+  const calendario = <div className="p-[13px]">
       <CalendarGrid mesAtual={mesAtual} celulas={celulas} porData={porData} hoje={hoje} selecionado={diaSelecionado} onSelecionar={selecionarDia} mudarMes={mudarMes} />
-      {diaSelecionado && <div className="mt-[11px] rounded-[12px] bg-[#F9F0EE] p-[11px] text-center"><div className="text-[10.2px] font-light text-[#7A6B67]">Você selecionou <b className="font-semibold text-[#7D2434]">{format(parseDataLocal(diaSelecionado), "d 'de' MMMM", { locale: ptBR })}</b></div><button type="button" onClick={() => void confirmar()} disabled={confirmando} className="mt-[9px] w-full rounded-[11px] bg-[#6B1F2E] px-[13px] py-[11px] text-[11px] font-medium text-white disabled:opacity-50">{confirmando ? "Confirmando..." : modoAlteracao ? "Solicitar alteração" : "Confirmar data"}</button>{modoAlteracao && <button type="button" onClick={() => window.location.reload()} className="mt-[8px] text-[9px] font-medium text-[#8A7B77] underline">Cancelar alteração</button>}</div>}
+      <div className="sl-cirurgia-legenda mt-[10px] flex items-center justify-center gap-4 text-[10px] text-[#8A7B77]">
+        <span className="inline-flex items-center gap-[6px]"><span className="sl-cirurgia-legenda-cor sl-cirurgia-legenda-cor--disponivel" aria-hidden="true" />Disponível</span>
+        <span className="inline-flex items-center gap-[6px]"><span className="sl-cirurgia-legenda-cor sl-cirurgia-legenda-cor--lotada" aria-hidden="true" />Lotada</span>
+      </div>
+      {diaSelecionado && <div className="mt-[11px] rounded-[12px] bg-[#F9F0EE] p-[11px] text-center">
+        <div className="text-[10.2px] font-light text-[#7A6B67]">Você selecionou <b className="font-semibold text-[#7D2434]">{format(parseDataLocal(diaSelecionado), "d 'de' MMMM", { locale: ptBR })}</b></div>
+        {!modoAlteracao && <label className="mt-[9px] flex items-center justify-center gap-[7px] text-[10px] text-[#7A6B67]">
+          Horário:
+          <select value={horarioSelecionado} onChange={(e) => setHorarioSelecionado(e.target.value)} className="rounded-[8px] border border-[#EADFDB] bg-white px-2 py-1 text-[10.5px] text-[#7D2434]">
+            {HORARIOS_CIRURGIA.map((h) => <option key={h} value={h}>{h}</option>)}
+          </select>
+        </label>}
+        <button type="button" onClick={() => void confirmar()} disabled={confirmando} className="mt-[9px] w-full rounded-[11px] bg-[#6B1F2E] px-[13px] py-[11px] text-[11px] font-medium text-white disabled:opacity-50">{confirmando ? "Confirmando..." : modoAlteracao ? "Solicitar alteração" : "Confirmar data"}</button>{modoAlteracao && <button type="button" onClick={() => window.location.reload()} className="mt-[8px] text-[9px] font-medium text-[#8A7B77] underline">Cancelar alteração</button>}</div>}
       {erro && <div className="mt-2 rounded-[10px] border border-[#F0D3D1] bg-[#FBEBEA] p-[9px] text-center text-[9.5px] text-[#8F2A25]">{erro}</div>}
-    </div>
-  </section>;
+    </div>;
+
+  if (modoAlteracao) return <section className="overflow-hidden rounded-[18px] border border-[#EFE4E1] bg-white shadow-[0_10px_26px_rgba(70,42,44,.07)]">{calendario}</section>;
+  return <MolduraCirurgica estado="liberada" titulo="Escolha a data da sua cirurgia" resumo={`Termos assinados em ${format(parseDataLocal(dataAssinatura), "dd/MM/yyyy")}. Toque em uma data disponível.`}>{calendario}</MolduraCirurgica>;
 };
 
 function CalendarGrid({ mesAtual, celulas, porData, hoje, selecionado, onSelecionar, mudarMes, bloqueado = false }: { mesAtual: Date; celulas: (number | null)[]; porData: Map<string, DataCirurgiaDisponivel>; hoje: Date; selecionado: string | null; onSelecionar: (dia: Date) => void; mudarMes: (delta: 1 | -1) => void; bloqueado?: boolean }) {
   return <>
-    <div className="mb-[11px] flex items-center justify-between"><button type="button" onClick={() => mudarMes(-1)} className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-[#FDF8F7] text-[19px] font-light leading-none text-[#7D2434]">‹</button><div className="font-heading text-[15px] font-semibold capitalize text-[#7D2434]">{format(mesAtual, "MMMM yyyy", { locale: ptBR })}</div><button type="button" onClick={() => mudarMes(1)} className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-[#FDF8F7] text-[19px] font-light leading-none text-[#7D2434]">›</button></div>
+    <div className="mb-[11px] flex items-center justify-between"><button type="button" onClick={() => mudarMes(-1)} disabled={bloqueado} aria-label="Mês anterior" className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-[#FDF8F7] text-[19px] font-light leading-none text-[#7D2434]">‹</button><div className="font-heading text-[15px] font-semibold capitalize text-[#7D2434]">{format(mesAtual, "MMMM yyyy", { locale: ptBR })}</div><button type="button" onClick={() => mudarMes(1)} disabled={bloqueado} aria-label="Próximo mês" className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-[#FDF8F7] text-[19px] font-light leading-none text-[#7D2434]">›</button></div>
     <div className="grid grid-cols-7 gap-[5px] pb-[7px] text-center">{DIAS.map((dia, index) => <div key={`${dia}-${index}`} className="text-[8px] font-semibold uppercase text-[#B65B67]">{dia}</div>)}</div>
     <div className="grid grid-cols-7 gap-[5px]">{celulas.map((numero, index) => {
       if (numero === null) return <div key={`vazio-${index}`} className="aspect-square" />;
@@ -105,9 +282,11 @@ function CalendarGrid({ mesAtual, celulas, porData, hoje, selecionado, onSelecio
       const passado = isBefore(dia, hoje);
       const disponivel = Boolean(entrada && entrada.vagasRestantes > 0 && !passado);
       const ativo = chave === selecionado;
+      const lotada = !passado && !disponivel;
       const ehHoje = isToday(dia);
-      const estilo = ativo ? { background: "#6B1F2E", borderColor: "#6B1F2E", color: "#FFF", fontWeight: 600 } : disponivel ? { background: "#F3F8F4", borderColor: "#D5E8D9", color: "#3F7D5B", fontWeight: 500 } : { background: passado ? "transparent" : "#FAF5F4", borderColor: "transparent", color: passado ? "#D0C5C2" : "#B8AAA6", fontWeight: 400, textDecoration: passado ? "none" : "line-through" };
-      return <button type="button" key={chave} disabled={!disponivel || bloqueado} onClick={() => onSelecionar(dia)} className="relative aspect-square rounded-[9px] border text-[10.5px]" style={estilo}><span className="flex h-full w-full items-center justify-center">{numero}</span>{ehHoje && !ativo && <span className="absolute bottom-[3px] left-1/2 h-[3px] w-[3px] -translate-x-1/2 rounded-full bg-[#B65B67]" />}</button>;
+      const estado = ativo ? "selecionada" : disponivel ? "disponivel" : lotada ? "lotada" : "passada";
+      const rotuloStatus = ativo ? "selecionada" : disponivel ? "disponível" : lotada ? "lotada" : "indisponível";
+      return <button type="button" key={chave} aria-label={`${format(dia, "d 'de' MMMM 'de' yyyy", { locale: ptBR })}, ${rotuloStatus}`} aria-pressed={ativo} disabled={!disponivel || bloqueado} onClick={() => onSelecionar(dia)} className={`sl-cirurgia-dia sl-cirurgia-dia--${estado} relative aspect-square rounded-[9px] border text-[10.5px]`}><span className="flex h-full w-full items-center justify-center">{numero}</span>{ehHoje && !ativo && <span className="sl-cirurgia-hoje absolute bottom-[3px] left-1/2 h-[3px] w-[3px] -translate-x-1/2 rounded-full" />}</button>;
     })}</div>
   </>;
 }

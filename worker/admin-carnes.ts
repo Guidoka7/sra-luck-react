@@ -1,5 +1,7 @@
+import { publicError } from "./http-security";
 import { PDFDocument } from "pdf-lib";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { getCookie, verificarTokenAdmin } from "./session";
 import { extrairDadosBoleto, pontuarCandidatos, type BoletoCandidato } from "./pdf-boleto-parser";
 
@@ -52,6 +54,14 @@ export async function adminCarnes(request: Request, env: Env): Promise<Response 
   const session = await exigirAdmin(request, env);
   if (!session) return json({ erro: "Sessão administrativa expirada." }, 401);
   if (request.method !== "GET" && !sameOrigin(request)) return json({ erro: "Requisição de origem não autorizada." }, 403);
+  let atorFinanceiro: string | null = null;
+  if (request.method !== "GET") {
+    const colaborador = await buscarColaboradorAdminAtivo(session.adminId, env).catch(() => null);
+    if (!colaborador || !temPermissaoAdmin(colaborador, PERMISSOES_ADMIN.FINANCEIRO_BAIXA_MANUAL)) {
+      return json({ erro: "Seu papel não tem permissão para alterar carnês ou vínculos financeiros." }, 403);
+    }
+    atorFinanceiro = colaborador.id;
+  }
   const db = createServiceSupabaseClient(env);
 
   const carnesCliente = path.match(/^\/api\/admin\/clientes\/([^/]+)\/carnes$/);
@@ -60,7 +70,7 @@ export async function adminCarnes(request: Request, env: Env): Promise<Response 
 
     if (request.method === "GET") {
       const { data, error } = await db.from("carnes").select("*").eq("cliente_id", clienteId).order("data_geracao", { ascending: false });
-      if (error) return json({ erro: error.message }, 500);
+      if (error) return json({ erro: publicError(error) }, 500);
       return json({ carnes: data ?? [] });
     }
 
@@ -85,10 +95,10 @@ export async function adminCarnes(request: Request, env: Env): Promise<Response 
         valor_parcela: valorParcela,
         valor_total: valorTotal,
       }).select("*").single();
-      if (error) return json({ erro: error.code === "23505" ? "Já existe um carnê com esse identificador para esta instituição." : error.message }, 400);
+      if (error) return json({ erro: error.code === "23505" ? "Já existe um carnê com esse identificador para esta instituição." : publicError(error) }, 400);
 
       await db.from("logs_alteracoes").insert({
-        usuario: session.adminId,
+        usuario: atorFinanceiro ?? session.adminId,
         acao: "criou_carne",
         entidade: "clientes",
         entidade_id: clienteId,
@@ -98,13 +108,73 @@ export async function adminCarnes(request: Request, env: Env): Promise<Response 
     }
   }
 
+  const carneCliente = path.match(/^\/api\/admin\/clientes\/([^/]+)\/carnes\/([^/]+)$/);
+  if (carneCliente) {
+    const clienteId = decodeURIComponent(carneCliente[1]);
+    const carneId = decodeURIComponent(carneCliente[2]);
+
+    const { data: existente, error: erroBusca } = await db.from("carnes").select("*").eq("id", carneId).eq("cliente_id", clienteId).maybeSingle();
+    if (erroBusca) return json({ erro: publicError(erroBusca) }, 500);
+    if (!existente) return json({ erro: "Carnê não encontrado para esta cliente." }, 404);
+
+    if (request.method === "PATCH") {
+      const body = await request.json().catch(() => ({})) as Record<string, unknown>;
+      const instituicao = String(body.instituicaoFinanceira ?? existente.instituicao_financeira ?? "").trim();
+      const identificador = String(body.identificadorExterno ?? existente.identificador_externo ?? "").trim();
+      const dataGeracao = String(body.dataGeracao ?? existente.data_geracao ?? "");
+      if (!instituicao || !identificador) return json({ erro: "Informe a instituição financeira e o identificador do carnê." }, 400);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dataGeracao)) return json({ erro: "Informe a data de geração do carnê." }, 400);
+
+      const { data, error } = await db.from("carnes").update({
+        instituicao_financeira: instituicao,
+        identificador_externo: identificador,
+        data_geracao: dataGeracao,
+      }).eq("id", carneId).eq("cliente_id", clienteId).select("*").single();
+      if (error) return json({ erro: error.code === "23505" ? "Já existe um carnê com esse identificador para esta instituição." : publicError(error) }, 400);
+
+      await Promise.all([
+        db.from("boletos").update({ instituicao_financeira: instituicao }).eq("carne_id", carneId),
+        db.from("importacoes_boletos").update({ instituicao_financeira: instituicao }).eq("carne_id", carneId),
+      ]);
+
+      await db.from("logs_alteracoes").insert({
+        usuario: atorFinanceiro ?? session.adminId,
+        acao: "editou_carne",
+        entidade: "clientes",
+        entidade_id: clienteId,
+        detalhes: { carneId, instituicao, identificador, dataGeracao },
+      });
+      return json({ carne: data });
+    }
+
+    if (request.method === "DELETE") {
+      await Promise.all([
+        db.from("boletos").update({ carne_id: null }).eq("carne_id", carneId),
+        db.from("importacoes_boletos").update({ carne_id: null }).eq("carne_id", carneId),
+        db.from("importacoes_boletos").update({ carne_sugerido_id: null }).eq("carne_sugerido_id", carneId),
+        db.from("importacoes_boletos").update({ carne_vinculado_id: null }).eq("carne_vinculado_id", carneId),
+      ]);
+      const { error } = await db.from("carnes").delete().eq("id", carneId).eq("cliente_id", clienteId);
+      if (error) return json({ erro: publicError(error) }, 400);
+
+      await db.from("logs_alteracoes").insert({
+        usuario: atorFinanceiro ?? session.adminId,
+        acao: "excluiu_carne",
+        entidade: "clientes",
+        entidade_id: clienteId,
+        detalhes: { carneId, instituicao: existente.instituicao_financeira, identificador: existente.identificador_externo },
+      });
+      return json({ ok: true });
+    }
+  }
+
   const importacoesCliente = path.match(/^\/api\/admin\/clientes\/([^/]+)\/importacoes-boletos$/);
   if (importacoesCliente) {
     const clienteId = decodeURIComponent(importacoesCliente[1]);
 
     if (request.method === "GET") {
       const { data, error } = await db.from("importacoes_boletos").select("*").eq("cliente_id", clienteId).order("created_at", { ascending: false });
-      if (error) return json({ erro: error.message }, 500);
+      if (error) return json({ erro: publicError(error) }, 500);
       return json({ importacoes: data ?? [] });
     }
 
@@ -172,7 +242,7 @@ export async function adminCarnes(request: Request, env: Env): Promise<Response 
         const caminho = `importacoes/${clienteId}/${paginaSha256}.pdf`;
 
         const { error: erroUpload } = await db.storage.from(BUCKET).upload(caminho, paginaBytes, { contentType: "application/pdf", upsert: false });
-        if (erroUpload) return json({ erro: `Falha ao salvar a página ${numeroPagina}: ${erroUpload.message}` }, 500);
+        if (erroUpload) return json({ erro: publicError(erroUpload, "Não foi possível salvar a página do boleto.") }, 500);
 
         const dadosExtraidos = await extrairDadosBoleto(paginaBytes);
         const sugestao = pontuarCandidatos(dadosExtraidos, candidatos, numeroPagina, clienteRow?.cpf ?? null, instituicao || null);
@@ -228,14 +298,14 @@ export async function adminCarnes(request: Request, env: Env): Promise<Response 
       }
 
       const { data: inseridas, error: erroInsert } = await db.from("importacoes_boletos").insert(importacoes).select("*");
-      if (erroInsert) return json({ erro: erroInsert.message }, 500);
+      if (erroInsert) return json({ erro: publicError(erroInsert) }, 500);
 
       await db.from("logs_alteracoes").insert({
-        usuario: session.adminId,
+        usuario: atorFinanceiro ?? session.adminId,
         acao: "importou_carne_pdf",
         entidade: "clientes",
         entidade_id: clienteId,
-        detalhes: { arquivo: arquivo.name, totalPaginas, totalParcelasCliente: candidatos.length, importacaoIds: (inseridas ?? []).map((i: any) => i.id) },
+        detalhes: { tipo: "application/pdf", totalPaginas, totalParcelasCliente: candidatos.length, importacaoIds: (inseridas ?? []).map((i: any) => i.id) },
       });
 
       return json({ importacoes: inseridas ?? [] }, 201);
@@ -248,7 +318,7 @@ export async function adminCarnes(request: Request, env: Env): Promise<Response 
     const body = await request.json().catch(() => ({})) as Record<string, unknown>;
 
     const { data: importacao, error: erroImportacao } = await db.from("importacoes_boletos").select("*").eq("id", id).maybeSingle();
-    if (erroImportacao) return json({ erro: erroImportacao.message }, 500);
+    if (erroImportacao) return json({ erro: publicError(erroImportacao) }, 500);
     if (!importacao) return json({ erro: "Importação não encontrada." }, 404);
     if (importacao.status_vinculacao === "vinculado") return json({ erro: "Esta página já foi vinculada." }, 409);
 
@@ -259,7 +329,7 @@ export async function adminCarnes(request: Request, env: Env): Promise<Response 
       .select("id,cliente_id,numero_parcela,carne_id,instituicao_financeira,identificador_externo")
       .eq("id", boletoId)
       .maybeSingle();
-    if (erroBoleto) return json({ erro: erroBoleto.message }, 500);
+    if (erroBoleto) return json({ erro: publicError(erroBoleto) }, 500);
     if (!boleto || boleto.cliente_id !== importacao.cliente_id) return json({ erro: "Parcela inválida para esta cliente." }, 400);
 
     const identificador = importacao.linha_digitavel
@@ -274,9 +344,8 @@ export async function adminCarnes(request: Request, env: Env): Promise<Response 
       carne_id: importacao.carne_id ?? boleto.carne_id ?? null,
       instituicao_financeira: importacao.instituicao_financeira ?? boleto.instituicao_financeira ?? null,
       identificador_externo: identificador,
-      origem_boleto: "carne_pdf",
     }).eq("id", boletoId);
-    if (erroUpdateBoleto) return json({ erro: erroUpdateBoleto.message }, 500);
+    if (erroUpdateBoleto) return json({ erro: publicError(erroUpdateBoleto) }, 500);
 
     const { data: atualizada, error: erroUpdate } = await db.from("importacoes_boletos").update({
       status: "vinculado",
@@ -285,10 +354,10 @@ export async function adminCarnes(request: Request, env: Env): Promise<Response 
       carne_vinculado_id: importacao.carne_id,
       boleto_vinculado_id: boletoId,
     }).eq("id", id).select("*").single();
-    if (erroUpdate) return json({ erro: erroUpdate.message }, 500);
+    if (erroUpdate) return json({ erro: publicError(erroUpdate) }, 500);
 
     await db.from("logs_alteracoes").insert({
-      usuario: session.adminId,
+      usuario: atorFinanceiro ?? session.adminId,
       acao: "vinculou_boleto_importado",
       entidade: "clientes",
       entidade_id: importacao.cliente_id,
@@ -302,7 +371,7 @@ export async function adminCarnes(request: Request, env: Env): Promise<Response 
   if (ignorar && request.method === "POST") {
     const id = decodeURIComponent(ignorar[1]);
     const { data, error } = await db.from("importacoes_boletos").update({ status_vinculacao: "ignorado" }).eq("id", id).select("*").single();
-    if (error) return json({ erro: error.message }, 400);
+    if (error) return json({ erro: publicError(error) }, 400);
     return json({ importacao: data });
   }
 

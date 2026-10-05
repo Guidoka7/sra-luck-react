@@ -68,6 +68,16 @@ RD Station CRM → venda/negócio fechado → criação/atualização da cliente
 
 Evitar duplicidade por identificadores confiáveis, especialmente CPF e identificador externo do negócio.
 
+O RD Station é somente leitura: dados editáveis (nome, telefone, e-mail, valores, CPF, nascimento) são
+alterados apenas no Sra. Luck, nunca no CRM.
+
+**Excluir perfil (drawer do admin):** sem histórico financeiro/operacional, o cadastro é apagado; com
+histórico, é **arquivado** (`clientes.arquivado_em`, função `clientes_arquivar`, migration_077): some
+das áreas ativas, perde o acesso ao app e preserva parcelas, carnês, recebimentos e agenda para
+auditoria. Nos dois casos o **CPF fica livre** para um novo cadastro (a unicidade de CPF vale só entre
+clientes não arquivadas) e a venda do RD vinculada volta para "aguardando cadastro" no Sra. Luck. O login
+usa sempre o cadastro ativo mais recente do CPF.
+
 Guardar origem/campanha para relatórios e forecast.
 
 ## 6. Cobrança e parcelas
@@ -92,6 +102,32 @@ Estados devem representar a realidade operacional, por exemplo:
 - suspensa/realocada quando aplicável.
 
 O sistema deve preservar histórico em vez de apagar eventos relevantes.
+
+### Leitor de carnês (regra vigente 2026-09-23)
+
+O carnê do banco (PDF com texto, PDF escaneado, JPG/PNG; uma ou várias parcelas por folha) é lido
+**no computador da equipe**, sem IA paga e sem enviar o documento a terceiros: texto nativo do PDF,
+OCR local (tesseract.js, português) só nas páginas sem texto, parser determinístico por rótulos e
+posição, e validação cruzada com a linha digitável (dígitos verificadores FEBRABAN).
+
+- **Nunca inventar dado.** Campo sem evidência fica vazio, com confiança baixa, e o item exige
+  decisão humana. Sugestões (ex.: correção de OCR `O→0`, parcela provável 61/72 para um carnê
+  complementar impresso "1/12") ficam separadas do valor e só valem se a equipe aplicar.
+- **Confiança:** ALTA ≥ 0,95 · MÉDIA 0,80–0,9499 · BAIXA < 0,80. Mesmo com confiança alta,
+  nada é gravado sem "Confirmar importação".
+- **O carnê é uma sequência financeira:** faltantes, repetidas, datas fora da sequência mensal,
+  valores destoantes (inclusive erro de vírgula), total de parcelas conflitante, CPF inválido e
+  CPF/nome diferentes do cadastro viram alertas estruturados. CPF divergente exige confirmação
+  explícita.
+- **Importação:** criar parcela nova (`nao_pago`, origem `externo`, vencimento e valor
+  obrigatórios); anexar o boleto a parcela existente sem boleto; substituir o boleto (escolha
+  explícita, nunca em parcela paga ou em conferência); ou não importar. Anexar/substituir nunca
+  altera valor, vencimento, status ou origem da parcela. Tudo numa transação idempotente
+  (`carne_importar_parcelas`, migration 078); o mesmo arquivo (SHA-256) não é importado duas vezes
+  para a mesma cliente sem confirmação.
+- **Arquivos:** a folha inteira de cada parcela (com código de barras) vai para o bucket privado
+  `boletos-clientes` em `carnes/<cliente>/<sha256>/f<página>`; folhas lidas giradas são guardadas
+  em pé. O texto do OCR não é armazenado nem registrado em log; logs só têm contagens.
 
 ## 7. Comprovantes
 
@@ -204,17 +240,24 @@ No dia da assinatura, a cliente precisa cumprir a condição financeira definida
 
 ## 12. Liberação da agenda cirúrgica
 
-A regra vigente (2026-09-14) substitui a lógica anterior de 5 dias úteis.
+Regra vigente (2026-09-23), que substitui o texto anterior de "até 90 dias corridos" para a liberação:
 
-A janela só começa quando **termos assinados E quitação confirmada** existem — nenhum dos dois
-isoladamente inicia a contagem. A data-base é a mais recente entre os dois eventos.
-
-A partir da data-base, o prazo **máximo** é de **90 dias corridos**. Isso é um teto, não uma data
-automática: a liberação real pode ocorrer antes, conforme agenda disponível, planejamento
-financeiro e decisão operacional. A referência mensal (`configuracoes.meta_orcamento_mensal`,
-atualmente R$ 100.000) é só um alerta de capacidade para o planejamento, nunca uma trava.
-
-O prazo deve ser configurável/politicamente versionável; o valor atual é 90 dias corridos.
+- A janela só começa quando **termos assinados E quitação confirmada** existem — nenhum dos dois
+  isoladamente inicia a contagem. A data-base é a mais recente entre os dois eventos.
+- A agenda cirúrgica é liberada em **até 5 dias úteis** a partir da data-base (V46:
+  `worker/surgery-release.ts`, cron da migration_065), com extensão manual (+1/+3/+5 dias úteis) e
+  liberação antecipada pela equipe.
+- **Regra interna — intervalo mínimo:** depois de liberada, a cliente só pode escolher datas a partir
+  da **data que ela escolheu para a assinatura dos termos + 90 dias corridos**. Antes disso, todas as
+  datas aparecem para ela como **lotadas** (o app não explica o intervalo). Depois dele, aparecem as
+  datas realmente disponíveis.
+  - Configurável em `configuracoes.cirurgia_intervalo_minimo_dias` (padrão 90, entre 0 e 365).
+  - Implementação única: `agenda_data_minima_cirurgia` (calendário, via worker) e
+    `agenda_reservar_cirurgia_cliente` (trava no banco, erro `DATA_CIRURGIA_LOTADA`) — migration_076.
+  - Vale para a escolha feita pela cliente no app; a reserva feita pela equipe no admin
+    (`agenda_reservar_cirurgia`) não é limitada por esse intervalo.
+- A referência mensal (`configuracoes.meta_orcamento_mensal`, atualmente R$ 100.000) continua como
+  teto por carta de crédito na escolha da data (V46 §17).
 
 ## 13. Cirurgia
 
@@ -223,6 +266,8 @@ Fluxo:
 agenda cirúrgica liberada → cliente escolhe data disponível → confirmação → cirurgia agendada → posteriormente admin registra conclusão/realização.
 
 A agenda deve manter histórico e evitar dupla ocupação/conflitos.
+
+Após a cliente confirmar a data da cirurgia, essa etapa do app passa a ser somente leitura: exibe apenas a data cirúrgica, sem resumo dos termos e sem ação ou solicitação de alteração da cirurgia pela cliente.
 
 ## 14. Forecast / carteira futura
 
@@ -267,6 +312,21 @@ O sistema deve controlar:
 - prevenção de duplicidade/fraude.
 
 Catálogo configurável, com exemplos como kits, massagem, spa, nécessaire, vouchers e benefícios de parceiros.
+
+### Como a cliente ganha pontos (regra vigente 2026-09-23)
+
+Valores configuráveis em `clube_config` (admin → Clube → Pontuação); os valores atuais são:
+
+| Missão | Pontos | Quando credita |
+|---|---|---|
+| 1ª parcela paga | 50 + voucher de consulta | quando a parcela 1 passa para `pago` |
+| Parcela paga em dia | 10 por parcela | quando a parcela passa para `pago` com `data_pagamento <= data_vencimento` |
+| Indicação que fechou | 200 para quem indicou | quando a equipe marca a indicação como **Fechou** (vinculando o cadastro da indicada) **e** a indicada tem a 1ª parcela paga — o que acontecer por último efetiva o crédito |
+
+- Todo crédito é idempotente (uma vez por motivo + referência) e fica no extrato (`cliente_pontos_eventos`).
+- Uma cliente só pode ser a "venda" de uma única indicação; ninguém indica a si mesma; indicação já premiada não muda de status.
+- Voucher de consulta: liberado na 1ª parcela; a cliente pode solicitar a retirada e a equipe anexa o arquivo pelo admin, que fica disponível para ela no app.
+- Implementação: `supabase/migration_075_clube_missoes_indicacoes.sql`, `worker/clube.ts`, `src/components/cliente/clube/`, `src/app/admin/(painel)/clube/page.tsx`.
 
 ## 16. Colaboradores
 

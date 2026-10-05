@@ -1,23 +1,92 @@
 "use client";
 
-import { CalendarioAgendamento, DataDisponivel } from "@/components/cliente/CalendarioAgendamento";
+import { useState } from "react";
+import { toast } from "sonner";
+import { AgendaBloqueadaShell } from "@/components/cliente/AgendaBloqueadaShell";
+import { AgendaEtapasInterativas } from "@/components/cliente/AgendaEtapasInterativas";
+import { type DataDisponivel } from "@/components/cliente/CalendarioAgendamento";
 
-type Etapa = "percentual" | "levantamento";
+type Etapa = "percentual" | "elegivel" | "levantamento";
 
-function LockIcon({ clock=false }: { clock?: boolean }) {
-  if (clock) return <svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.25"><circle cx="9" cy="9" r="6.2"/><path d="M9 5.6V9l2.3 1.5"/></svg>;
-  return <svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.25"><rect x="3.8" y="8" width="10.4" height="7" rx="1.8"/><path d="M6.2 8V5.9a2.8 2.8 0 0 1 5.6 0V8"/></svg>;
-}
+type Props = {
+  percentual: number;
+  parcelasPagas?: number;
+  parcelasNecessarias: number | null;
+  datas: DataDisponivel[];
+  etapa?: Etapa;
+  onLiberacaoSolicitada?: () => void | Promise<void>;
+};
 
-export function AgendaBloqueadaPercentual({ percentual, parcelasNecessarias, datas, etapa = "percentual" }: { percentual:number; parcelasNecessarias:number|null; datas:DataDisponivel[]; etapa?:Etapa }) {
-  const levantamento=etapa==="levantamento";
-  return <section className="overflow-hidden rounded-[18px] border border-[#EFE4E1] bg-white shadow-[0_10px_26px_rgba(70,42,44,.07)]">
-    <div className="border-b px-[13px] py-3" style={{background:levantamento?"#FFF9F2":"#FFF7F7",borderColor:levantamento?"#F0E2C7":"#F0DDDD"}}>
-      <div className="flex items-start gap-[10px]"><span className="flex h-[29px] w-[29px] flex-none items-center justify-center rounded-[8px]" style={{background:levantamento?"#F8EEDB":"#F7E9EA",color:levantamento?"#A77A24":"#B65B67"}}><LockIcon clock={levantamento}/></span><div className="min-w-0"><div className="text-[8.5px] font-bold uppercase tracking-[.13em]" style={{color:levantamento?"#A77A24":"#B65B67"}}>Minha agenda</div><div className="pt-[2px] font-heading text-[15px] font-semibold leading-[1.25] text-[#7D2434]">{levantamento?"Estamos realizando seu levantamento financeiro":"Atinja o percentual mínimo para liberar sua agenda"}</div><div className="pt-[2px] text-[9.6px] font-light leading-[1.45] text-[#7E6867]">{levantamento?"Você já atingiu o percentual necessário. Estamos conferindo seus pagamentos para liberar a escolha da data.":<>Para liberar a escolha da data, você precisa atingir <b className="font-semibold text-[#7D2434]">{percentual}% das parcelas mínimas pagas</b>{parcelasNecessarias?` (${parcelasNecessarias} parcelas).`:"."}</>}</div></div></div>
-    </div>
-    <div className="relative min-h-[395px] p-[14px]">
-      <div className="pointer-events-none select-none opacity-[.38] blur-[3.2px]"><CalendarioAgendamento datas={datas} onConfirmar={()=>{}} confirmando={false} bloqueado /></div>
-      <div className="absolute inset-[14px] flex items-center justify-center"><div className="w-full max-w-[345px] rounded-[16px] bg-white/95 px-[18px] pb-[18px] pt-[25px] text-center shadow-[0_20px_48px_rgba(95,54,58,.14)]" style={{border:`1px solid ${levantamento?"#E8D1A5":"#E9D4B2"}`}}><div className="mx-auto flex h-[42px] w-[42px] items-center justify-center rounded-full" style={{background:levantamento?"#FBF1DD":"#F7EFED",color:levantamento?"#A77A24":"#8E3243"}}><LockIcon clock={levantamento}/></div><div className="pt-[13px] text-[8.5px] font-bold uppercase tracking-[.15em]" style={{color:levantamento?"#A77A24":"#B65B67"}}>{levantamento?"Levantamento financeiro":"Agenda bloqueada"}</div><div className="pt-[6px] font-heading text-[21px] font-semibold leading-[1.15] text-[#7D2434]">{levantamento?"Levantamento financeiro em andamento":"Agenda da assinatura dos termos"}</div><div className="px-[3px] pt-[9px] text-[11px] font-light leading-[1.55] text-[#7C6B68]">{levantamento?"Estamos realizando seu levantamento financeiro no prazo de até 5 dias úteis. Assim que a análise for concluída, a próxima etapa será liberada.":"Sua agenda permanece visível, porém bloqueada. Assim que você atingir o percentual necessário de pagamentos, iniciaremos seu levantamento financeiro."}</div><div className="mt-[13px] flex items-center justify-center gap-[7px] rounded-[10px] border px-[10px] py-[9px] text-[8.5px] font-semibold" style={levantamento?{background:"#FFF9EF",borderColor:"#EFD9AA",color:"#8E6420"}:{background:"#FFF6F6",borderColor:"#F0DDDD",color:"#8E3243"}}><LockIcon clock={levantamento}/>{levantamento?"Prazo estimado: até 5 dias úteis.":`Necessário atingir ${percentual}% das parcelas mínimas.`}</div></div></div>
-    </div>
-  </section>;
+/**
+ * V46 — regra crítica: atingir o percentual mínimo NÃO move a cliente para
+ * Levantamentos sozinho. A etapa "elegivel" (nova) é o estado intermediário
+ * onde ela já bateu a meta mas ainda não tocou no botão — só esse clique
+ * (POST /api/cliente/agenda/solicitar-liberacao) muda seu status_revisao_
+ * financeira e a move de fato para Levantamentos no admin.
+ */
+export function AgendaBloqueadaPercentual({ percentual, parcelasPagas = 0, parcelasNecessarias, datas, etapa = "percentual", onLiberacaoSolicitada }: Props) {
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const atual = etapa === "percentual" ? "percentual" : etapa === "elegivel" ? "percentual" : "levantamento";
+  const pagas = Math.max(0, Math.floor(parcelasPagas));
+  const meta = parcelasNecessarias ?? 0;
+  const resumo = etapa === "levantamento"
+    ? "Levantamento financeiro em andamento. Toque para acompanhar."
+    : etapa === "elegivel"
+      ? "Você atingiu o percentual mínimo. Toque no botão abaixo para solicitar a liberação financeira e iniciar o levantamento."
+      : meta > 0
+        ? pagas > 0
+          ? `Você já confirmou ${Math.min(pagas, meta)} de ${meta} parcelas necessárias para avançar.`
+          : `A etapa começa a preencher assim que a primeira das ${meta} parcelas necessárias for confirmada.`
+        : `Atinga o percentual mínimo de ${percentual}% do contrato para avançar.`;
+
+  async function solicitar() {
+    setEnviando(true);
+    setErro(null);
+    try {
+      const res = await fetch("/api/cliente/agenda/solicitar-liberacao", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.erro ?? "Não foi possível enviar sua solicitação.");
+      toast.success("Solicitação enviada. Nossa equipe vai iniciar o levantamento financeiro.");
+      await onLiberacaoSolicitada?.();
+    } catch (error) {
+      setErro(error instanceof Error ? error.message : "Não foi possível enviar sua solicitação.");
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  const destaque = etapa === "elegivel" ? (
+    <>
+      <span className="mx-auto flex h-[45px] w-[45px] items-center justify-center rounded-full bg-[#F0F7F1] text-[#3F7D5B] shadow-[0_4px_12px_rgba(63,125,91,.1)]" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="m5 10.4 3.2 3.1L15 6.6" /></svg>
+      </span>
+      <span className="block pt-[10px] text-[8.5px] font-bold uppercase tracking-[.13em] text-[#3F7D5B]">Meta atingida</span>
+      <span className="block pt-[3px] font-heading text-[20px] font-semibold leading-[1.15] text-[#7D2434]">Solicite a liberação</span>
+      <span className="block px-1 pt-[6px] text-[10.5px] font-light leading-[1.45] text-[#5E6B62]">
+        Você já confirmou as parcelas necessárias. Solicite a liberação financeira para que nossa equipe inicie o levantamento.
+      </span>
+      {erro && <span role="alert" className="block pt-[6px] text-[9.7px] text-[#8F2A25]">{erro}</span>}
+      <button
+        type="button"
+        onClick={() => void solicitar()}
+        disabled={enviando}
+        aria-busy={enviando}
+        className="mt-[12px] w-full rounded-[11px] bg-[#3F7D5B] px-[13px] py-[11px] text-[11px] font-medium text-white shadow-[0_8px_18px_rgba(63,125,91,.22)] disabled:opacity-50"
+      >
+        {enviando ? "Enviando..." : "Solicitar liberação financeira"}
+      </button>
+    </>
+  ) : undefined;
+
+  return (
+    <AgendaBloqueadaShell datas={datas} etapa={etapa === "levantamento" ? 2 : 1} resumo={resumo} destaque={destaque}>
+      <AgendaEtapasInterativas
+        atual={atual}
+        percentual={percentual}
+        parcelasPagas={pagas}
+        parcelasNecessarias={parcelasNecessarias}
+      />
+    </AgendaBloqueadaShell>
+  );
 }
