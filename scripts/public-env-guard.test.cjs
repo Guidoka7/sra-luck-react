@@ -13,3 +13,9 @@ test('legacy JWTs must have the public anon role',()=>{
   assert.throws(()=>assertPublicEnv({VITE_SUPABASE_ANON_KEY:make('service_role')}));
   assert.throws(()=>assertPublicEnv({NEXT_PUBLIC_SUPABASE_ANON_KEY:make('authenticated')}));
 });
+
+test('Vercel public metadata is reviewed, authentication tokens stay private',()=>{
+ assert.doesNotThrow(()=>assertPublicEnv({VITE_VERCEL_ENV:'preview',NEXT_PUBLIC_VERCEL_URL:'example.vercel.app'}));
+ assert.throws(()=>assertPublicEnv({VITE_VERCEL_OIDC_TOKEN:'secret'}));
+ assert.throws(()=>assertPublicEnv({NEXT_PUBLIC_VERCEL_AUTOMATION_BYPASS_SECRET:'secret'}));
+});
