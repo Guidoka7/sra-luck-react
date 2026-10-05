@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { BarChart3, Database, Maximize2, X } from 'lucide-react';
 import { PBIX_REPORT, type ReportPage, type ReportVisual } from './report-contract';
 import { COMMERCIAL_CAPTURE, PBIX_HISTORY, historicalMetricFor, historyStatsForPage } from './pbix-history';
@@ -25,24 +25,75 @@ function Kpi({visual,pageLabel}:{visual:ReportVisual;pageLabel:string}) {
 const percent=(value:number,total:number)=>total?value/total*100:0;
 const percentText=(value:number)=>`${value.toFixed(1).replace('.',',')}%`;
 
+function RadialMetric({label,value,caption}:{label:string;value:number;caption:string}) {
+ const clamped=Math.max(0,Math.min(100,value));
+ return <article className={extra.radialMetric}>
+  <div className={extra.radialRing} style={{'--rate':`${clamped*3.6}deg`} as CSSProperties}><div><strong>{percentText(value)}</strong><span>{caption}</span></div></div>
+  <h5>{label}</h5>
+ </article>;
+}
+
 function CommercialHistoryCharts() {
  const max=Math.max(...COMMERCIAL_CAPTURE.funnel.map(point=>point.value));
  const rates=[
-  {label:'Lead → reunião agendada',value:percent(COMMERCIAL_CAPTURE.scheduled,COMMERCIAL_CAPTURE.leads)},
-  {label:'Agendada → realizada',value:percent(COMMERCIAL_CAPTURE.realized,COMMERCIAL_CAPTURE.scheduled)},
-  {label:'Realizada → venda',value:percent(COMMERCIAL_CAPTURE.sales,COMMERCIAL_CAPTURE.realized)},
-  {label:'Lead → venda',value:percent(COMMERCIAL_CAPTURE.sales,COMMERCIAL_CAPTURE.leads)},
+  {label:'Lead → agendamento',value:percent(COMMERCIAL_CAPTURE.scheduled,COMMERCIAL_CAPTURE.leads),caption:'qualificação'},
+  {label:'Agendamento → comparecimento',value:percent(COMMERCIAL_CAPTURE.realized,COMMERCIAL_CAPTURE.scheduled),caption:'presença'},
+  {label:'Reunião → venda',value:percent(COMMERCIAL_CAPTURE.sales,COMMERCIAL_CAPTURE.realized),caption:'fechamento'},
+  {label:'Lead → venda',value:percent(COMMERCIAL_CAPTURE.sales,COMMERCIAL_CAPTURE.leads),caption:'conversão total'},
  ];
+ const typeRows=COMMERCIAL_CAPTURE.byType;
  return <>
-  <section className={extra.analysisSection} aria-labelledby="commercial-history-analysis"><header className={extra.sectionHeading}><div><span>ANÁLISES</span><h3 id="commercial-history-analysis">Visão analítica</h3></div><p>Valores do Comercial recuperados do PBIX, em vez de placeholders.</p></header>
-   <div className={extra.organizedGrid}>
-    <section className={extra.historyPanel}><header><div><h4>Funil comercial</h4><p>Volume por etapa no recorte histórico</p></div><strong>{COMMERCIAL_CAPTURE.sales} vendas</strong></header><div className={extra.barChart}>{COMMERCIAL_CAPTURE.funnel.map(point=><div className={extra.barRow} key={point.label}><div><span>{point.label}</span><b>{point.value.toLocaleString('pt-BR')}</b></div><div className={extra.barTrack}><i style={{width:`${Math.max(2,point.value/max*100)}%`}}/></div></div>)}</div></section>
-    <section className={extra.historyPanel}><header><div><h4>Eficiência do funil</h4><p>Taxas calculadas a partir dos indicadores recuperados</p></div><strong>{percentText(percent(COMMERCIAL_CAPTURE.sales,COMMERCIAL_CAPTURE.realized))}</strong></header><div className={extra.barChart}>{rates.map(rate=><div className={extra.barRow} key={rate.label}><div><span>{rate.label}</span><b>{percentText(rate.value)}</b></div><div className={extra.barTrack}><i style={{width:`${Math.max(2,rate.value)}%`}}/></div></div>)}</div></section>
+  <section className={extra.analysisSection} aria-labelledby="commercial-history-analysis">
+   <header className={extra.sectionHeading}><div><span>ANÁLISES</span><h3 id="commercial-history-analysis">Jornada comercial</h3></div><p>Visualização redesenhada sobre os valores históricos já recuperados do PBIX.</p></header>
+   <div className={extra.signatureGrid}>
+    <section className={`${extra.signaturePanel} ${extra.funnelPanel}`}>
+     <header className={extra.signatureHeader}><div><span>01</span><div><h4>Funil de aquisição</h4><p>Redução de volume entre cada etapa</p></div></div><strong>{COMMERCIAL_CAPTURE.sales} vendas</strong></header>
+     <div className={extra.funnelVisual}>
+      {COMMERCIAL_CAPTURE.funnel.map((point,index)=>{
+       const previous=index===0?null:COMMERCIAL_CAPTURE.funnel[index-1];
+       const conversion=previous?percent(point.value,previous.value):100;
+       return <div className={extra.funnelStepWrap} key={point.label}>
+        {previous&&<div className={extra.funnelConversion}><span>{percentText(conversion)}</span><i/></div>}
+        <div className={extra.funnelStep} style={{width:`${Math.max(34,point.value/max*100)}%`}}>
+         <span>{point.label}</span><strong>{point.value.toLocaleString('pt-BR')}</strong><small>{index===0?'base de entrada':`${percentText(point.value/COMMERCIAL_CAPTURE.leads*100)} dos leads`}</small>
+        </div>
+       </div>;
+      })}
+     </div>
+    </section>
+
+    <section className={`${extra.signaturePanel} ${extra.radialPanel}`}>
+     <header className={extra.signatureHeader}><div><span>02</span><div><h4>Eficiência da jornada</h4><p>Taxas críticas do processo comercial</p></div></div><strong>{percentText(percent(COMMERCIAL_CAPTURE.sales,COMMERCIAL_CAPTURE.realized))}</strong></header>
+     <div className={extra.radialGrid}>{rates.map(rate=><RadialMetric key={rate.label} {...rate}/>)}</div>
+     <div className={extra.radialInsight}><span>Maior retenção</span><strong>{percentText(Math.max(...rates.map(rate=>rate.value)))}</strong><small>Lead → agendamento</small></div>
+    </section>
    </div>
   </section>
 
-  <section className={extra.analysisSection} aria-labelledby="commercial-type-analysis"><header className={extra.sectionHeading}><div><span>DETALHAMENTO</span><h3 id="commercial-type-analysis">Conversão por tipo de agendamento</h3></div><p>Presencial e Online vieram do detalhamento visível do PBIX; o restante fecha o total geral.</p></header>
-   <div className={extra.historyTableWrap}><table className={extra.historyTable}><thead><tr><th>Tipo</th><th>Reuniões agendadas</th><th>Realizadas</th><th>Vendas</th><th>Conversão realizada → venda</th></tr></thead><tbody>{COMMERCIAL_CAPTURE.byType.map(row=><tr key={row.label}><th scope="row">{row.label}</th><td>{row.scheduled}</td><td>{row.realized}</td><td>{row.sales}</td><td><div className={extra.inlineRate}><span><i style={{width:`${percent(row.sales,row.realized)}%`}}/></span><b>{percentText(percent(row.sales,row.realized))}</b></div></td></tr>)}</tbody><tfoot><tr><th>Total geral</th><td>{COMMERCIAL_CAPTURE.scheduled}</td><td>{COMMERCIAL_CAPTURE.realized}</td><td>{COMMERCIAL_CAPTURE.sales}</td><td>{percentText(percent(COMMERCIAL_CAPTURE.sales,COMMERCIAL_CAPTURE.realized))}</td></tr></tfoot></table></div>
+  <section className={extra.analysisSection} aria-labelledby="commercial-type-analysis">
+   <header className={extra.sectionHeading}><div><span>DETALHAMENTO</span><h3 id="commercial-type-analysis">Performance por modalidade</h3></div><p>Comparação visual de agendamento, comparecimento e fechamento.</p></header>
+   <div className={extra.modeComparison}>
+    {typeRows.map((row,index)=>{
+     const showAccent=row.label==='Presencial'||row.label==='Online';
+     const attendance=percent(row.realized,row.scheduled);
+     const closing=percent(row.sales,row.realized);
+     return <article className={`${extra.modeCard} ${showAccent?extra.modeCardPrimary:extra.modeCardMuted}`} key={row.label}>
+      <header><div><span>{String(index+1).padStart(2,'0')}</span><h4>{row.label}</h4></div><strong>{percentText(closing)}</strong></header>
+      <div className={extra.modeFlow}>
+       <div><span>Agendadas</span><strong>{row.scheduled}</strong></div><i/><div><span>Realizadas</span><strong>{row.realized}</strong></div><i/><div><span>Vendas</span><strong>{row.sales}</strong></div>
+      </div>
+      <div className={extra.modeBars}>
+       <div><span>Comparecimento</span><b>{percentText(attendance)}</b><i><em style={{width:`${attendance}%`}}/></i></div>
+       <div><span>Fechamento</span><b>{percentText(closing)}</b><i><em style={{width:`${closing}%`}}/></i></div>
+      </div>
+     </article>;
+    })}
+   </div>
+   <div className={extra.commercialSummaryStrip}>
+    <div><span>Conversão reunião → venda</span><strong>{percentText(percent(COMMERCIAL_CAPTURE.sales,COMMERCIAL_CAPTURE.realized))}</strong></div>
+    <div><span>Valor vendido</span><strong>R$ {COMMERCIAL_CAPTURE.salesValue.toLocaleString('pt-BR')}</strong></div>
+    <div><span>Ticket médio</span><strong>R$ {(COMMERCIAL_CAPTURE.salesValue/COMMERCIAL_CAPTURE.sales).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}</strong></div>
+   </div>
    <p className={extra.captureNote}>Recorte Comercial capturado em {COMMERCIAL_CAPTURE.capturedAt}. {COMMERCIAL_CAPTURE.periodLabel}.</p>
   </section>
  </>;
