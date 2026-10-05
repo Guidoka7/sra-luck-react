@@ -8,7 +8,7 @@ import type { BuilderBreakpoint, BuilderDocument, BuilderFrame, BuilderGitStatus
 import "./dev-builder.css";
 
 const DRAFT_KEY = "sra-luck:dev-builder:draft:v1";
-const publishedSeed = publishedJson as BuilderDocument;
+const publishedSeed = publishedJson as unknown as BuilderDocument;
 const BREAKPOINTS: BuilderBreakpoint[] = ["mobile", "tablet", "desktop"];
 
 const clone = (doc: BuilderDocument) => JSON.parse(JSON.stringify(doc)) as BuilderDocument;
