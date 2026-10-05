@@ -2,7 +2,7 @@ import { type CSSProperties } from 'react';
 import { Database } from 'lucide-react';
 import { PBIX_REPORT, type ReportPage, type ReportVisual } from './report-contract';
 import { COMMERCIAL_CAPTURE, PBIX_HISTORY, historicalMetricFor, historyStatsForPage } from './pbix-history';
-import { SDR_QUALITY_CAPTURE, SELLER_AUXILIARY_CAPTURE } from './pbix-role-breakdowns';
+import { PBIX_SDR_ROSTER, SDR_QUALITY_CAPTURE, SELLER_AUXILIARY_CAPTURE } from './pbix-role-breakdowns';
 import extra from './PbixWorkspace.module.css';
 import commercial from './CommercialPbix.module.css';
 import insights from './CommercialInsights.module.css';
@@ -108,8 +108,8 @@ function ModeComparison() {
 function SdrPerformanceTable() {
  return <div className={insights.section}>
   <div className={insights.roleTabs}><span>SDR (Tabela)</span><span>Online</span><span>Presencial</span><span>Sem SDR</span></div>
-  <div className={insights.roleTableWrap}><table className={insights.roleTable}><thead><tr><th>SDR</th><th>Leads</th><th>Reunião Agendada</th><th>% Agendada</th><th>Reunião Realizada</th><th>% Realizada</th><th>Vendas</th><th>% Vendas</th></tr></thead><tbody><tr><td className={insights.pendingCell} colSpan={8}>O PBIX possui esta quebra por <b>SDR (Tabela)</b>, mas as linhas individuais ainda não foram recuperadas do snapshot estático. Não repetimos o total em cada SDR para não fabricar performance.</td></tr></tbody></table></div>
-  <p className={insights.sourceNote}>A estrutura individual está preservada e pronta para receber as linhas por SDR. O bloco de atribuição acima mostra a lacuna real encontrada no PBIX enquanto os dados por pessoa não estão disponíveis.</p>
+  <div className={insights.roleTableWrap}><table className={insights.roleTable}><thead><tr><th>SDR</th><th>Leads</th><th>Reunião Agendada</th><th>% Agendada</th><th>Reunião Realizada</th><th>% Realizada</th><th>Vendas</th><th>% Vendas</th></tr></thead><tbody>{PBIX_SDR_ROSTER.map(name=><tr key={name}><th>{name}</th><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>)}<tr><th>Sem SDR</th><td>{SDR_QUALITY_CAPTURE.leadsWithoutSdr}</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div>
+  <p className={insights.sourceNote}>Os nomes acima são a lista de SDR reconhecida pela própria regra <b>SDR Final</b> do PBIX. As métricas individuais ainda não foram extraídas; por isso ficam vazias em vez de repetir o total para cada pessoa. O recorte de auditoria comprovou {SDR_QUALITY_CAPTURE.leadsWithoutSdr} de {SDR_QUALITY_CAPTURE.leads} leads sem SDR aparente.</p>
  </div>;
 }
 
@@ -177,7 +177,7 @@ function CommercialPbixLayout() {
    </section>
 
    <section className={commercial.pbixSection}>
-    <SectionHeader eyebrow="SDR" title="PRÉ - VENDAS - PERFORMANCE DOS SDR 1" description="A tabela volta a ter a estrutura por pessoa do PBIX; não substituímos linhas individuais por um total enganoso." right="SDR (Tabela)"/>
+    <SectionHeader eyebrow="SDR" title="PRÉ - VENDAS - PERFORMANCE DOS SDR 1" description="A separação agora segue a lista de SDR reconhecida pelo modelo do PBIX, sem transformar o consolidado em resultado individual." right={`${PBIX_SDR_ROSTER.length} SDRs`}/>
     <SdrPerformanceTable/>
    </section>
 
