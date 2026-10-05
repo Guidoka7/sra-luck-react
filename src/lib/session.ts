@@ -41,19 +41,24 @@ export async function criarTokenSessao(clienteId: string): Promise<string> {
 export async function verificarTokenSessao(
   token: string | undefined
 ): Promise<ClienteSessionPayload | null> {
-  if (!token) return null;
-  const [payloadStr, signature] = token.split(".");
+  if (!token || token.length > 8192) return null;
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [payloadStr, signature] = parts;
   if (!payloadStr || !signature) return null;
 
   const expected = await hmac(payloadStr);
-  if (expected !== signature) return null;
+  if (expected.length !== signature.length) return null;
+  let mismatch = 0;
+  for (let i = 0; i < expected.length; i++) mismatch |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
+  if (mismatch !== 0) return null;
 
   try {
     const payload = JSON.parse(
       Buffer.from(payloadStr, "base64url").toString("utf-8")
     ) as ClienteSessionPayload;
-    const idadeMs = Date.now() - payload.iat;
-    if (idadeMs > MAX_AGE_SECONDS * 1000) return null;
+    const now = Date.now();
+    if (typeof payload.clienteId !== "string" || !payload.clienteId || !Number.isFinite(payload.iat) || payload.iat <= 0 || payload.iat > now + 300_000 || now - payload.iat > MAX_AGE_SECONDS * 1000) return null;
     return payload;
   } catch {
     return null;
