@@ -44,3 +44,63 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 public/vendor/ocr/
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.js
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+/dist/
+
+# Cloudflare Workers local state
+/.wrangler/
+
+# legacy frontend build/dependencies
+/frontend/
+
+# netlify
+/.netlify
+
+# misc
+.DS_Store
+*.pem
+tsconfig.tsbuildinfo
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# env files (segredos — nunca versionar)
+.env
+.env*.local
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# Security: all environment files and local credentials are private.
+.env*
+!.env.example
+!.env.local.example
+!.env.*.example
+.dev.vars*
+*.key
+*.p12
+*.pfx
+*.jks
+credentials.json
+service-account*.json
+gitleaks-report.*

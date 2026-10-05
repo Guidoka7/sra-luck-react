@@ -16,11 +16,15 @@
     "test": "vitest run",
     "notificacoes": "node scripts/notificacoes-cron.mjs",
     "gerar-vapid": "node scripts/gerar-vapid.mjs",
-    "predev": "node scripts/copiar-ocr.mjs"
+    "predev": "node scripts/copiar-ocr.mjs",
+    "security:repository": "node scripts/repository-security.cjs",
+    "test:braces": "node --test scripts/braces-security.test.cjs",
+    "test:public-env": "node --test scripts/public-env-guard.test.cjs",
+    "test:session": "node --test scripts/session-security.test.cjs"
   },
   "dependencies": {
     "@block65/webcrypto-web-push": "2.0.0",
-    "@supabase/supabase-js": "^2.45.4",
+    "@supabase/supabase-js": "2.117.2",
     "@tesseract.js-data/por": "^1.0.0",
     "clsx": "^2.1.1",
     "date-fns": "^3.6.0",
@@ -43,12 +47,17 @@
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^5.0.4",
     "autoprefixer": "^10.4.19",
-    "postcss": "^8.4.38",
+    "postcss": "8.5.29",
     "tailwindcss": "^3.4.4",
     "typescript": "^5.5.2",
-    "vite": "^7.1.5",
-    "vitest": "^2.1.9",
+    "vite": "7.3.6",
+    "vitest": "4.1.11",
     "wrangler": "^4.36.0",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "braces": "file:vendor/sra-luck-braces-hardened-1.0.0.tgz",
+    "fill-range": "7.1.1"
+  },
+  "overrides": {
+    "braces": "$braces"
   }
 }
