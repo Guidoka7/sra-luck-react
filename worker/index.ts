@@ -12,6 +12,7 @@ import { adminNotificacoes } from "./admin-notificacoes";
 import { adminFinance } from "./admin-finance";
 import { adminReports } from "./admin-reports";
 import { adminRelatorios } from "./admin-relatorios";
+import { adminBi } from "./admin-bi";
 import { adminSurgeryFlow } from "./admin-surgery-flow";
 import { monitoramentoErros } from "./monitoramento-erros";
 import { creditOpsApi } from "./credit-ops";
@@ -370,6 +371,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
   if (finance) return finance;
   const reports = await adminReports(request, env);
   if (reports) return reports;
+  const bi = await adminBi(request, env);
+  if (bi) return bi;
   const relatorios = await adminRelatorios(request, env);
   if (relatorios) return relatorios;
   const parcelas = await adminParcelas(request, env);

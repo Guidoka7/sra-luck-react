@@ -21,6 +21,7 @@ const NAV_OPERACAO = [
 ];
 
 const NAV_GESTAO = [
+  { href: "/admin/power-bi", label: "Power BI", icon: "▥" },
   { href: "/admin/previsoes", label: "Previsões", icon: "↗" },
   { href: "/admin/relatorios", label: "Relatórios", icon: "▥" },
   { href: "/admin/configuracoes", label: "Configurações", icon: "⚙" },

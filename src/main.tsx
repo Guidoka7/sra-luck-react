@@ -28,6 +28,7 @@ const AgendaAdminPage = lazy(() => import("./app/admin/(painel)/agenda/page"));
 const ClientesPage = lazy(() => import("./app/admin/(painel)/clientes/page"));
 const FinanceiroPage = lazy(() => import("./app/admin/(painel)/financeiro/page"));
 const FinanceiroAvancado = lazy(() => import("./features/financeiro/AdminFinanceiro"));
+const PowerBiPage = lazy(() => import("./features/bi/AdminBi"));
 const RelatoriosPage = lazy(() => import("./app/admin/(painel)/relatorios/page"));
 
 function CarregandoRota() {
@@ -56,6 +57,7 @@ function AdminRoute({ path }: { path: string }) {
   else if (path.startsWith("/admin/clientes")) conteudo = <ClientesPage />;
   else if (path.startsWith("/admin/financeiro/avancado")) conteudo = <FinanceiroAvancado />;
   else if (path.startsWith("/admin/financeiro")) conteudo = <FinanceiroPage />;
+  else if (path.startsWith("/admin/power-bi")) conteudo = <PowerBiPage />;
   else if (path.startsWith("/admin/relatorios")) conteudo = <RelatoriosPage />;
   else if (path.startsWith("/admin/equipe")) conteudo = <AdminWorkspace />;
   else if (path.startsWith("/admin/integracoes")) conteudo = <AdminWorkspace />;
@@ -97,9 +99,7 @@ function App() {
     return (
       <SessionGate audience="admin">
         <AdminAppearanceBootstrap />
-        <AdminLayout>
-          <AdminRoute path={path} />
-        </AdminLayout>
+        {path.startsWith("/admin/power-bi") ? <AdminRoute path={path} /> : <AdminLayout><AdminRoute path={path} /></AdminLayout>}
       </SessionGate>
     );
   }

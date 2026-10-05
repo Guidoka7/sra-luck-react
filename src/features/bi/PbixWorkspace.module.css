@@ -1,0 +1,33 @@
+.legacyLink { margin: 15px 6px; color: var(--bi-accent); font-size: 11px; text-decoration: none; }
+.savedViews { margin: 8px 6px; color: var(--bi-muted); font-size: 11px; }
+.savedViews summary { cursor: pointer; }
+.savedViews>div { display: flex; justify-content: space-between; margin-top: 8px; gap: 6px; }
+.tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--bi-line); margin-bottom: 18px; }
+.tabs button { padding: 10px 14px; border-radius: 0; border-bottom: 2px solid transparent; }
+.tabs button[aria-selected=true] { border-bottom-color: var(--bi-accent); color: var(--bi-accent); font-weight: 650; }
+.dependencyNotice,.errorNotice { padding: 12px 15px; background: var(--bi-notice); color: var(--bi-notice-ink); border: 1px solid var(--bi-line); margin: 12px 0; font-size: 12px; }
+.errorNotice { display: flex; gap: 10px; align-items: center; }
+.filterForm { display: grid; gap: 12px; }
+.filterForm label,.modal label,.recordToolbar label { display: grid; gap: 5px; font-size: 11px; color: var(--bi-muted); }
+.filterForm input,.filterForm select,.modal input,.recordToolbar select { width: 100%; min-height: 33px; padding: 5px 8px; border: 1px solid var(--bi-line); border-radius: 4px; color: var(--bi-ink); background: var(--bi-surface); font: inherit; color-scheme: inherit; }
+.calendarFilters { display: grid; grid-template-columns: 1.2fr 1fr .8fr; gap: 6px; }
+.primaryButton { background: var(--bi-selected) !important; color: var(--bi-accent) !important; padding: 9px 14px; border: 1px solid var(--bi-line) !important; }
+.recordToolbar { padding: 12px 18px; display: flex; align-items: end; gap: 18px; border-bottom: 1px solid var(--bi-line); }
+.recordToolbar label { min-width: 170px; }
+.recordToolbar>span,.smallNote { font-size: 11px; color: var(--bi-muted); }
+.pagination { padding: 12px 18px; display: flex; gap: 16px; justify-content: space-between; align-items: center; border-top: 1px solid var(--bi-line); }
+.smallNote { padding: 0 18px 14px; }
+.recordsTable tbody td:not([colspan]) { padding: 9px 12px; height: auto; min-width: 100px; vertical-align: top; text-align: left; font-size: 11px; color: var(--bi-ink); border-bottom: 1px solid var(--bi-line); }
+.detailLink { margin-top: 18px; padding: 10px 14px; border: 1px solid var(--bi-line) !important; }
+.modalBackdrop { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 25px; background: rgb(0 0 0 / .48); }
+.modal { position: relative; width: min(620px,100%); max-height: 85dvh; overflow: auto; padding: 28px; border: 1px solid var(--bi-line); border-radius: 8px; background: var(--bi-surface); color: var(--bi-ink); box-shadow: 0 18px 60px rgb(0 0 0 / .2); }
+.modal h2 { font-size: 20px; margin-right: 25px; }
+.modal p { color: var(--bi-muted); font-size: 12px; }
+.modal form { display: grid; gap: 16px; margin-top: 20px; }
+.modal form>div { display: flex; justify-content: end; gap: 12px; }
+.largeModal { width: min(1100px,100%); padding-top: 45px; }
+.closeModal { position: absolute; top: 10px; right: 10px; min-height: 30px; min-width: 30px; }
+.recordDetails { display: grid; gap: 10px; font-size: 12px; }
+.recordDetails>div { display: grid; grid-template-columns: 150px minmax(0,1fr); gap: 12px; border-bottom: 1px solid var(--bi-line); padding-bottom: 10px; }
+.recordDetails dt { color: var(--bi-muted); }.recordDetails dd { margin: 0; overflow-wrap: anywhere; }
+@media(max-width:700px) { .recordToolbar { align-items: stretch; flex-direction: column; gap: 8px; }.modalBackdrop { padding: 12px; }.modal { padding: 20px; }.recordDetails>div { grid-template-columns: 1fr; gap: 3px; }.tabs button { font-size: 11px; }.pagination { gap: 5px; font-size: 10px; } }

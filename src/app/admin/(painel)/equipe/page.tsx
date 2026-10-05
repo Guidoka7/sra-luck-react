@@ -20,6 +20,7 @@ const CARGOS: Array<{ value: Cargo; label: string; descricao: string; area: stri
 ];
 
 const PERMISSOES_DISPONIVEIS: Array<{ chave: string; label: string }> = [
+  { chave: "relatorios.visualizar", label: "Consultar Power BI" },
   { chave: "clientes.alterar_status_contrato", label: "Alterar status de contrato" },
   { chave: "clientes.excluir", label: "Excluir perfil de cliente" },
   { chave: "financeiro.baixa_manual", label: "Registrar baixa manual" },

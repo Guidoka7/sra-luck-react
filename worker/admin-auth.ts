@@ -40,6 +40,7 @@ export const PERMISSOES_ADMIN = {
   FINANCEIRO_VALIDAR_COMPROVANTE: "financeiro.validar_comprovante",
   INTEGRACOES_GERENCIAR_CREDENCIAIS: "integracoes.gerenciar_credenciais",
   EQUIPE_GERENCIAR: "equipe.gerenciar",
+  RELATORIOS_VISUALIZAR: "relatorios.visualizar",
   RELATORIOS_EXPORTAR: "relatorios.exportar",
 } as const;
 
