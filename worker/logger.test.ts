@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pseudonymizeActorId, sanitizeLogValue } from "./logger";
+import { getRequestId, herdarRequestId, pseudonymizeActorId, sanitizeLogValue } from "./logger";
 
 describe("observability logger", () => {
   it("redige PII e segredos inclusive em objetos aninhados", () => {
@@ -20,6 +20,21 @@ describe("observability logger", () => {
     expect(JSON.stringify(sanitized)).not.toContain("123.456.789-00");
     expect(JSON.stringify(sanitized)).not.toContain("ana@example.com");
     expect(JSON.stringify(sanitized)).not.toContain("abcdefghijklmnop");
+  });
+
+  it("preserva UUIDs (requestId, jobId, transaction_uuid) e continua redigindo PII ao redor", () => {
+    const id = "53413ac6-3dc8-4f53-9784-abb123456781";
+    const sanitized = sanitizeLogValue({ requestId: id, transactionRef: id, mensagem: `id ${id} tel 61 99999-0000` }) as any;
+    expect(sanitized.requestId).toBe(id);
+    expect(sanitized.transactionRef).toBe(id);
+    expect(sanitized.mensagem).not.toContain("99999-0000");
+  });
+
+  it("requisição reconstruída mantém o requestId da original", () => {
+    const original = new Request("https://app.teste/api/x", { method: "POST", body: "{}" });
+    const id = getRequestId(original);
+    const reconstruida = herdarRequestId(original, new Request(original, { body: "{}" }));
+    expect(getRequestId(reconstruida)).toBe(id);
   });
 
   it("pseudonimiza o mesmo ator de forma estável sem expor o id original", async () => {

@@ -4,7 +4,9 @@ import { getCookie, verificarTokenAdmin } from "./session";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { atualizarCatalogoCrm } from "./crm-catalogo";
 import { listarNegociacoesDoFunil } from "./crm-origem-geral";
-import { descartarRevisao, importarCrm, importarDoWebhook, importarMesmoAssim, itensDaImportacao, listarImportacoes, opcoesCrm, revisarEmLote, usarPerfilDaDuplicata, type AcaoRevisaoLote } from "./crm-importacao";
+import { descartarRevisao, importarCrm, importarMesmoAssim, itensDaImportacao, listarImportacoes, opcoesCrm, ORCAMENTO_RODADA_MS, revisarEmLote, usarPerfilDaDuplicata, type AcaoRevisaoLote } from "./crm-importacao";
+import { createLogger, requestLogger } from "./logger";
+import { receberEventoWebhookRd } from "./rd-webhook-fila";
 
 const RD_CRM_BASE = "https://api.rd.services/crm/v2";
 const RD_OAUTH_TOKEN = "https://api.rd.services/oauth2/token";
@@ -248,12 +250,12 @@ async function tokenRequest(env: Env, params: Record<string, string>) {
   const clientSecret = await rdCredentialConfiguracao(env, "client_secret");
   if (!clientId || !clientSecret) throw new Error("RD_OAUTH_CLIENT_NOT_CONFIGURED");
   const body = new URLSearchParams({ client_id: clientId, client_secret: clientSecret, ...params });
-  const response = await fetch(RD_OAUTH_TOKEN, {
+  const response = await fetchRd(RD_OAUTH_TOKEN, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,
   });
-  const data = await response.json().catch(() => ({})) as Json;
+  const data = await lerJsonRd(response);
   if (!response.ok) throw new Error(`RD_OAUTH_HTTP_${response.status}`);
   return data;
 }
@@ -300,8 +302,37 @@ async function accessToken(env: Env) {
 const RD_INTERVALO_MS = typeof process !== "undefined" && process.env?.VITEST ? 0 : 650;
 const RD_TENTATIVAS_429 = 2;
 const RD_ESPERA_MAX_MS = 30_000;
+/**
+ * Prazo de cada chamada ao RD. Sem ele, uma conexão que não respondia segurava a função até a
+ * hospedagem matá-la (300 s). Timeout e rede viram códigos RD_* (transitórios para quem chama).
+ */
+export const RD_TIMEOUT_MS = 20_000;
 let rdProximaVez = 0;
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const estourouPrazo = (erro: unknown) => erro instanceof Error && (erro.name === "TimeoutError" || erro.name === "AbortError");
+
+export async function fetchRd(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(RD_TIMEOUT_MS) });
+  } catch (erro) {
+    throw new Error(estourouPrazo(erro) ? "RD_TIMEOUT" : "RD_REDE_INDISPONIVEL");
+  }
+}
+
+/**
+ * Corpo da resposta do RD. O prazo também vale para a leitura do corpo: um corpo cortado no meio não
+ * pode virar "{}" (seria lido como página vazia e encerraria o funil antes da hora). Corpo que não é
+ * JSON continua virando {} como antes.
+ */
+async function lerJsonRd(response: Response): Promise<Json> {
+  try {
+    return await response.json() as Json;
+  } catch (erro) {
+    if (estourouPrazo(erro)) throw new Error("RD_TIMEOUT");
+    return {};
+  }
+}
 
 /** Reserva a próxima vez livre para chamar o RD (chamadas paralelas ficam em fila). */
 async function vezDoRd() {
@@ -325,7 +356,7 @@ export async function rdGet(env: Env, path: string): Promise<Json> {
   if (!token) throw new Error("RD_ACCESS_TOKEN_MISSING");
   const executar = async (access: string) => {
     await vezDoRd();
-    return fetch(`${RD_CRM_BASE}${path}`, {
+    return fetchRd(`${RD_CRM_BASE}${path}`, {
       method: "GET",
       headers: { Authorization: `Bearer ${access}`, Accept: "application/json" },
     });
@@ -341,7 +372,7 @@ export async function rdGet(env: Env, path: string): Promise<Json> {
     token = await tokenApos401(env, token);
     response = await executar(token);
   }
-  const data = await response.json().catch(() => ({})) as Json;
+  const data = await lerJsonRd(response);
   if (!response.ok) throw new Error(`RD_HTTP_${response.status}`);
   return data;
 }
@@ -350,7 +381,7 @@ async function rdWebhookRequest(env: Env, method: "GET" | "POST" | "PUT", path: 
   if (!path.startsWith("/webhooks")) throw new Error("RD_WEBHOOK_PATH_INVALID");
   let token = await rdCredentialConfiguracao(env, "access_token", "api_access_token");
   if (!token) throw new Error("RD_ACCESS_TOKEN_MISSING");
-  const executar = async (access: string) => { await vezDoRd(); return fetch(`${RD_CRM_BASE}${path}`, {
+  const executar = async (access: string) => { await vezDoRd(); return fetchRd(`${RD_CRM_BASE}${path}`, {
     method,
     headers: {
       Authorization: `Bearer ${access}`,
@@ -364,7 +395,7 @@ async function rdWebhookRequest(env: Env, method: "GET" | "POST" | "PUT", path: 
     token = await tokenApos401(env, token);
     response = await executar(token);
   }
-  const data = await response.json().catch(() => ({})) as Json;
+  const data = await lerJsonRd(response);
   if (!response.ok) throw new Error(`RD_WEBHOOK_HTTP_${response.status}`);
   return data;
 }
@@ -396,6 +427,15 @@ export async function garantirWebhooksRd(env: Env, actor = "sistema:rd_station_w
   const listagem = await rdWebhookRequest(env, "GET", "/webhooks?page[number]=1&page[size]=100");
   const existentes = arrayValue(listagem.data).map(objectValue);
   const resultados: Array<{ event: string; id: string | null; acao: "criado" | "atualizado" | "mantido" }> = [];
+  // Mais de uma assinatura do mesmo evento para a nossa URL multiplicaria cada evento recebido.
+  // Só registra (nada é apagado no RD); a fila deduplica a versão do evento de qualquer forma.
+  const duplicadas = RD_WEBHOOK_EVENTS
+    .map((event) => ({ event, total: existentes.filter((item) => stringValue(item.event_name) === event && stringValue(item.url) === callbackUrl).length }))
+    .filter((d) => d.total > 1);
+  if (duplicadas.length) {
+    createLogger({ action: "rd.webhook.subscriptions", provider: "rd_station" })
+      .warn("Assinaturas duplicadas do webhook do RD para a mesma URL", { eventCode: "RD_WEBHOOK_SUBSCRIPTION_DUPLICATE", subscriptions: duplicadas });
+  }
 
   for (const event of RD_WEBHOOK_EVENTS) {
     const nome = `Sra. Luck · ${event}`;
@@ -447,6 +487,7 @@ export async function garantirWebhooksRd(env: Env, actor = "sistema:rd_station_w
       authHeader: RD_WEBHOOK_HEADER,
       segredoCriado,
       eventos: resultados,
+      assinaturasDuplicadas: duplicadas,
     },
   });
 
@@ -457,6 +498,7 @@ export async function garantirWebhooksRd(env: Env, actor = "sistema:rd_station_w
     segredoConfigurado: true,
     segredoCriado,
     eventos: resultados,
+    assinaturasDuplicadas: duplicadas,
   };
 }
 
@@ -743,7 +785,9 @@ export async function registrarEvento(db: Db, input: { eventId?: string | null; 
     erro: input.erro || null,
     processado_em: input.status === "erro" ? null : new Date().toISOString(),
   };
-  if (row.event_id) return db.from("integracao_eventos").upsert(row, { onConflict: "provedor,event_id", ignoreDuplicates: true });
+  // O índice único (provedor, event_id) é PARCIAL (migration_045): "on conflict (provedor, event_id)"
+  // não o reconhece e o upsert falhava sempre, em silêncio (nenhum evento de webhook era registrado).
+  // Insert simples: repetição devolve 23505 e é ignorada por quem chama.
   return db.from("integracao_eventos").insert(row);
 }
 
@@ -757,106 +801,59 @@ export function statusEntradaWebhook(resultado: string | null): "convertido" | "
   return "aguardando_conferencia"; // duplicidade: segue para a revisão
 }
 
-async function processarWebhookRd(payload: Json, env: Env) {
-  const eventType = stringValue(payload.event_name) || "unknown";
-  const transaction = stringValue(payload.transaction_uuid) || null;
-  const document = objectValue(payload.document);
-  const dealId = stringValue(document.id) || null;
-  const db = createServiceSupabaseClient(env);
-
-  if (transaction) {
-    const { data: duplicado } = await db.from("crm_vendas_entrada").select("id").eq("provedor", "rd_station").eq("transaction_uuid", transaction).maybeSingle();
-    if (duplicado) return { ok: true, duplicate: true, id: duplicado.id };
-  }
-
-  let snapshot: RdDealSnapshot | null = null;
-  let persistencia: any = null;
-  try {
-    if (eventType === "crm_deal_deleted" && dealId) {
-      await db.from("novas_vendas").update({ rd_status: "deleted", rd_excluido_em: new Date().toISOString(), rd_snapshot: document, payload_original: document, sincronizado_rd_em: new Date().toISOString() }).eq("rd_station_id", dealId);
-    } else if (eventType.startsWith("crm_deal_")) {
-      const r = await importarDoWebhook(env, db, document, transaction);
-      snapshot = r?.snapshot ?? null;
-      persistencia = r ? { resultado: r.item.resultado, id: r.item.nova_venda_id, motivo: r.item.motivo } : null;
-    }
-
-    await db.from("crm_vendas_entrada").insert({
-      provedor: "rd_station",
-      external_deal_id: dealId,
-      transaction_uuid: transaction,
-      event_name: eventType,
-      cliente_nome: snapshot?.nomeOriginal ?? null,
-      cliente_cpf: snapshot?.cpfOriginal ?? null,
-      cliente_email: snapshot?.emailOriginal ?? null,
-      cliente_telefone: snapshot?.telefoneOriginal ?? null,
-      campanha: snapshot?.campanhaOriginal ?? null,
-      origem: snapshot?.origemOriginal ?? null,
-      vendedor: snapshot?.vendedoraOriginal ?? null,
-      valor_contrato: snapshot?.valorOriginal ?? null,
-      payload,
-      // O status reflete o que aconteceu (antes, tudo ficava "aguardando_conferencia" e nenhuma
-      // tela lia essa tabela). O que exige ação está na fila integracao_pendencias.
-      status: statusEntradaWebhook(persistencia?.resultado ?? null),
-    });
-    await registrarEvento(db, { eventId: transaction, eventType, referencia: dealId, payload, status: "processado" });
-    return { ok: true, recebido: true, venda: persistencia };
-  } catch (error) {
-    const mensagem = error instanceof Error ? error.message : "Falha ao persistir webhook RD";
-    await registrarEvento(db, { eventId: transaction, eventType, referencia: dealId, payload, status: "erro", erro: mensagem });
-    throw error;
-  }
-}
-
+/**
+ * Webhook do RD: autentica (segredo no cabeçalho, comparação em tempo constante) e entrega à fila
+ * (rd-webhook-fila.ts), que grava o evento e responde 202 sem processar a negociação aqui.
+ * Antes, sem o waitUntil da Vercel, a negociação era processada dentro da requisição (até 300 s).
+ */
 async function handleWebhook(request: Request, env: Env, ctx?: BackgroundContext) {
+  const log = requestLogger(request).child({ action: "rd.webhook.receive", provider: "rd_station", actorType: "system" });
   const secret = await rdCredential(env, "webhook_secret");
-  if (!secret) return json({ erro: "Webhook RD Station não configurado." }, 503);
+  if (!secret) {
+    log.error("Webhook do RD recusado: segredo não configurado", { eventCode: "RD_WEBHOOK_REJECTED", statusCode: 503, reason: "nao_configurado" });
+    return json({ erro: "Webhook RD Station não configurado." }, 503);
+  }
   const supplied = request.headers.get("x-sra-luck-rd-key") || request.headers.get("x-rd-webhook-key") || "";
-  if (!supplied || supplied.length !== secret.length) return json({ erro: "Webhook não autorizado." }, 401);
+  if (!supplied || supplied.length !== secret.length) {
+    log.warn("Webhook do RD recusado: não autorizado", { eventCode: "RD_WEBHOOK_REJECTED", statusCode: 401, reason: "nao_autorizado" });
+    return json({ erro: "Webhook não autorizado." }, 401);
+  }
   const contentLength = Number(request.headers.get("content-length") || 0);
   if (contentLength > 1_000_000) return json({ erro: "Evento muito grande." }, 413);
   let diff = 0;
   for (let i = 0; i < supplied.length; i++) diff |= supplied.charCodeAt(i) ^ secret.charCodeAt(i);
-  if (diff !== 0) return json({ erro: "Webhook não autorizado." }, 401);
+  if (diff !== 0) {
+    log.warn("Webhook do RD recusado: não autorizado", { eventCode: "RD_WEBHOOK_REJECTED", statusCode: 401, reason: "nao_autorizado" });
+    return json({ erro: "Webhook não autorizado." }, 401);
+  }
 
   const payload = await request.json().catch(() => null) as Json | null;
-  if (!payload) return json({ erro: "JSON inválido." }, 400);
-
-  const tarefa = processarWebhookRd(payload, env);
-  if (ctx?.waitUntil) {
-    ctx.waitUntil(tarefa.then(() => undefined).catch(() => undefined));
-    return json({ ok: true, recebido: true, processamento: "segundo_plano" }, 202);
+  if (!payload) {
+    log.warn("Webhook do RD recusado: JSON inválido", { eventCode: "RD_WEBHOOK_REJECTED", statusCode: 400, reason: "json_invalido" });
+    return json({ erro: "JSON inválido." }, 400);
   }
-
-  try {
-    return json(await tarefa);
-  } catch {
-    return json({ erro: "Não foi possível processar o evento do RD Station." }, 500);
-  }
+  return receberEventoWebhookRd(request, env, payload, ctx);
 }
 
-async function sincronizar(request: Request, env: Env, adminId: string, ctx?: BackgroundContext) {
+/**
+ * Sincronização manual: a tela (Integrações e Importações do RD) mostra o resultado DESTA etapa,
+ * então roda na requisição, mas com o mesmo orçamento curto das rodadas agendadas. A importação é em
+ * etapas e continua de onde parou na próxima. Antes: 200 s de orçamento + esperas do RD, perto dos
+ * 300 s da hospedagem, e o caminho com waitUntil devolvia 202 que a tela não sabia ler.
+ */
+async function sincronizar(request: Request, env: Env, adminId: string) {
   if (!sameOrigin(request)) return json({ erro: "Requisição de origem não autorizada." }, 403);
   const ator = `admin:${adminId}`;
-  const tarefa = (async () => {
-    const r = await importarCrm(env, { origem: "manual", ator });
-    if (r.ok) {
-      await createServiceSupabaseClient(env).from("logs_alteracoes").insert({
-        usuario: ator,
-        acao: "sincronizou_rd_station_somente_leitura",
-        entidade: "integracoes",
-        entidade_id: "rd_station",
-        detalhes: r,
-      });
-    }
-    return r;
-  })();
-
-  if (ctx?.waitUntil) {
-    ctx.waitUntil(tarefa.then(() => undefined).catch(() => undefined));
-    return json({ ok: true, iniciado: true, processamento: "segundo_plano" }, 202);
+  const r = await importarCrm(env, { origem: "manual", ator }, { orcamentoMs: ORCAMENTO_RODADA_MS });
+  if (r.ok) {
+    await createServiceSupabaseClient(env).from("logs_alteracoes").insert({
+      usuario: ator,
+      acao: "sincronizou_rd_station_somente_leitura",
+      entidade: "integracoes",
+      entidade_id: "rd_station",
+      detalhes: r,
+    });
   }
-
-  const r = await tarefa;
   if (!r.ok) return json({ erro: r.erro }, "ocupado" in r && r.ocupado ? 409 : 502);
   return json(r, r.erros ? 207 : 200);
 }
@@ -981,7 +978,7 @@ export async function rdStationReadonlyApi(request: Request, env: Env, ctx?: Bac
     try { return json(await garantirWebhooksRd(env, `admin:${adminId}`)); }
     catch { return json({ erro: "Não foi possível configurar os webhooks do RD Station agora." }, 502); }
   }
-  if ((path.endsWith("/sync") || path.endsWith("/importar")) && request.method === "POST") return sincronizar(request, env, adminId, ctx);
+  if ((path.endsWith("/sync") || path.endsWith("/importar")) && request.method === "POST") return sincronizar(request, env, adminId);
   const crm = await rotasCrm(request, env, adminId, path);
   if (crm) return crm;
   if (path.endsWith("/test") && request.method === "POST") return testar(env, adminId);

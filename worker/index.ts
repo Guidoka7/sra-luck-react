@@ -32,7 +32,7 @@ import { integrationsApi } from "./integrations-core";
 import { adminNovasVendas } from "./admin-novas-vendas";
 import { adminCarnes } from "./admin-carnes";
 import { adminCarneLeitor } from "./admin-carne-leitor";
-import { getRequestId, installConsoleSanitizer, pseudonymizeActorId, requestLogger, withRequestId } from "./logger";
+import { getRequestId, herdarRequestId, installConsoleSanitizer, pseudonymizeActorId, requestLogger, withRequestId } from "./logger";
 import { protectRequest } from "./http-security";
 import { adminReadPermissions, adminWritePermissions } from "./admin-route-permissions";
 
@@ -568,7 +568,7 @@ export default {
     const inicio = Date.now();
     try {
       const protectedRequest = await protectRequest(request);
-      const response = protectedRequest instanceof Response ? protectedRequest : await handleRequest(protectedRequest, env, ctx);
+      const response = protectedRequest instanceof Response ? protectedRequest : await handleRequest(herdarRequestId(request, protectedRequest), env, ctx);
       // Avisos gravados pelo banco (agenda, pagamentos, clube) saem como Web Push
       // na próxima ação do painel ou do app, em segundo plano.
       if (response.status < 400 && deveDespacharPush(request)) agendarDespacho(env, ctx);
