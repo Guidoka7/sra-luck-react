@@ -346,23 +346,48 @@ export async function carregarIndice(db: Db): Promise<IndiceDedupe> {
     if (c.arquivado_em) continue; // arquivada libera o CPF (migration_077)
     indexar(indice, { tipo: "cliente", id: c.id, nome: c.nome_completo ?? null }, c);
   }
-  for (const v of vendas) {
-    if (v.rd_station_id) indice.vendaPorRd.set(String(v.rd_station_id), { id: v.id, status: v.status });
-    // Contato/origem guardados: `undefined` = ainda não lidos (completarCaches lê sob demanda).
-    const temCache = v.contato_cache !== undefined || v.origem_cache !== undefined || v.rd_snapshot !== undefined;
-    const cache = objectValue(v.contato_cache ?? objectValue(v.rd_snapshot)._sra_contato);
-    const contato = temCache ? (cache.dados && cache.lidoEm ? { dados: objectValue(cache.dados), lidoEm: String(cache.lidoEm) } : null) : undefined;
-    const origemCache = objectValue(v.origem_cache ?? objectValue(v.rd_snapshot)._sra_origem);
-    const origem = temCache ? (origemCache.checadoEm ? origemCache as OrigemCliente : null) : undefined;
-    indice.vendaPorId!.set(String(v.id), { id: String(v.id), status: String(v.status), clienteId: v.cliente_id ?? null, linha: v, contato, origem });
-    if (!v.cliente_id) indexar(indice, { tipo: "venda", id: v.id, nome: v.nome_completo ?? null, rdId: v.rd_station_id ?? null }, v);
-  }
+  for (const v of vendas) indexarVenda(indice, v);
+  indexarEdicoes(indice, edicoes);
+  return indice;
+}
+
+function indexarVenda(indice: IndiceDedupe, v: Json) {
+  if (v.rd_station_id) indice.vendaPorRd.set(String(v.rd_station_id), { id: v.id, status: v.status });
+  // Contato/origem guardados: `undefined` = ainda não lidos (completarCaches lê sob demanda).
+  const temCache = v.contato_cache !== undefined || v.origem_cache !== undefined || v.rd_snapshot !== undefined;
+  const cache = objectValue(v.contato_cache ?? objectValue(v.rd_snapshot)._sra_contato);
+  const contato = temCache ? (cache.dados && cache.lidoEm ? { dados: objectValue(cache.dados), lidoEm: String(cache.lidoEm) } : null) : undefined;
+  const origemCache = objectValue(v.origem_cache ?? objectValue(v.rd_snapshot)._sra_origem);
+  const origem = temCache ? (origemCache.checadoEm ? origemCache as OrigemCliente : null) : undefined;
+  indice.vendaPorId!.set(String(v.id), { id: String(v.id), status: String(v.status), clienteId: v.cliente_id ?? null, linha: v, contato, origem });
+  if (!v.cliente_id) indexar(indice, { tipo: "venda", id: v.id, nome: v.nome_completo ?? null, rdId: v.rd_station_id ?? null }, v);
+}
+
+function indexarEdicoes(indice: IndiceDedupe, edicoes: Json[]) {
   for (const e of edicoes) {
     const id = String(e.entidade_id);
     const set = indice.editadasNoAdmin!.get(id) ?? new Set<string>();
     for (const c of arrayValue(objectValue(e.detalhes).campos)) set.add(String(c));
     indice.editadasNoAdmin!.set(id, set);
   }
+}
+
+/**
+ * Índice só da venda desta negociação, para o webhook de negociação JÁ importada (o caso comum:
+ * crm_deal_updated). Venda existente só tem o snapshot e o preenchimento atualizados; a busca de
+ * duplicidade por telefone (que precisa de todas as vendas e clientes) só roda para venda nova.
+ * Sem venda para a negociação: null (quem chama usa carregarIndice).
+ */
+export async function carregarIndiceDaNegociacao(db: Db, rdStationId: string): Promise<IndiceDedupe | null> {
+  const { data, error } = await db.from("novas_vendas").select(COLUNAS_INDICE).eq("rd_station_id", rdStationId).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const indice = indiceVazio();
+  indexarVenda(indice, data as Json);
+  const { data: edicoes, error: erroEdicoes } = await db.from("logs_alteracoes").select("entidade_id,detalhes")
+    .eq("acao", "editou_venda_local_sem_sync_rd").eq("entidade_id", String((data as Json).id));
+  if (erroEdicoes) throw erroEdicoes;
+  indexarEdicoes(indice, (edicoes ?? []) as Json[]);
   return indice;
 }
 
@@ -665,6 +690,11 @@ async function gravarItens(db: Db, importacaoId: string, itens: ItemImportacao[]
  * passa do limite de 10 mil registros por filtro do RD.
  */
 export const ORCAMENTO_EXECUCAO_MS = 200_000;
+/**
+ * Rodada curta (agendada, manual e reprocessamento): cabe com folga nos 300 s da hospedagem mesmo com
+ * as esperas de 429 do RD. A passada continua de onde parou na rodada seguinte (30/09/2026).
+ */
+export const ORCAMENTO_RODADA_MS = 75_000;
 /** Trava maior que o orçamento; se a função morrer, libera antes da próxima rodada de 5 min. */
 const TRAVA_SEGUNDOS = 290;
 /**
@@ -1009,7 +1039,11 @@ async function lerDealRd(env: Env, id: string): Promise<Json | null> {
 }
 
 export async function importarDoWebhook(env: Env, db: Db, dealEvento: Json, transacao: string | null,
-  deps: { contatos?: (ids: string[]) => Promise<LeituraContatos>; lerDeal?: (id: string) => Promise<Json | null>; espelho?: EspelhoImportacao | null } = {}) {
+  deps: {
+    contatos?: (ids: string[]) => Promise<LeituraContatos>; lerDeal?: (id: string) => Promise<Json | null>; espelho?: EspelhoImportacao | null;
+    /** Índice e configuração já carregados pela fila (uma vez por rodada, não a cada evento: 19 mil+ vendas). */
+    indice?: IndiceDedupe; config?: ConfigCrm;
+  } = {}) {
   // Mesmo formato da importação: relê a negociação na v2; sem ela, converte o evento (v1).
   const idDeal = stringValue(dealEvento.id);
   const v2 = idDeal ? await (deps.lerDeal ?? ((i: string) => lerDealRd(env, i)))(idDeal) : null;
@@ -1017,7 +1051,7 @@ export async function importarDoWebhook(env: Env, db: Db, dealEvento: Json, tran
   // O evento traz só a negociação: o contato é lido pelo id, como na importação.
   const idContato = idsContatoDaNegociacao(deal)[0];
   const leitura: LeituraContatos = idContato ? await (deps.contatos ?? ((ids: string[]) => lerContatosRd(env, ids)))([idContato]) : { contatos: new Map<string, Json>(), falhas: new Set<string>() };
-  const indice = await carregarIndice(db);
+  const indice = deps.indice ?? await carregarIndice(db);
   // Limite do RD: usa o contato guardado da venda, se houver.
   const vendaIdx = indice.vendaPorRd.get(stringValue(deal.id));
   if (vendaIdx) await completarCaches(db, indice, [vendaIdx.id]);
@@ -1036,7 +1070,7 @@ export async function importarDoWebhook(env: Env, db: Db, dealEvento: Json, tran
   const contatoIndisponivel = Boolean(snapshot.rdContactId && !contato && leitura.falhas.has(snapshot.rdContactId));
   const contatoAdiado = Boolean(snapshot.rdContactId && !contato && !contatoIndisponivel);
   const contatoLidoEm = snapshot.rdContactId && leitura.contatos.has(snapshot.rdContactId) ? new Date().toISOString() : null;
-  const config = await configDaFuncao<ConfigCrm>(env, "rd_station", "importacao", { db });
+  const config = deps.config ?? await configDaFuncao<ConfigCrm>(env, "rd_station", "importacao", { db });
   const { data: imp } = await db.from("integracao_importacoes")
     .insert({ provedor: "rd_station", origem: "webhook", filtro: filtroRdql(config), iniciado_por: "sistema:rd_station_webhook" }).select("id").single();
   const importacaoId = imp ? String((imp as Json).id) : null;

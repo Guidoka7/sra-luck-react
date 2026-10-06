@@ -6,11 +6,12 @@ import { getCookie, verificarTokenAdmin, verificarTokenSessao } from "./session"
 import { CATALOGO_PROVEDORES, credenciaisApi, integracaoDesativada, obterCredencial, obterCredencialParaValidacao, salvarCredencialInterna } from "./integrations-credenciais";
 import { garantirWebhooksRd, rdStationReadonlyApi } from "./rd-station-readonly";
 import { validarConfiguracaoVapid, webPushConfigApi } from "./web-push-config";
-import { pseudonymizeActorId, requestLogger } from "./logger";
+import { getRequestId, pseudonymizeActorId, requestLogger } from "./logger";
 import { testarGemini } from "./frase-do-dia";
 import { caRequest, contaAzulApi, contaAzulBloqueadaNoAmbiente, depsPadrao, ErroContaAzul, MENSAGEM_PREVIEW_BLOQUEADO, sincronizarContaAzul } from "./conta-azul";
 import { contaAzulVinculosApi } from "./conta-azul-vinculos";
-import { importacaoAgendadaSeDevida, importarCrm, reprocessarNegociacao } from "./crm-importacao";
+import { importacaoAgendadaSeDevida, importarCrm, ORCAMENTO_RODADA_MS, reprocessarNegociacao } from "./crm-importacao";
+import { agendarProcessamentoFila, drenarFilaRd, ORCAMENTO_AGENDADO_MS } from "./rd-webhook-fila";
 import { avancarOrigemGeral } from "./crm-origem-geral";
 import { carregarContatosDoEspelho } from "./crm-espelho";
 import { avancarContagens } from "./crm-contagens";
@@ -415,7 +416,7 @@ async function cronIntegracoes(request: Request, env: Env, ctx?: BackgroundConte
  * Rodadas curtas: a importação anda um pouco mais devagar, mas cabe no limite.
  */
 const LIMITE_EXECUCAO_MS = 110_000;
-const ORCAMENTO_IMPORTACAO_MS = 75_000;
+const ORCAMENTO_IMPORTACAO_MS = ORCAMENTO_RODADA_MS;
 
 async function cronContinuacaoCrm(request: Request, env: Env, ctx?: BackgroundContext) {
   if (!(await rotinaAgendadaAutorizada(request, env))) return json({ erro: "Não autorizado." }, 401);
@@ -444,6 +445,21 @@ async function cronContinuacaoCrm(request: Request, env: Env, ctx?: BackgroundCo
     return json({ crm: { agendada: true, processamento: "segundo_plano" } });
   }
   try { return json(await tarefa); } catch { return json({ crm: { erro: "Falha na continuação da importação do CRM." } }); }
+}
+
+/**
+ * Fila do webhook do RD (migration_125): o pg_cron chama a cada minuto, e só quando há job devido.
+ * Responde na hora e consome a fila em segundo plano com orçamento curto. Sem contexto de segundo
+ * plano (servidor local), roda a mesma rodada curta na requisição: limitada pelo orçamento, nunca 300 s.
+ */
+async function cronFilaWebhooksRd(request: Request, env: Env, ctx?: BackgroundContext) {
+  if (!(await rotinaAgendadaAutorizada(request, env))) return json({ erro: "Não autorizado." }, 401);
+  const opcoes = { orcamentoMs: ORCAMENTO_AGENDADO_MS, origem: "agendada" as const, requestId: getRequestId(request) };
+  if (typeof ctx?.waitUntil === "function") {
+    const agendada = agendarProcessamentoFila(env, ctx, opcoes);
+    return json({ fila: { agendada, processamento: "segundo_plano", ...(agendada ? {} : { motivo: "rodada_em_andamento" }) } }, 202);
+  }
+  try { return json({ fila: await drenarFilaRd(env, opcoes) }); } catch { return json({ fila: { erro: "Falha ao processar a fila do webhook do RD." } }); }
 }
 
 /** Padrão de integrações: registro + configuração por função + uso de hoje (sem segredos). */
@@ -500,7 +516,7 @@ export async function integrationsApi(request: Request, env: Env, ctx?: Backgrou
   const pendencias = await pendenciasApi(request, env, {
     negociacao: (e, db, id, ator) => reprocessarNegociacao(e, db, id, ator),
     execucao: async (e, ator) => {
-      const r = await importarCrm(e, { origem: "manual", ator });
+      const r = await importarCrm(e, { origem: "manual", ator }, { orcamentoMs: ORCAMENTO_RODADA_MS });
       return r.ok ? { ok: true } : { ok: false, erro: "erro" in r && r.erro ? r.erro : "A execução não foi concluída." };
     },
   });
@@ -521,6 +537,7 @@ export async function integrationsApi(request: Request, env: Env, ctx?: Backgrou
   if (path === "/api/admin/integrations/estado" && request.method === "POST") return alterarEstadoIntegracao(request, env);
   if (path === "/api/cron/integracoes" && (request.method === "GET" || request.method === "POST")) return cronIntegracoes(request, env, ctx);
   if (path === "/api/cron/integracoes/crm" && request.method === "POST") return cronContinuacaoCrm(request, env, ctx);
+  if (path === "/api/cron/integracoes/rd-webhooks" && (request.method === "GET" || request.method === "POST")) return cronFilaWebhooksRd(request, env, ctx);
   const contaAzulVinculos = await contaAzulVinculosApi(request, env);
   if (contaAzulVinculos) return contaAzulVinculos;
   const contaAzul = await contaAzulApi(request, env);
