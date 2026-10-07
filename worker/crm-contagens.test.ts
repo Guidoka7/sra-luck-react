@@ -58,16 +58,60 @@ describe("contagem exata de todos os funis do RD", () => {
     expect(tela.porFunil[F1].responsaveis[0]).toEqual({ chave: U1, nome: "Raissa", negociacoes: 200 });
   });
 
-  it("contagem concluída vale 6 h; depois recomeça mantendo o último resultado até terminar", async () => {
+  it("contagem concluída vale 24 h; depois recomeça mantendo o último resultado até terminar", async () => {
     const { db } = bancoFalso();
     let agora = Date.UTC(2026, 8, 30, 12);
-    const deps = { db, relogio: () => agora, funis: async () => [F2], usuarios: async () => [], pagina: rdFalso(gerar(7, F2, Date.UTC(2026, 5, 1))), paginaContatos: async () => [] };
+    const deps = { db, relogio: () => agora, funis: async () => [F2], usuarios: async () => [], pagina: rdFalso(gerar(7, F2, Date.UTC(2026, 5, 1))), paginaContatos: async () => [], espelhoVazio: async () => true };
     expect(await avancarContagens(env, deps)).toMatchObject({ concluida: true });
     expect(await avancarContagens(env, deps)).toMatchObject({ executada: false, motivo: "em_dia" });
     agora += 6 * 60 * 60_000 + 1;
+    expect(await avancarContagens(env, deps)).toMatchObject({ executada: false, motivo: "em_dia" });
+    agora += 18 * 60 * 60_000;
     const antes = (await lerContagens(db))!.resultado;
     expect(await avancarContagens(env, { ...deps, orcamentoMs: 0 })).toMatchObject({ executada: true, concluida: false });
     expect((await lerContagens(db))!.resultado).toEqual(antes);
+  });
+
+  it("depois de uma completa, a varredura diária é incremental: relê só o alterado no RD e conta pelo espelho", async () => {
+    const { db } = bancoFalso();
+    let agora = Date.UTC(2026, 8, 30, 12);
+    const completa = { db, relogio: () => agora, funis: async () => [F2], usuarios: async () => [], pagina: rdFalso(gerar(7, F2, Date.UTC(2026, 5, 1))), paginaContatos: async () => [], espelhoVazio: async () => true };
+    expect(await avancarContagens(env, completa)).toMatchObject({ concluida: true, modo: "completa" });
+    agora += 24 * 60 * 60_000 + 1;
+    const pedidos: string[] = [];
+    const leuTudo = async () => { throw new Error("não deveria reler todos os funis"); };
+    const r = await avancarContagens(env, {
+      ...completa, espelhoVazio: async () => false, pagina: leuTudo, paginaContatos: leuTudo, funis: leuTudo,
+      paginaAlteradas: async (desde: string | null, p: number) => { pedidos.push(`deals ${desde} ${p}`); return [{ id: "F2-1", pipeline_id: F2, status: "won", updated_at: "2026-10-01T10:00:00Z" }] as never[]; },
+      paginaContatosAlterados: async (desde: string | null) => { pedidos.push(`contatos ${desde}`); return []; },
+      contagensEspelho: async () => ({ [F2]: { total: 7, status: { won: 3, lost: 2, ongoing: 2 }, etapas: {}, responsaveis: {}, meses: {} } }),
+    });
+    expect(r).toMatchObject({ executada: true, modo: "incremental", concluida: true, lidas: 1 });
+    // Desde 15 min antes do início da varredura anterior.
+    expect(pedidos).toEqual(["deals 2026-09-30 11:45:00 1", "contatos 2026-09-30 11:45:00"]);
+    const estado = (await lerContagens(db))!;
+    expect(estado.resultado!.porFunil[F2].status).toEqual({ won: 3, lost: 2, ongoing: 2 });
+    expect(estado.ultimaCompletaEm).toBe(new Date(Date.UTC(2026, 8, 30, 12)).toISOString());
+  });
+
+  it("incremental sem nenhuma alteração não muda o espelho (a resolução de origem não roda de novo)", async () => {
+    const { db } = bancoFalso();
+    let agora = Date.UTC(2026, 8, 30, 12);
+    const base = { db, relogio: () => agora, funis: async () => [F2], usuarios: async () => [], pagina: rdFalso(gerar(3, F2, Date.UTC(2026, 5, 1))), paginaContatos: async () => [], espelhoVazio: async () => true };
+    await avancarContagens(env, base);
+    const espelhoAntes = (await lerContagens(db))!.espelho!.concluidoEm;
+    agora += 25 * 60 * 60_000;
+    await avancarContagens(env, { ...base, espelhoVazio: async () => false, paginaAlteradas: async () => [], paginaContatosAlterados: async () => [], contagensEspelho: async () => ({}) });
+    expect((await lerContagens(db))!.espelho!.concluidoEm).toBe(espelhoAntes);
+  });
+
+  it("espelho vazio (banco novo ou limpo) faz a varredura completa mesmo com estado concluído", async () => {
+    const { db } = bancoFalso();
+    let agora = Date.UTC(2026, 8, 30, 12);
+    const base = { db, relogio: () => agora, funis: async () => [F2], usuarios: async () => [], pagina: rdFalso(gerar(3, F2, Date.UTC(2026, 5, 1))), paginaContatos: async () => [], espelhoVazio: async () => true };
+    await avancarContagens(env, base);
+    agora += 25 * 60 * 60_000;
+    expect(await avancarContagens(env, base)).toMatchObject({ modo: "completa", concluida: true });
   });
 
   it("a mesma leitura grava o espelho do RD: negociações de todos os funis, todos os contatos, e apaga o que sumiu", async () => {

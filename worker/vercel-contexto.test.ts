@@ -32,6 +32,7 @@ vi.mock("./session", async (original) => ({ ...(await original<object>()), verif
 vi.mock("./admin-auth", async (original) => ({ ...(await original<object>()), buscarColaboradorAdminAtivo: vi.fn(async () => ({ id: "admin-1", cargo: "administrativo", permissoes: [] })), temPermissaoAdmin: () => true }));
 
 import api from "../api/index";
+import { limparCacheConfig, PADRAO_CRM } from "./integracoes-registro";
 import { rdStationReadonlyApi } from "./rd-station-readonly";
 
 const SIMBOLO = Symbol.for("@vercel/request-context");
@@ -40,8 +41,9 @@ let abrirPortao: () => void = () => undefined;
 const emSegundoPlano: Promise<unknown>[] = [];
 const waitUntil = vi.fn((p: Promise<unknown>) => { emSegundoPlano.push(p); });
 
-function filaComPortao() {
-  const banco = bancoFalso();
+function filaComPortao(inicial: Parameters<typeof bancoFalso>[0] = {}) {
+  limparCacheConfig();
+  const banco = bancoFalso(inicial);
   estado.db = {
     from: (banco.db as any).from,
     rpc: async (nome: string) => {
@@ -96,12 +98,21 @@ describe("api/index.ts entrega o trabalho pesado ao waitUntil oficial da Vercel"
   });
 
   it("10a. cron de continuação do CRM responde na hora; a importação roda no waitUntil (antes: esperava até 300 s)", async () => {
-    filaComPortao();
+    filaComPortao({ integracoes_config: [{ provedor: "rd_station", funcao: "importacao", config: { ...PADRAO_CRM, ativo: true }, versao: 1 }] });
     const resposta = await api.fetch(new Request("https://app.teste/api/cron/integracoes/crm", { method: "POST", headers: { Authorization: `Bearer ${CRON}` } }));
     expect(resposta.status).toBe(200);
     expect(await resposta.json()).toEqual({ crm: { agendada: true, processamento: "segundo_plano" } });
     expect(waitUntil).toHaveBeenCalled();
     expect(await pendente(emSegundoPlano[0])).toBe(true);
+  });
+
+  it("10a2. importação do RD desligada: a continuação do CRM não lê o RD nem o espelho (migration_126)", async () => {
+    filaComPortao();
+    const antes = waitUntil.mock.calls.length;
+    const resposta = await api.fetch(new Request("https://app.teste/api/cron/integracoes/crm", { method: "POST", headers: { Authorization: `Bearer ${CRON}` } }));
+    expect(resposta.status).toBe(200);
+    expect(await resposta.json()).toEqual({ crm: { executada: false, motivo: "importacao_desligada" } });
+    expect(waitUntil.mock.calls.length).toBe(antes);
   });
 
   it("10b. cron da fila do webhook: 202 na hora, rodada curta em segundo plano; sem segredo, 401", async () => {

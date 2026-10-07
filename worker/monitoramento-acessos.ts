@@ -26,7 +26,7 @@ function texto(value: unknown, max: number) {
   return typeof value === "string" && value.trim() ? value.trim().slice(0, max) : null;
 }
 
-async function podeVerMonitoramento(request: Request, env: Env) {
+export async function podeVerMonitoramento(request: Request, env: Env) {
   if (!env.CLIENTE_SESSION_SECRET) return false;
   const sessao = await verificarTokenAdmin(getCookie(request, ADMIN_COOKIE), env.CLIENTE_SESSION_SECRET);
   if (!sessao) return false;
