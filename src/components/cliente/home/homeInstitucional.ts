@@ -22,5 +22,5 @@ export const HISTORIA_CAMILA: string[] = [
 
 export const UNIDADES_SRA_LUCK: { nome: string; endereco: string }[] = [
   { nome: "Asa Sul", endereco: "Centro Clínico Advance 1 · SGAS 915, Conj. N, Salas 113/114/117" },
-  { nome: "Águas Claras", endereco: "Shopping DF Plaza · Rua Copaíba, Lote 01, Loja 76, Térreo" },
+  { nome: "SIG (Brasília/DF)", endereco: "Ed. City Offices · SIG Quadra 02, Lote 420/440, Salas 212, 214 e 216 · CEP: 70.610-420" },
 ];
