@@ -13,7 +13,8 @@
  *   2. responde 202 em centenas de milissegundos;
  *   3. este processador consome a fila fora da resposta, com orçamento curto:
  *        - logo depois da resposta (waitUntil), se a requisição trouxe o contexto;
- *        - a cada minuto pelo pg_cron (só quando há job devido): rede de segurança e retentativas.
+ *        - pelo gatilho do banco quando um evento entra na fila, e 1x/dia pelo pg_cron (retentativas
+ *          adiadas), só quando há job devido (migration_126; antes era a cada minuto).
  *
  * Garantias:
  *   - idempotência: chave_idempotencia UNIQUE pela versão do evento (evento + negociação + conteúdo do

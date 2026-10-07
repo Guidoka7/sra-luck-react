@@ -597,6 +597,31 @@ export async function paginaContatos(env: Env, desde: string | null, pagina: num
 }
 
 /**
+ * Varredura incremental (migration_126): uma página das negociações de QUALQUER funil alteradas desde
+ * `desde` (inclusivo), em ordem de alteração. Só o que mudou no RD é relido.
+ */
+export async function paginaDealsAlteradas(env: Env, desde: string | null, pagina: number): Promise<Json[]> {
+  const q = new URLSearchParams();
+  q.set("page[number]", String(pagina));
+  q.set("page[size]", String(PAGE_SIZE));
+  q.set("sort[updated_at]", "asc");
+  if (desde) q.set("filter", `updated_at:>="${desde}"`);
+  const resposta = await rdGet(env, `/deals?${q.toString()}`);
+  return arrayValue(resposta.data).map(objectValue);
+}
+
+/** Contatos alterados (ou criados) desde `desde` (inclusivo), em ordem de alteração. */
+export async function paginaContatosAlterados(env: Env, desde: string | null, pagina: number): Promise<Json[]> {
+  const q = new URLSearchParams();
+  q.set("page[number]", String(pagina));
+  q.set("page[size]", String(PAGE_SIZE));
+  q.set("sort[updated_at]", "asc");
+  if (desde) q.set("filter", `updated_at:>="${desde}"`);
+  const resposta = await rdGet(env, `/contacts?${q.toString()}`);
+  return arrayValue(resposta.data).map(objectValue);
+}
+
+/**
  * Todas as negociações (qualquer funil) dos contatos informados, em lotes de 25 contatos por
  * consulta (`contact_id:(…)`). Usado para achar a origem da cliente na negociação de entrada.
  */

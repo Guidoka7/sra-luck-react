@@ -17,7 +17,7 @@ import { carregarContatosDoEspelho } from "./crm-espelho";
 import { avancarContagens } from "./crm-contagens";
 import { atualizarCatalogoSeVencido } from "./crm-catalogo";
 import { pendenciasApi } from "./integracao-pendencias";
-import { catalogo, ESQUEMAS_CONFIG, salvarConfig } from "./integracoes-registro";
+import { catalogo, configDaFuncao, ESQUEMAS_CONFIG, salvarConfig, type ConfigCrm } from "./integracoes-registro";
 import { calcularEncargosAtraso } from "../src/lib/financeiro/encargos";
 
 function json(data: unknown, status = 200) {
@@ -370,7 +370,7 @@ async function alterarEstadoIntegracao(request: Request, env: Env) {
 }
 
 /**
- * Agendador (pg_cron a cada 15 min, ou Vercel Cron): importação do CRM na frequência
+ * Agendador (pg_cron 1x/dia desde a migration_126, ou Vercel Cron): importação do CRM na frequência
  * configurada e sincronização da Conta Azul, cada uma só se estiver ligada.
  */
 type BackgroundContext = { waitUntil?: (p: Promise<unknown>) => void };
@@ -393,7 +393,8 @@ async function cronIntegracoes(request: Request, env: Env, ctx?: BackgroundConte
   }
 
   // Catálogo de funis/campos do RD: renova quando vence (6 h) para a tela abrir sem esperar o RD.
-  const catalogo = atualizarCatalogoSeVencido(env);
+  // Com a importação desligada, não relê o RD.
+  const catalogo = (await importacaoCrmLigada(env)) ? atualizarCatalogoSeVencido(env) : Promise.resolve({ executada: false, motivo: "importacao_desligada" });
   if (ctx?.waitUntil) {
     ctx.waitUntil(catalogo.then(() => undefined).catch(() => undefined));
     resultado.rdCatalogo = { agendado: true, processamento: "segundo_plano" };
@@ -406,8 +407,8 @@ async function cronIntegracoes(request: Request, env: Env, ctx?: BackgroundConte
 }
 
 /**
- * Rodada curta (pg_cron a cada 5 min, migration_118): só continua uma importação do CRM feita em
- * etapas que ainda não terminou. Sem passada em andamento, não lê nada no RD.
+ * Rodada curta (pg_cron a cada 15 min, migration_118/126): o banco só chama quando há trabalho
+ * (integracoes_crm_ha_trabalho) e a App confere de novo se a importação está ligada.
  */
 /** Margem abaixo dos 300 s da hospedagem para a rodada terminar e gravar a posição. */
 /**
@@ -418,8 +419,21 @@ async function cronIntegracoes(request: Request, env: Env, ctx?: BackgroundConte
 const LIMITE_EXECUCAO_MS = 110_000;
 const ORCAMENTO_IMPORTACAO_MS = ORCAMENTO_RODADA_MS;
 
+/** Importação do RD desligada no Console: nenhuma rotina do CRM lê o RD nem regrava o espelho. */
+async function importacaoCrmLigada(env: Env) {
+  try {
+    const config = await configDaFuncao<ConfigCrm>(env, "rd_station", "importacao");
+    return Boolean(config.ativo);
+  } catch {
+    return false;
+  }
+}
+
 async function cronContinuacaoCrm(request: Request, env: Env, ctx?: BackgroundContext) {
   if (!(await rotinaAgendadaAutorizada(request, env))) return json({ erro: "Não autorizado." }, 401);
+  // Antes, a varredura do espelho recomeçava sozinha a cada 6 h mesmo com a importação desligada
+  // (25 mil negociações + 36 mil contatos relidos e regravados): o Supabase estourou a cota (07/10/2026).
+  if (!(await importacaoCrmLigada(env))) return json({ crm: { executada: false, motivo: "importacao_desligada" } });
   // Carga única dos contatos; depois a importação; no tempo que sobra (a hospedagem encerra em 300 s),
   // a contagem dos funis e a origem. Uma depois da outra: nunca disputam o limite de 120 consultas/min do RD.
   const inicio = Date.now();
@@ -448,7 +462,8 @@ async function cronContinuacaoCrm(request: Request, env: Env, ctx?: BackgroundCo
 }
 
 /**
- * Fila do webhook do RD (migration_125): o pg_cron chama a cada minuto, e só quando há job devido.
+ * Fila do webhook do RD (migration_125/126): chamada pelo gatilho quando um evento entra na fila e
+ * 1x/dia pelo pg_cron para as retentativas adiadas, sempre só quando há job devido.
  * Responde na hora e consome a fila em segundo plano com orçamento curto. Sem contexto de segundo
  * plano (servidor local), roda a mesma rodada curta na requisição: limitada pelo orçamento, nunca 300 s.
  */
