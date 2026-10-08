@@ -1,0 +1,56 @@
+name: Android Capacitor QA
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/android-capacitor-qa.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  android-debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+      - name: Install SDK 36
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+      - name: Build assets React (sem segredos de produção)
+        run: |
+          npm ci
+          npm run build
+      - name: Install Capacitor and create native Android project
+        run: |
+          npm --prefix mobile install --no-audit --no-fund
+          npm --prefix mobile run android:init
+          npm --prefix mobile run android:sync
+      - name: Verify Android 16 target
+        run: |
+          grep -Eq 'targetSdkVersion[[:space:]]*=[[:space:]]*36' mobile/android/variables.gradle
+      - name: Build Android debug (somente QA)
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+      - name: Save unsigned-for-store QA APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: sra-luck-capacitor-android-qa-debug
+          path: mobile/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+# Release AAB deliberadamente NÃO habilitada: API/sessão nativa + FCM pendentes.
