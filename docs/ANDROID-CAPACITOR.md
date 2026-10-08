@@ -118,3 +118,15 @@ permanece fechado.
 Android debug compilar **não é sinal de app pronto**. O gate
 `npm --prefix mobile run android:verify-release` deve permanecer bloqueando
 até as evidências de cada área serem registradas sem credenciais.
+
+## Firebase Android configurado (08/10/2026)
+
+O arquivo cliente recebido foi verificado contra `br.com.sraluck.app` e
+integrado em `mobile/native/android/firebase/google-services.json`. Esses
+identificadores de cliente são públicos; **não** se trata da conta de serviço
+FCM. O GitHub Actions o copia para o módulo Android e roda
+`:app:processDebugGoogleServices`, verificando os recursos gerados.
+
+A chave privada `FCM_SERVICE_ACCOUNT_JSON` continua exclusivamente no
+backend (Vercel) e ainda precisa ser provisionada. A tabela de tokens também
+precisa da migração aprovada antes do deploy. Ver `docs/ANDROID-FCM-SETUP.md`.
