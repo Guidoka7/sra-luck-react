@@ -2,6 +2,14 @@
 create schema if not exists sra_internal;
 revoke all on schema sra_internal from public, anon, authenticated;
 
+create table if not exists sra_internal.operational_checkpoints (
+  task_key text primary key,
+  created_at timestamptz not null default now(),
+  snapshot jsonb not null
+);
+alter table sra_internal.operational_checkpoints enable row level security;
+revoke all on sra_internal.operational_checkpoints from public, anon, authenticated;
+
 create table if not exists sra_internal.scheduler_policy (
   path text primary key,
   daily_limit integer not null check (daily_limit between 1 and 200),
