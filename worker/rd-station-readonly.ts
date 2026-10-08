@@ -350,6 +350,33 @@ export function esperaDoRetryAfter(valor: string | null, padraoMs = 5_000) {
   return Math.min(RD_ESPERA_MAX_MS, Math.max(1_000, Number.isFinite(ms) ? ms : padraoMs));
 }
 
+/**
+ * Teste de ativação do RD Station.
+ * A integração ainda está desligada: lê credenciais pelo caminho de validação.
+ * Se o access token venceu, usa o refresh token salvo antes de recusar a ativação.
+ * Não escreve nenhum dado comercial no RD; somente GET /users e POST OAuth.
+ */
+export async function testarConexaoRdParaAtivacao(env: Env): Promise<void> {
+  const access = await rdCredentialConfiguracao(env, "access_token", "api_access_token");
+  if (!access) throw new Error("RD_ACCESS_TOKEN_MISSING");
+  const consultar = async (token: string) => {
+    await vezDoRd();
+    return fetchRd(`${RD_CRM_BASE}/users?page[number]=1&page[size]=1`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+    });
+  };
+  let response = await consultar(access);
+  if (response.status === 401) {
+    const refresh = await rdCredentialConfiguracao(env, "refresh_token");
+    if (!refresh) throw new Error("RD_REFRESH_TOKEN_MISSING");
+    const renovados = await tokenRequest(env, { refresh_token: refresh, grant_type: "refresh_token" });
+    const novoAccess = await persistirTokens(env, "sistema:rd_station_ativacao", renovados);
+    response = await consultar(novoAccess);
+  }
+  if (!response.ok) throw new Error(`RD_HTTP_${response.status}`);
+}
+
 export async function rdGet(env: Env, path: string): Promise<Json> {
   assertRdCommercialReadOnly("GET");
   let token = await accessToken(env);
