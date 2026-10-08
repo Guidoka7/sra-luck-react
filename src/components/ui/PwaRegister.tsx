@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { registrarErro } from "@/lib/monitoramento";
 import { PwaInstallPrompt } from "@/components/ui/PwaInstallPrompt";
 import { AtivarNotificacoesPush } from "@/components/cliente/AtivarNotificacoesPush";
+import { isNativeApp } from "@/lib/nativeApp";
 
 /** Ativa os recursos PWA nas áreas React de cliente e colaboradores. */
 export function PwaRegister() {
@@ -13,7 +14,7 @@ export function PwaRegister() {
 
   useEffect(() => {
     const areaPwa = areaCliente || pathname.startsWith("/equipe");
-    if (!areaPwa) return;
+    if (!areaPwa || isNativeApp()) return;
 
     // Mantém UM único manifest no documento. Antes havia um manifest estático
     // no index.html e outro criado aqui, o que podia deixar o Chrome com duas
@@ -67,7 +68,8 @@ export function PwaRegister() {
     };
   }, [areaCliente, pathname]);
 
-  if (!areaCliente) return null;
+  // Notificações do Android usam FCM, e a instalação já é controlada pela loja.
+  if (!areaCliente || isNativeApp()) return null;
 
   return (
     <>
