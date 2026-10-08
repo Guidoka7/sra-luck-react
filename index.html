@@ -256,7 +256,7 @@
         window.dispatchEvent(new Event("sra-luck-pwa-installed"));
       });
 
-      if ("serviceWorker" in navigator) {
+      if ("serviceWorker" in navigator && !(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform())) {
         window.addEventListener("load", function () {
           navigator.serviceWorker
             .register("/simulador-iphone-sw.js", { scope: "/", updateViaCache: "none" })
