@@ -67,9 +67,15 @@ jobs:
           cp mobile/native/android/MainActivity.java mobile/android/app/src/main/java/br/com/sraluck/app/MainActivity.java
           cp mobile/native/android/SraLuckFirebaseMessagingService.java mobile/android/app/src/main/java/br/com/sraluck/app/SraLuckFirebaseMessagingService.java
           cp mobile/native/android/native-settings-bridge.js mobile/android/app/src/main/assets/sra-luck-native-settings.js
+          # O JSON do Firebase Android contém somente identificadores públicos.
+          # O arquivo de servidor FCM (conta de serviço) NUNCA entra no APK.
+          # Um segredo Actions opcional pode substituir o JSON cliente versionado.
           if [ -n "${ANDROID_GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
             printf '%s' "$ANDROID_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > mobile/android/app/google-services.json
-            python3 - <<'PYCHECK'
+          else
+            cp mobile/native/android/firebase/google-services.json mobile/android/app/google-services.json
+          fi
+          python3 - <<'PYCHECK'
           import json
           from pathlib import Path
           path=Path("mobile/android/app/google-services.json")
@@ -78,12 +84,11 @@ jobs:
             item.get("client_info",{}).get("android_client_info",{}).get("package_name")
             for item in cfg.get("client",[])
           ]
+          assert cfg.get("project_info",{}).get("project_id") == "sra-luck", "Projeto Firebase inesperado"
           assert "br.com.sraluck.app" in packages, "Firebase appId Android diferente de br.com.sraluck.app"
+          assert any(c.get("client_info",{}).get("mobilesdk_app_id") for c in cfg.get("client",[])), "Firebase SDK app ID ausente"
           PYCHECK
-            echo "Firebase Android QA: arquivo da configuração verificado (sem exibir identificadores)"
-          else
-            echo "::warning::FCM desabilitado neste APK: configurar ANDROID_GOOGLE_SERVICES_JSON_BASE64 em GitHub Secrets."
-          fi
+          echo "Firebase Android: configuração cliente verificada e instalada no app."
           python3 - <<'PY'
           from pathlib import Path
           path = Path("mobile/android/app/src/main/AndroidManifest.xml")
@@ -136,7 +141,15 @@ jobs:
         working-directory: mobile/android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon :app:processDebugGoogleServices assembleDebug
+      - name: Verify Firebase client resources in native build
+        shell: bash
+        run: |
+          RESOURCES="$(find mobile/android/app/build/generated -type f -name values.xml -path '*google-services*' -print -quit)"
+          test -n "$RESOURCES"
+          grep -q 'google_app_id' "$RESOURCES"
+          grep -q 'gcm_defaultSenderId' "$RESOURCES"
+          test -s mobile/android/app/build/outputs/apk/debug/app-debug.apk
       - name: Save Android Studio native project (QA)
         uses: actions/upload-artifact@v4
         with:
