@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "855798939920",
+    "project_id": "sra-luck",
+    "storage_bucket": "sra-luck.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:855798939920:android:ae23e44b94660de40f6595",
+        "android_client_info": {
+          "package_name": "br.com.sraluck.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAsq6Ir2YwP-RLZ6NH5UCLabliFHxx_T04"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
