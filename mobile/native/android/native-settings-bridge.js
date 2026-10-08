@@ -20,6 +20,95 @@
   let nativeState = { permission: "checking", deliveryConfigured: false };
   let frameQueued = false;
   let lastStatusRequest = 0;
+  let fcmDevice = null;
+  let registrationBusy = false;
+  let registeredAt = 0;
+  let attempts = 0;
+
+  // FCM não usa Web Push; o token chega da camada Firebase Android.
+  // O endpoint só registra o token se o cookie HttpOnly da cliente for válido.
+  async function syncFirebaseDevice() {
+    if (registrationBusy || !fcmDevice || nativeState.permission !== "granted") return;
+    // Não tentar vincular token a uma conta antes do login.
+    if (location.pathname === "/login") return;
+    // Revalidar inscrição no máximo a cada 6h, não fazer polling de API.
+    if (registeredAt && Date.now() - registeredAt < 6 * 60 * 60 * 1000) return;
+    if (attempts >= 6) return;
+    registrationBusy = true;
+    attempts++;
+    try {
+      const response = await fetch("/api/cliente/push/android/register", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(fcmDevice),
+      });
+      if (response.status === 401) {
+        // Sem sessão: aguardar a cliente entrar. Nunca enviar a outro usuário.
+        return;
+      }
+      if (!response.ok) {
+        // API ou migration não publicada: manter como pendente.
+        nativeState.deliveryConfigured = false;
+        scheduleUpdate();
+        return;
+      }
+      const data = await response.json();
+      registeredAt = Date.now();
+      nativeState.deliveryConfigured = data.registered === true && data.deliveryConfigured === true;
+      window.dispatchEvent(new CustomEvent("sra-luck-native-notifications", { detail: { ...nativeState } }));
+      scheduleUpdate();
+    } catch {
+      nativeState.deliveryConfigured = false;
+      scheduleUpdate();
+    } finally {
+      registrationBusy = false;
+    }
+  }
+
+  window.addEventListener("sra-luck-native-fcm-token", (event) => {
+    const { token, deviceKey } = event.detail || {};
+    if (typeof token !== "string" || token.length < 32 ||
+        typeof deviceKey !== "string" || deviceKey.length < 8) return;
+    const changed = !fcmDevice || fcmDevice.token !== token || fcmDevice.deviceKey !== deviceKey;
+    fcmDevice = { token, deviceKey };
+    if (changed) { registeredAt = 0; attempts = 0; }
+    void syncFirebaseDevice();
+  });
+
+  // Ao trocar de cliente, revogar o token ANTES de remover a sessão.
+  // Intercepta apenas o endpoint de logout específico deste APK remoto.
+  const fetchOriginal = window.fetch.bind(window);
+  window.fetch = (resource, init) => {
+    const inputUrl = typeof resource === "string" ? resource : resource?.url;
+    let logout = false;
+    try {
+      const url = new URL(inputUrl, location.href);
+      logout = url.origin === location.origin && url.pathname === "/api/cliente/logout"
+        && (init?.method || resource?.method || "GET").toUpperCase() === "POST";
+    } catch { /* URL não reconhecida */ }
+    if (!logout || !fcmDevice) return fetchOriginal(resource, init);
+
+    return (async () => {
+      try {
+        const unregister = await fetchOriginal("/api/cliente/push/android/unregister", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ deviceKey: fcmDevice.deviceKey }),
+        });
+        if (!unregister.ok) throw new Error("Falha ao remover token");
+        registeredAt = 0;
+        nativeState.deliveryConfigured = false;
+        scheduleUpdate();
+      } catch {
+        // Segurança da conta: não bloquear indefinidamente o logout do usuário.
+        nativeState.deliveryConfigured = false;
+      }
+      return fetchOriginal(resource, init);
+    })();
+  };
 
   function send(action) {
     try {
@@ -117,8 +206,14 @@
     if (!data || !["checking", "prompt", "granted", "denied", "unavailable"].includes(data.permission)) return;
     nativeState = {
       permission: data.permission,
-      deliveryConfigured: data.deliveryConfigured === true,
+      // Atualização de permissão não invalida o registro FCM já confirmado.
+      deliveryConfigured: data.permission === "granted" &&
+        (data.deliveryConfigured === true || (registeredAt > 0 && nativeState.deliveryConfigured)),
     };
+    if (data.permission === "granted") {
+      send("push:token");
+      void syncFirebaseDevice();
+    }
     scheduleUpdate();
   });
 
@@ -166,6 +261,16 @@
     }
     window.dispatchEvent(new Event("sra-luck-native-ready"));
     refreshStatus();
+    send("push:token");
+    // Em navegação SPA, esperar o login sem exigir recarregar o APK.
+    const fcmRetry = window.setInterval(() => {
+      if (registeredAt || attempts >= 6) {
+        window.clearInterval(fcmRetry);
+        return;
+      }
+      if (fcmDevice && nativeState.permission === "granted") void syncFirebaseDevice();
+      else send("push:token");
+    }, 15_000);
   }
 
   if (document.readyState === "loading") {
@@ -173,7 +278,7 @@
   } else {
     initialize();
   }
-  window.addEventListener("focus", refreshStatus);
+  window.addEventListener("focus", () => { refreshStatus(); void syncFirebaseDevice(); });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") refreshStatus();
   });
