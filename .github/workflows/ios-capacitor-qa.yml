@@ -50,6 +50,13 @@ jobs:
           npm --prefix mobile install --no-audit --no-fund
           npm --prefix mobile run ios:verify-qa
           npm --prefix mobile run verify:web
+      - name: Validar contrato Firebase iOS sem acessar chaves reais
+        shell: bash
+        run: |
+          python3 -m unittest discover -s mobile/scripts -p "test_validate_ios_firebase.py" -v
+          # O build permanece sem Firebase até receber GoogleService-Info.plist
+          # registrado com bundle br.com.sraluck.app e APNs da Apple.
+          test ! -f mobile/native/ios/GoogleService-Info.plist
       - name: Garantir que release iOS fica bloqueado
         shell: bash
         run: |
