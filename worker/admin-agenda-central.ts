@@ -564,6 +564,33 @@ async function liberarTermosParaNovaEscolha(request: Request, env: Env, usuario:
   return json({ ok: true });
 }
 
+const ETAPAS_DESTINO = ["preEligibility", "financialReview", "termsConfirmed", "financialRelease", "surgeryConfirmed"];
+const MOTIVOS_MOVER_ETAPA = ["alteracao_parcelas", "pedido_cliente", "correcao_equipe", "outro"];
+
+/** Volta a cliente para uma etapa anterior (ou solicita a liberação por ela) — migration_141. */
+async function moverEtapa(request: Request, env: Env, usuario: string) {
+  const body = await parseBody(request);
+  const clienteId = typeof body.clienteId === "string" ? body.clienteId : "";
+  const destino = typeof body.destino === "string" ? body.destino : "";
+  const motivo = typeof body.motivo === "string" ? body.motivo : "";
+  if (!clienteId || !ETAPAS_DESTINO.includes(destino)) return json({ erro: "Informe a cliente e a etapa de destino." }, 400);
+  if (!MOTIVOS_MOVER_ETAPA.includes(motivo)) return json({ erro: "Escolha o motivo da mudança de etapa." }, 400);
+  const { error } = await rpcAction(env, usuario, "agenda_mover_etapa", { p_cliente_id: clienteId, p_destino: destino, p_motivo: motivo });
+  if (error) {
+    return erroPadrao(error, {
+      ...ERROS_CIRURGIA,
+      CLIENTE_NAO_ENCONTRADA: "Cliente não encontrada.",
+      PROCESSO_CONCLUIDO: "O processo desta cliente já foi concluído e não pode mudar de etapa.",
+      ETAPA_INALTERADA: "A cliente já está nesta etapa.",
+      AVANCO_EXIGE_ACAO: "Para avançar esta etapa, conclua a ação dela (data dos termos, atendimento ou cirurgia).",
+      ETAPA_DEPENDE_DATA_TERMOS: "A etapa Termos agendados depende da data dos termos. Use Reagendar para escolher uma nova data.",
+      MOTIVO_INVALIDO: "Escolha o motivo da mudança de etapa.",
+      ETAPA_INVALIDA: "Etapa de destino inválida.",
+    });
+  }
+  return json({ ok: true, estagio: destino });
+}
+
 async function reagendarTermosAgora(request: Request, env: Env, usuario: string) {
   const body = await parseBody(request);
   const agendamentoAtualId = typeof body.agendamentoId === "string" ? body.agendamentoId : "";
@@ -730,6 +757,12 @@ export async function adminAgendaCentral(request: Request, env: Env): Promise<Re
     const semPermissao = await exigirPermissaoAgenda(sessao.adminId, env);
     if (semPermissao) return semPermissao;
     return abrirBloquearData(request, env, "datas");
+  }
+
+  if (path === "/api/admin/central/etapa/mover" && request.method === "POST") {
+    const semPermissao = await exigirPermissaoAgenda(sessao.adminId, env);
+    if (semPermissao) return semPermissao;
+    return moverEtapa(request, env, usuario);
   }
 
   if (path === "/api/admin/central/previsao" && request.method === "POST") {

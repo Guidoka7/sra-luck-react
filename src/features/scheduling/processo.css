@@ -116,3 +116,11 @@
 .v46 .pr-carteira-legenda { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: -6px; font-size: 11px; color: var(--muted); }
 .v46 .pr-carteira-legenda .pr-parcela { width: 10px; height: 10px; border-radius: 3px; margin-left: 6px; }
 .v46 .pr-carteira-legenda .pr-parcela:first-child { margin-left: 0; }
+
+/* Voltar/avançar etapa (migration_141) */
+.v46 .pr-mover { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.v46 .pr-mover-btn { border: 1px solid var(--line); background: var(--surface); color: var(--wine); border-radius: 99px; padding: 6px 12px; font-size: 11.5px; font-weight: 700; }
+.v46 .pr-mover-btn:not(:disabled):hover { border-color: var(--wine); }
+.v46 .pr-mover-btn:disabled { color: var(--muted); opacity: .6; cursor: default; }
+.v46 .pr-mover-btn.is-destaque { background: var(--wine); border-color: var(--wine); color: #fff; }
+.pr-mover-efeitos { margin: 4px 0 14px; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; }

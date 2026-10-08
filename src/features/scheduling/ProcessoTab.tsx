@@ -8,6 +8,7 @@ import { centralApi, dataBr, dataHoraBr, diaSemana, FORMAS_CUSTEIO, moeda, proxi
 import { ETAPAS, ETAPA_POR_ID, ROTULO_RESPONSAVEL, faseLevantamento, faseLiberacao, prazoLevantamento, situacao } from "./jornada";
 import type { CartaoCliente, EstagioCentral } from "./types";
 import { estadoLiberacao } from "./v46Cards";
+import { destinoAnterior, destinoPosterior, movimentoEtapa } from "./moverEtapa";
 import { exigeTaxaCartao, normalizarFormas, validarLevantamento } from "./levantamento";
 import "./processo.css";
 
@@ -22,7 +23,8 @@ export type ModalDrawer =
   | { tipo: "agendarCirurgia" }
   | { tipo: "pagamentoCirurgia" }
   | { tipo: "divergencia" }
-  | { tipo: "atendimento" };
+  | { tipo: "atendimento" }
+  | { tipo: "moverEtapa"; destino: EstagioCentral };
 
 export const DIAS_PREVISAO_CIRURGICA = 90;
 
@@ -105,15 +107,17 @@ type PropsProcesso = {
 export function ProcessoTab(p: PropsProcesso) {
   const { real, estagio } = p;
   const historico = ordemEstagio(estagio) < ordemEstagio(real);
+  const futuro = ordemEstagio(estagio) > ordemEstagio(real);
 
   return <div className="process-page pr">
     <ProcessRail real={real} estagio={estagio} concluido={p.concluido} onAbrir={p.irParaEstagio} />
+    {!p.concluido && <MoverEtapa {...p} />}
     {historico
       ? <>
           <p className="pr-revisao">Consultando uma etapa concluída. A cliente está em <b>{TITULO_ETAPA[real]}</b>.</p>
           <EtapaHistorica {...p} />
         </>
-      : <Agora {...p} />}
+      : futuro ? <EtapaFutura {...p} /> : <Agora {...p} />}
     <Registros cad={p.cad} eventos={p.eventos} />
   </div>;
 }
@@ -123,15 +127,48 @@ function ProcessRail({ real, estagio, concluido, onAbrir }: { real: EstagioCentr
   return <nav className="pr-trilha" aria-label="Etapas do processo">
     {ETAPAS.map((e, i) => {
       const status = i < r || (concluido && i === r) ? "feito" : i === r ? "atual" : "futuro";
-      const pode = i <= r;
+      const pode = i <= r || !concluido;
       return <button key={e.id} type="button" className={`pr-trilha-etapa is-${status}${i === sel ? " is-sel" : ""}`} disabled={!pode}
-        aria-current={i === sel ? "step" : undefined} aria-label={pode ? `Etapa ${i + 1}: ${e.titulo}${i < r ? " (consultar)" : ""}` : `Etapa ${i + 1}: ${e.titulo} (futura)`}
+        aria-current={i === sel ? "step" : undefined} aria-label={`Etapa ${i + 1}: ${e.titulo}${i < r ? " (consultar ou voltar)" : i > r ? " (futura: avançar)" : ""}`}
         onClick={() => pode && onAbrir(e.id)}>
         <span className="pr-trilha-num">{status === "feito" ? "✓" : i + 1}</span>
         <span className="pr-trilha-rotulo">{e.titulo}</span>
       </button>;
     })}
   </nav>;
+}
+
+/** Botões simples de voltar/avançar a etapa real da cliente (confirmação no modal). */
+function MoverEtapa({ real, estagio, ocupado, abrirModal, c }: PropsProcesso) {
+  const ant = destinoAnterior(real), prox = destinoPosterior(real);
+  const sel = estagio !== real ? movimentoEtapa(c, real, estagio, false) : null;
+  return <div className="pr-mover">
+    <button type="button" className="pr-mover-btn" disabled={!ant || Boolean(ocupado)} onClick={() => ant && abrirModal({ tipo: "moverEtapa", destino: ant })}>
+      ‹ {ant ? `Voltar para ${TITULO_ETAPA[ant]}` : "Primeira etapa"}
+    </button>
+    {sel && sel.tipo !== "bloqueado" && <button type="button" className="pr-mover-btn is-destaque" disabled={Boolean(ocupado)} onClick={() => abrirModal({ tipo: "moverEtapa", destino: estagio })}>
+      {sel.tipo === "voltar" ? "Voltar para esta etapa" : "Avançar para esta etapa"}
+    </button>}
+    <button type="button" className="pr-mover-btn" disabled={!prox || Boolean(ocupado)} onClick={() => prox && abrirModal({ tipo: "moverEtapa", destino: prox })}>
+      {prox ? `Avançar para ${TITULO_ETAPA[prox]}` : "Última etapa"} ›
+    </button>
+  </div>;
+}
+
+/** Etapa futura selecionada na trilha: o que falta para a cliente chegar nela. */
+function EtapaFutura({ c, real, estagio, abrirModal }: PropsProcesso) {
+  const info = ETAPA_POR_ID.get(estagio)!;
+  const mov = movimentoEtapa(c, real, estagio, false);
+  return <section className="history-stage-card">
+    <div className="history-stage-head"><div><small>Etapa futura</small><h3>{info.titulo}</h3></div><span className="badge wait">Ainda não iniciada</span></div>
+    <div className="history-stage-body">
+      <p>A cliente está em <b>{TITULO_ETAPA[real]}</b>. {info.resumo}</p>
+      {mov?.tipo === "bloqueado" && <Nota>{mov.motivo}</Nota>}
+      <button type="button" className={mov?.tipo === "avancar" ? "primary-btn" : "secondary-btn"} onClick={() => abrirModal({ tipo: "moverEtapa", destino: estagio })}>
+        {mov?.tipo === "avancar" ? "Avançar para esta etapa" : "Ver como avançar"}
+      </button>
+    </div>
+  </section>;
 }
 
 /** Situação atual + dados e controles da sub-etapa. */

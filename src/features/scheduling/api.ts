@@ -1,5 +1,5 @@
 import type { Cliente } from "@/types/database";
-import type { AgendaCirurgiaResponse, AgendaTermosResponse, CartaoCliente, EstagioDrawer, VisaoGeralResponse } from "./types";
+import type { AgendaCirurgiaResponse, AgendaTermosResponse, CartaoCliente, EstagioCentral, EstagioDrawer, VisaoGeralResponse } from "./types";
 
 async function get<T>(path: string): Promise<T> {
   const r = await fetch(path, { cache: "no-store" });
@@ -32,6 +32,10 @@ export const centralApi = {
   reagendarTermosAgora: (agendamentoId: string, novaDataId: string, horario: string) =>
     post("/api/admin/central/termos/reagendar", { agendamentoId, novaDataId, horario }),
 
+  /** Volta a cliente para uma etapa anterior ou solicita a liberação por ela (migration_141). */
+  moverEtapa: (clienteId: string, destino: EstagioCentral, motivo: MotivoMoverEtapa) =>
+    post("/api/admin/central/etapa/mover", { clienteId, destino, motivo }),
+
   confirmarPrevisao: (agendamentoId: string, previsao: string) => post("/api/admin/central/previsao", { agendamentoId, previsao }),
   registrarComparecimento: (agendamentoId: string, compareceu: boolean) => post("/api/admin/central/comparecimento", { agendamentoId, compareceu }),
   registrarQuitacao: (agendamentoId: string, recebido: boolean) => post("/api/admin/central/quitacao", { agendamentoId, recebido }),
@@ -52,6 +56,14 @@ export const centralApi = {
   concluirLevantamento: (clienteId: string, body: { decisao: "aprovada" | "recusada"; observacao?: string; saldoRestante?: number; taxaCartao?: number; formasCusteio?: FormaCusteio[] }) =>
     post(`/api/admin/clientes/${encodeURIComponent(clienteId)}/revisao-financeira`, body),
 };
+
+export type MotivoMoverEtapa = "alteracao_parcelas" | "pedido_cliente" | "correcao_equipe" | "outro";
+export const MOTIVOS_MOVER_ETAPA: { value: MotivoMoverEtapa; label: string }[] = [
+  { value: "alteracao_parcelas", label: "Alteração de parcelas" },
+  { value: "pedido_cliente", label: "Pedido da cliente" },
+  { value: "correcao_equipe", label: "Correção da equipe" },
+  { value: "outro", label: "Outro motivo" },
+];
 
 export type FormaCusteio = "cartao" | "pix" | "cheques" | "boleto_100";
 export const FORMAS_CUSTEIO: { value: FormaCusteio; label: string }[] = [

@@ -8,6 +8,7 @@ import { ProcessoTab, ordemEstagio, eventosDoProcesso, type ModalDrawer, type Fo
 import { AgendarCirurgiaModal, LiberacaoModal, QuitacaoModal, ResponsavelModal } from "@/features/scheduling/DrawerModals";
 import { TermsRescheduleModal } from "@/features/scheduling/TermsRescheduleModal";
 import { ConfirmModal } from "@/features/scheduling/V46Modal";
+import { MoverEtapaModal } from "@/features/scheduling/MoverEtapaModal";
 import { RegistrarAtendimentoModal } from "@/features/scheduling/AtendimentoModals";
 import { faseLiberacao } from "@/features/scheduling/jornada";
 import { estadoLiberacao } from "@/features/scheduling/v46Cards";
@@ -382,7 +383,7 @@ function DrawerConteudo(props: ClienteDrawerProps & {
   function botoesProcesso(): Botao[] {
     if (!c || !estagio || !real || !eLib) return [];
     const b = (rotulo: string, onClick: () => void, tipo: Botao["tipo"] = "secondary", disabled = false): Botao => ({ rotulo, onClick, tipo, disabled: disabled || Boolean(ocupado) });
-    if (historico) return [b("Voltar à etapa atual", () => { setEstagioSel(real); mudarAba("process"); }, "primary")];
+    if (historico || ordemEstagio(estagio) > ordemEstagio(real)) return [b("Voltar à etapa atual", () => { setEstagioSel(real); mudarAba("process"); }, "primary")];
     if (estagio === "preEligibility") return c.parcelasFaltantes === 0
       ? [b("Ver Financeiro", () => mudarAba("finance"))]
       : [b("Ver Financeiro", () => mudarAba("finance")), b("Registrar parcela paga", registrarParcela, "primary", !proximoBoleto)];
@@ -489,6 +490,8 @@ function DrawerConteudo(props: ClienteDrawerProps & {
       {modal?.tipo === "reagendar" && c.agendamentoId && <TermsRescheduleModal agendamentoId={c.agendamentoId} nome={c.nome} dataAtual={c.dataTermos} horarioAtual={c.horarioTermos} hoje={hoje} onClose={() => setModal(null)} onDone={recarregar} />}
       {modal?.tipo === "quitacao" && c.agendamentoId && <QuitacaoModal c={c} saldo={c.custeioSaldo ?? cadastro?.financeiro_saldo_restante ?? null} onClose={() => setModal(null)} executar={executar} />}
       {modal?.tipo === "liberacao" && c.agendamentoId && eLib && <LiberacaoModal c={c} estado={eLib} onClose={() => setModal(null)} executar={executar} />}
+      {modal?.tipo === "moverEtapa" && real && <MoverEtapaModal c={c} real={real} destino={modal.destino} concluido={concluido} onClose={() => setModal(null)} executar={executar}
+        onAcao={(a) => a === "agendaTermos" ? (setModal(null), irParaAgenda("terms", c.dataTermos)) : setModal({ tipo: a })} />}
       {modal?.tipo === "agendarCirurgia" && <AgendarCirurgiaModal clientes={[c]} hoje={hoje} onClose={() => setModal(null)} onAgendado={recarregar} />}
       {modal?.tipo === "comparecimento" && c.agendamentoId && <ConfirmModal
         titulo={modal.compareceu ? "Confirmar comparecimento" : "Registrar ausência"}

@@ -174,6 +174,8 @@ Bloqueios que travam clientes sem ação individual: nenhuma data de termos futu
 
 Correção de 27/09/2026 (migration_111): o cron só procurava agendamentos `confirmado`, mas o comparecimento grava `realizado`; por isso nenhuma liberação automática havia ocorrido. O cron passa a considerar os dois status.
 
+Mudança manual de etapa (migration_141, `agenda_mover_etapa`, rota `POST /api/admin/central/etapa/mover`): na aba Processo do drawer, a equipe volta a cliente para uma etapa anterior (bolinhas da trilha ou botões Voltar/Avançar), com motivo obrigatório e auditoria `voltou_etapa_processo`. Voltar para 4 desmarca a cirurgia; voltar para 2 cancela o agendamento dos termos e reabre o levantamento (forma de pagamento escolhida deixa de valer); voltar para 1 também apaga a solicitação de liberação. Parcelas e pagamentos não mudam. A etapa 3 depende da data dos termos (usar Reagendar). O único avanço direto é 1 → 2 (solicitação em nome da cliente, `avancou_etapa_processo`); os demais apontam para a ação real da etapa. Processo concluído não muda de etapa.
+
 ## 8. Financeiro diário
 
 ```text
