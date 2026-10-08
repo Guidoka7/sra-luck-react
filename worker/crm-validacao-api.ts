@@ -62,12 +62,15 @@ export async function validacaoCrmApi(request: Request, env: Env) {
       ler: async (recurso, inicio, limite) => {
         token ??= await credencial("access_token") || await credencial("api_access_token");
         if (!token) throw new Error("RD_ACCESS_TOKEN_MISSING");
-        const query = new URLSearchParams({ "page[number]": "1", "page[size]": String(limite), "sort[updated_at]": "asc", filter: `updated_at:>=\"${inicio.replace(/\.\d{3}Z$/, "Z")}\"` });
+        const dataFiltro = inicio.slice(0, 19).replace("T", " ");
+        const query = new URLSearchParams({ "page[number]": "1", "page[size]": String(limite), filter: `updated_at:>=\"${dataFiltro}\"` });
+        // Contatos documentam ordenação por created_at; updated_at é filtro, não ordenação.
+        query.set(recurso === "deals" ? "sort[updated_at]" : "sort[created_at]", "asc");
         const executar = () => fetchRd(`https://api.rd.services/crm/v2/${recurso}?${query}`, { method: "GET", headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
         let response = await executar();
         if (response.status === 401 && !renovado) { renovado = true; await renovar(); response = await executar(); }
         if (response.status === 400 || response.status === 422) throw new Error("RD_INCREMENTAL_RECUSADO");
-        if (!response.ok) throw new Error(`RD_HTTP_${response.status}`);
+        if (!response.ok) throw new Error(`RD_${recurso.toUpperCase()}_HTTP_${response.status}`);
         const dados = objectValue(await response.json());
         if (!Array.isArray(dados.data)) throw new Error("RD_RESPONSE_INVALID");
         const registros = arrayValue(dados.data).map(objectValue).filter((r) => stringValue(r.id));
