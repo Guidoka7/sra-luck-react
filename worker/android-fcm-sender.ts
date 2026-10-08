@@ -98,9 +98,10 @@ export function resultadoFCMVazio(configurado: boolean): ResultadoFCM {
   return { configurado, assinaturas: 0, enviadas: 0, falhas: 0, removidas: 0, erros: [] };
 }
 
-function erroTokenExpirado(status: number, body: unknown): boolean {
-  if (status === 404) return true;
-  if (status !== 400) return false;
+/** Remover token somente quando o FCM confirmar que ele foi revogado.
+ * HTTP 404 também pode significar projeto incorreto: NÃO excluir nesse caso. */
+export function erroTokenExpirado(status: number, body: unknown): boolean {
+  if (status !== 404 && status !== 400) return false;
   const error = (body as { error?: { details?: Array<{ errorCode?: string }> } })?.error;
   return error?.details?.some((item) => item.errorCode === "UNREGISTERED") === true;
 }
