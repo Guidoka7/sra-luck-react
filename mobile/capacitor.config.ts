@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
 /**
- * Sra. Luck Android — projeto Capacitor.
+ * Sra. Luck — projeto Capacitor multiplataforma (Android + iOS).
  *
  * O bundle LOCAL continua sendo o padrão (e a única arquitetura aprovada para
  * releases futuros). Para homologação de login, o CI pode emitir um APK DEBUG
@@ -13,14 +13,19 @@ import type { CapacitorConfig } from "@capacitor/cli";
  * bloqueado até a autenticação nativa de assets locais ser homologada.
  */
 const QA_PRODUCTION_ORIGIN = "https://sra-luck-react-tan.vercel.app";
-const qaWebUrl = process.env.SRA_LUCK_ANDROID_QA_WEB_URL?.trim();
+const androidQaWebUrl = process.env.SRA_LUCK_ANDROID_QA_WEB_URL?.trim();
+const iosQaWebUrl = process.env.SRA_LUCK_IOS_QA_WEB_URL?.trim();
+if (androidQaWebUrl && iosQaWebUrl) {
+  throw new Error("Defina apenas uma origem de QA por build: Android OU iOS.");
+}
+const qaWebUrl = androidQaWebUrl ?? iosQaWebUrl;
 
 if (qaWebUrl) {
   let parsed: URL;
   try {
     parsed = new URL(qaWebUrl);
   } catch {
-    throw new Error("SRA_LUCK_ANDROID_QA_WEB_URL deve ser uma URL HTTPS válida.");
+    throw new Error("A URL de QA mobile deve ser uma URL HTTPS válida.");
   }
   if (
     parsed.origin !== QA_PRODUCTION_ORIGIN ||
@@ -30,12 +35,12 @@ if (qaWebUrl) {
     Boolean(parsed.username) ||
     Boolean(parsed.password)
   ) {
-    throw new Error("QA Android permite apenas a URL HTTPS oficial /login.");
+    throw new Error("QA mobile permite apenas a URL HTTPS oficial /login.");
   }
 }
 
-if (qaWebUrl && process.env.SRA_LUCK_ANDROID_RELEASE === "true") {
-  throw new Error("AAB de release NÃO pode usar server.url; login nativo ainda precisa ser homologado.");
+if (qaWebUrl && (process.env.SRA_LUCK_ANDROID_RELEASE === "true" || process.env.SRA_LUCK_IOS_RELEASE === "true")) {
+  throw new Error("Releases Android/iOS NÃO podem usar server.url; login nativo precisa ser homologado.");
 }
 
 const config: CapacitorConfig = {
