@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { fcmHabilitado, resultadoFCMVazio } from "./android-fcm-sender";
+import { fcmHabilitado, resultadoFCMVazio, erroTokenExpirado } from "./android-fcm-sender";
 import type { Env } from "./supabase";
 
 describe("Firebase Cloud Messaging", () => {
+  it("mantém tokens em erros de projeto e remove só token revogado", () => {
+    expect(erroTokenExpirado(404, { error: { status: "NOT_FOUND" } })).toBe(false);
+    expect(erroTokenExpirado(403, { error: { status: "PERMISSION_DENIED" } })).toBe(false);
+    expect(erroTokenExpirado(404, { error: { details: [{ errorCode: "UNREGISTERED" }] } })).toBe(true);
+    expect(erroTokenExpirado(400, { error: { details: [{ errorCode: "INVALID_ARGUMENT" }] } })).toBe(false);
+  });
+
   it("não diz que o push Android está ativo sem credenciais do servidor", () => {
     expect(fcmHabilitado({} as Env)).toBe(false);
     expect(fcmHabilitado({ FCM_SERVICE_ACCOUNT_JSON: "{}" } as Env)).toBe(false);
