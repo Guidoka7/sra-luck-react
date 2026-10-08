@@ -67,7 +67,7 @@ jobs:
           permission = '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />'
           if permission not in xml:
               assert "<application" in xml, "AndroidManifest.xml inválido"
-              xml = xml.replace("<application", permission + "\\n    <application", 1)
+              xml = xml.replace("<application", permission + "\n    <application", 1)
               path.write_text(xml)
           PY
           cat >> mobile/android/app/build.gradle <<'GRADLE'
