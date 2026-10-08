@@ -55,6 +55,19 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug
+      - name: Save Android Studio native project (QA)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sra-luck-capacitor-android-studio-project
+          path: |
+            mobile/android/**
+            !mobile/android/**/build/**
+            !mobile/android/.gradle/**
+            !mobile/android/local.properties
+            !mobile/android/**/google-services.json
+            !mobile/android/**/*.jks
+            !mobile/android/**/*.keystore
+          if-no-files-found: error
       - name: Save unsigned-for-store QA APK
         uses: actions/upload-artifact@v4
         with:
