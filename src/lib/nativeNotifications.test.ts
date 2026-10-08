@@ -30,9 +30,7 @@ describe("native notification permissions bridge", () => {
   });
 
   it("não presume recebimento FCM quando Android concedeu permissão", () => {
-    const event = new CustomEvent("sra-luck-native-notifications", {
-      detail: { permission: "granted" },
-    });
+    const event = { detail: { permission: "granted" } } as unknown as Event;
     expect(readNativeNotificationState(event)).toEqual({
       permission: "granted",
       deliveryConfigured: false,
@@ -40,9 +38,7 @@ describe("native notification permissions bridge", () => {
   });
 
   it("recusa eventos de status inválidos", () => {
-    const event = new CustomEvent("sra-luck-native-notifications", {
-      detail: { permission: "active" },
-    });
+    const event = { detail: { permission: "active" } } as unknown as Event;
     expect(readNativeNotificationState(event)).toBeNull();
   });
 });
