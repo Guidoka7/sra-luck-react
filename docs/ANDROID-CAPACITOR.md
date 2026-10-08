@@ -1,0 +1,84 @@
+# Migração Android — Sra. Luck React / Capacitor 8
+
+**Status: estrutura de bootstrap para QA. Proibida publicação em produção/Google Play até concluir as etapas abaixo.**
+
+## 1. Produto e arquitetura
+
+- Reaproveitar a SPA React/Vite atual e o conteúdo de `dist/client` **embutido no APK/AAB**.
+- Executar em WebView Android gerenciado por Capacitor 8 (não é TWA).
+- Manter backend no Worker/API, Supabase e regras financeiras, sem duplicar lógica privilegiada no dispositivo.
+- Acesso administrativo e Dev Console continuam separados. A versão cliente deve isolar permissões e rotas.
+- Não utilizar `server.url` remoto como solução final: o app deve carregar assets locais.
+
+## 2. Bloqueio crítico: login, /api e cookies
+
+A SPA existente usa `fetch("/api/...")`, sessão com cookie HttpOnly do domínio web e validações de
+origem. No Android, os assets rodam em uma origem local (por exemplo `https://localhost`).
+**As rotas relativas /api não alcançam automaticamente a API remota**. Trocar apenas a variável
+de URL ou habilitar CORS permissivo é insuficiente e inseguro: pode quebrar SameSite,
+CSRF, cookies HttpOnly, autorização e logout.
+
+Antes de homologar um binário, implementar solução arquitetural aprovada:
+1. Contrato único de transporte para chamadas API, cobrindo **todos** os `fetch` e downloads.
+2. Autenticação nativa robusta com tokens curtos e renovação/revogação segura,
+   ou gateway/proxy de mesma origem **avaliado e testado**, sem ignorar CSRF.
+3. Armazenamento seguro de credenciais no Android Keystore, jamais localStorage.
+4. Testes de login/logout, expiração, troca de cliente, permissões, anexos, links externos,
+   leitura de boletos e upload de comprovantes.
+5. Bloqueio de URLs não confiáveis e política estrita de navegação do WebView.
+
+**Não** expor chaves service-role ou segredos do backend no aplicativo.
+
+## 3. Notificações nativas (FCM)
+
+O Web Push PWA atual foi implementado para navegador e Service Worker.
+No WebView nativo não tratar `PushManager`/VAPID como substituto de push Android.
+
+Implementar, testar e monitorar:
+- Capacitor Push Notifications + Firebase Cloud Messaging.
+- Registro/revogação de token FCM autenticado por cliente/dispositivo no backend.
+- Envio server-side com credenciais de serviço protegidas e retry/idempotência;
+  permissões em Android 13+.
+- Tocar na notificação abre a tela correta depois de validar sessão/permissões.
+- Logout remove vínculo do token. Atualização/rotação de token não duplica assinaturas.
+- Escolher prioridades e limites para reduzir custo e volume, conforme regras operacionais.
+
+`google-services.json` pertence ao projeto Firebase da empresa e fica fora do Git.
+
+## 4. Recursos nativos e UX
+
+- Android Back: navegar na hierarquia; sair do aplicativo só na tela inicial.
+- Splash screen, ícone adaptativo e monochrome, sistema de cores e edge-to-edge API 36.
+- Safe areas, barra de status, teclado, teclado numérico em CPF, zoom/acessibilidade.
+- Câmera/galeria e seletor de arquivos: PDF, JPEG/PNG; permissões estritamente necessárias.
+- Visualizador de boleto/PDF, compartilhar arquivo e links externos.
+- App Links/deep links para retornos de pagamento e reabertura por notificação.
+- Política offline: somente casca/estado não sensível; nunca armazenar extratos em cache aberto.
+- Biometria: a implementação web atual precisa de autenticação criptográfica server-side;
+  não converter flag local em proteção de login.
+
+## 5. Google Play e segurança
+
+- Capacitor 8 / compile e target SDK 36; Android 16 exigido para novo app em outubro/2026.
+- Package ID provisório `br.com.sraluck.app` — confirmar titularidade antes do primeiro upload.
+- Google Play App Signing, upload key segura e versionCode monotônico.
+- AAB release (não APK de debug), política de privacidade, Data Safety, declarações de saúde,
+  exclusão/retensão de dados e acesso de revisão com dados fictícios.
+- Não incluir credenciais, tokens, CPF, certificados privados ou dados de cliente em logs/builds.
+- Branch de Preview isolada; não fazer merge automático em `main`.
+- Homologação em aparelhos físicos Android 13, 14, 15 e 16, pelo menos.
+
+## 6. Sequência de entrega
+
+1. Bootstrap do módulo Capacitor e geração/versionamento de `mobile/android`.
+2. Reestruturação de `/api` + autenticação nativa no backend e nos clientes HTTP.
+3. FCM nativo, ciclo de sessão/logout e deep links.
+4. Recursos do Android e UX de loja.
+5. E2E físico e varredura de segurança, finance/agenda/comprovantes.
+6. Assinatura, AAB e Google Play somente depois de todos os testes.
+
+### Critério de conclusão
+
+Android debug compilar **não é sinal de app pronto**. O gate
+`npm --prefix mobile run android:verify-release` deve permanecer bloqueando
+até as evidências de cada área serem registradas sem credenciais.
