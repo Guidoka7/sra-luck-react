@@ -31,3 +31,23 @@ Não é estratégia de publicação App Store, e **não habilita push nativo**.
 
 **Dados sensíveis** nunca devem constar nos logs, notificações em tela bloqueada
 nem arquivos da CI. Não exibir CPF, valores ou dados de cirurgia nas prévias de push.
+
+## Cadastro Firebase iOS — validação automática
+
+Foi recebido um `GoogleService-Info.plist` do projeto `sra-luck` com
+`BUNDLE_ID=iphone123`. **Não é compatível** com o binário iOS
+`br.com.sraluck.app`; a configuração não foi incluída no repositório nem
+no build. O Firebase não permite trocar o Bundle ID de um app já cadastrado:
+cadastrar **outro app Apple** com `br.com.sraluck.app`, apelido `Sra. Luck iOS`,
+e baixar novamente o plist.
+
+Validar o novo arquivo, sem expor chaves de servidor:
+
+```bash
+python3 mobile/scripts/validate_ios_firebase.py /caminho/GoogleService-Info.plist
+python3 -m unittest discover -s mobile/scripts -p test_validate_ios_firebase.py
+```
+
+O validador verifica Bundle ID, Firebase project ID, Sender ID, Firebase iOS App ID
+e campos mínimos. Não configura APNs nem autoriza push. O novo plist deve ser
+fornecido antes de habilitar o SDK de Firebase iOS no target Xcode.
