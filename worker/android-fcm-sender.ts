@@ -107,6 +107,43 @@ export function erroTokenExpirado(status: number, body: unknown): boolean {
 }
 
 /**
+ * Payload FCM puro e testável, com prévia protegida no iOS.
+ * APNs e Android usam canais distintos e tokens da instalação.
+ */
+export function montarMensagemFCM(
+  plataforma: "android" | "ios", token: string, payload: WebPushPayload,
+) {
+  return {
+    message: {
+      token,
+      notification: {
+        title: plataforma === "ios" ? "Sra. Luck" : payload.title.slice(0, 140),
+        body: plataforma === "ios"
+          ? "Você tem um novo aviso. Abra o aplicativo para conferir."
+          : payload.body.slice(0, 400),
+      },
+      data: {
+        destino: String(payload.destino ?? "agenda").slice(0, 40),
+        notificationId: String(payload.notificationId ?? ""),
+        url: String(payload.url ?? "/agenda").slice(0, 180),
+      },
+      ...(plataforma === "android" ? {
+        android: {
+          priority: "HIGH",
+          ttl: "86400s",
+          notification: { channel_id: "sra_luck_avisos", visibility: "PRIVATE" },
+        },
+      } : {
+        apns: {
+          headers: { "apns-priority": "10", "apns-push-type": "alert" },
+          payload: { aps: { sound: "default", "thread-id": "sra-luck-avisos" } },
+        },
+      }),
+    },
+  };
+}
+
+/**
  * Resultado reutiliza o contrato de contagem de WebPush, para o despacho
  * atual agregar canais sem mudar o modelo de logs.
  */
@@ -152,36 +189,7 @@ export async function enviarFCMParaCliente(
             Authorization: `Bearer ${bearer}`,
             "Content-Type": "application/json; charset=UTF-8",
           },
-          body: JSON.stringify({
-            message: {
-              token: dispositivo.token,
-              notification: {
-                // Não exibir procedimentos, cobrança ou dados sensíveis
-                // na tela bloqueada de um iPhone.
-                title: plataforma === "ios" ? "Sra. Luck" : payload.title.slice(0, 140),
-                body: plataforma === "ios"
-                  ? "Você tem um novo aviso. Abra o aplicativo para conferir."
-                  : payload.body.slice(0, 400),
-              },
-              data: {
-                destino: String(payload.destino ?? "agenda").slice(0, 40),
-                notificationId: String(payload.notificationId ?? ""),
-                url: String(payload.url ?? "/agenda").slice(0, 180),
-              },
-              ...(plataforma === "android" ? {
-                android: {
-                  priority: "HIGH",
-                  ttl: "86400s",
-                  notification: { channel_id: "sra_luck_avisos", visibility: "PRIVATE" },
-                },
-              } : {
-                apns: {
-                  headers: { "apns-priority": "10", "apns-push-type": "alert" },
-                  payload: { aps: { sound: "default", "thread-id": "sra-luck-avisos" } },
-                },
-              }),
-            },
-          }),
+          body: JSON.stringify(montarMensagemFCM(plataforma, dispositivo.token, payload)),
         },
       );
       if (response.ok) {
@@ -198,7 +206,7 @@ export async function enviarFCMParaCliente(
       resultado.erros.push(`FCM HTTP ${response.status}`);
     } catch {
       resultado.falhas++;
-      resultado.erros.push("Não foi possível entregar aviso Android.");
+      resultado.erros.push("Não foi possível entregar aviso nativo.");
     }
   }
   return resultado;
