@@ -59,6 +59,17 @@ jobs:
           # Versiona o arquivo fonte Android em mobile/native; o projeto Gradle
           # é gerado pelo Capacitor na CI e recebe esta Activity antes do build.
           cp mobile/native/android/MainActivity.java mobile/android/app/src/main/java/br/com/sraluck/app/MainActivity.java
+          cp mobile/native/android/native-settings-bridge.js mobile/android/app/src/main/assets/sra-luck-native-settings.js
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("mobile/android/app/src/main/AndroidManifest.xml")
+          xml = path.read_text()
+          permission = '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />'
+          if permission not in xml:
+              assert "<application" in xml, "AndroidManifest.xml inválido"
+              xml = xml.replace("<application", permission + "\\n    <application", 1)
+              path.write_text(xml)
+          PY
           cat >> mobile/android/app/build.gradle <<'GRADLE'
 
           // Android QA: injeção controlada no document-start para não mostrar
@@ -68,6 +79,9 @@ jobs:
           }
           GRADLE
           grep -q 'WebViewCompat.addDocumentStartJavaScript' mobile/android/app/src/main/java/br/com/sraluck/app/MainActivity.java
+          grep -q 'WebViewCompat.addWebMessageListener' mobile/android/app/src/main/java/br/com/sraluck/app/MainActivity.java
+          grep -q 'POST_NOTIFICATIONS' mobile/android/app/src/main/AndroidManifest.xml
+          test -s mobile/android/app/src/main/assets/sra-luck-native-settings.js
       - name: Verify Android 16 target
         run: |
           grep -Eq 'targetSdkVersion[[:space:]]*=[[:space:]]*36' mobile/android/variables.gradle
