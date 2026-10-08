@@ -1,6 +1,8 @@
 package br.com.sraluck.app;
 
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.webkit.WebView;
 
 import androidx.webkit.WebViewCompat;
@@ -46,8 +48,19 @@ public class MainActivity extends BridgeActivity {
         WebView webView = bridge != null ? bridge.getWebView() : null;
         if (webView == null) return;
 
-        // Aplica também na primeira página que já pode estar em carregamento.
+        // Aplica na primeira página, que pode já ter iniciado durante super.onCreate.
         webView.evaluateJavascript(GUARD_SCRIPT, null);
+
+        // O carregamento remoto do primeiro documento pode começar antes do
+        // registro document-start. Reaplicar após a navegação, sem aguardar
+        // qualquer ação do usuário nem interferir com a sessão/autenticação.
+        Handler mainHandler = new Handler(Looper.getMainLooper());
+        mainHandler.postDelayed(() -> {
+            if (!isFinishing() && !isDestroyed()) webView.evaluateJavascript(GUARD_SCRIPT, null);
+        }, 1200);
+        mainHandler.postDelayed(() -> {
+            if (!isFinishing() && !isDestroyed()) webView.evaluateJavascript(GUARD_SCRIPT, null);
+        }, 3500);
 
         // Em navegações subsequentes injeta antes dos scripts da página,
         // evitando que o diálogo apareça brevemente durante o carregamento.
