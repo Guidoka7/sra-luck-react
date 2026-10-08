@@ -37,3 +37,29 @@ essa propriedade é destinada a live reload/desenvolvimento. O binário deve con
 Package ID `br.com.sraluck.app` é provisório para QA e precisa ser aprovado antes de
 registrar o app na Play Store. Arquivos `.jks` / `.keystore`, `google-services.json`
 e credenciais nunca devem ser versionados.
+
+
+## APK debug de homologação do login (08/10/2026)
+
+O primeiro APK compilou, mas não autenticava: os arquivos embutidos no Android eram
+servidos por `https://localhost` e as chamadas `/api/cliente/auth` e
+`/api/cliente/session` não alcançavam a API HTTPS/cookies do domínio web.
+
+**Correção temporária EXCLUSIVA para APK debug:** no GitHub Actions, a variável
+`SRA_LUCK_ANDROID_QA_WEB_URL=https://sra-luck-react-tan.vercel.app/login` faz
+o Capacitor abrir a aplicação HTTPS na **mesma origem** de seu backend. Assim
+o cookie `HttpOnly; Secure; SameSite=Lax` e as proteções CSRF existentes
+continuam intactas, sem permissões de CORS amplas nem segredos no aparelho.
+
+- O APK depende de conexão de rede; **este APK de QA usa conteúdo remoto**.
+- Verificar que o login funciona no endereço HTTPS no navegador antes do teste Android.
+- Desinstalar o APK debug anterior antes de instalar a nova build se ocorrer
+  `INSTALL_FAILED_UPDATE_INCOMPATIBLE`; os runners assinam debug com chaves diferentes.
+- Testar login correto/incorreto, sessão, logout e retorno ao app no Android real.
+- **Não enviar este APK à Google Play:** `server.url` é só um diagnóstico/solução
+  temporária de QA. A arquitetura de release permanece com assets locais e
+  exige implementar transporte API e sessão nativos com testes.
+- Para builds locais **sem** o modo remoto, não definir a variável.
+- `SRA_LUCK_ANDROID_RELEASE=true` bloqueia a combinação com `server.url`.
+
+A produção Vercel, Supabase e suas contas não são modificadas por este procedimento.
