@@ -1,9 +1,22 @@
 package br.com.sraluck.app;
 
+import android.Manifest;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.webkit.WebView;
+
+import androidx.webkit.WebMessageCompat;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
@@ -27,6 +40,10 @@ import java.util.Collections;
  */
 public class MainActivity extends BridgeActivity {
     private static final String QA_WEB_ORIGIN = "https://sra-luck-react-tan.vercel.app";
+    private static final int NOTIFICATION_REQUEST_CODE = 5824;
+    private static final String NOTIFICATION_CHANNEL_ID = "sra_luck_avisos";
+    private static final String NATIVE_SETTINGS_ASSET = "sra-luck-native-settings.js";
+    private String settingsScript = "";
 
     private static final String GUARD_SCRIPT =
             "(function(){"
@@ -61,28 +78,158 @@ public class MainActivity extends BridgeActivity {
         WebView webView = bridge != null ? bridge.getWebView() : null;
         if (webView == null) return;
 
-        // Aplica na primeira página, que pode já ter iniciado durante super.onCreate.
-        webView.evaluateJavascript(GUARD_SCRIPT, null);
+        createNotificationChannel();
+        settingsScript = loadNativeSettingsScript();
+        registerNotificationBridge(webView);
 
-        // O carregamento remoto do primeiro documento pode começar antes do
-        // registro document-start. Reaplicar após a navegação, sem aguardar
-        // qualquer ação do usuário nem interferir com a sessão/autenticação.
+        // A primeira navegação pode iniciar em super.onCreate(). Os
+        // fallbacks garantem o estado correto também no documento inicial.
+        applyBrowserBoundary(webView);
         Handler mainHandler = new Handler(Looper.getMainLooper());
         mainHandler.postDelayed(() -> {
-            if (!isFinishing() && !isDestroyed()) webView.evaluateJavascript(GUARD_SCRIPT, null);
+            if (!isFinishing() && !isDestroyed()) applyBrowserBoundary(webView);
         }, 1200);
         mainHandler.postDelayed(() -> {
-            if (!isFinishing() && !isDestroyed()) webView.evaluateJavascript(GUARD_SCRIPT, null);
+            if (!isFinishing() && !isDestroyed()) applyBrowserBoundary(webView);
         }, 3500);
 
-        // Em navegações subsequentes injeta antes dos scripts da página,
-        // evitando que o diálogo apareça brevemente durante o carregamento.
+        // Document-start cobre navegações seguintes. O canal de mensagens
+        // é registrado antes para estar disponível ao script desde o início.
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            WebViewCompat.addDocumentStartJavaScript(
-                    webView,
-                    GUARD_SCRIPT,
-                    Collections.singleton(QA_WEB_ORIGIN)
-            );
+            WebViewCompat.addDocumentStartJavaScript(webView, GUARD_SCRIPT, Collections.singleton(QA_WEB_ORIGIN));
+            if (!settingsScript.isEmpty()) {
+                WebViewCompat.addDocumentStartJavaScript(webView, settingsScript, Collections.singleton(QA_WEB_ORIGIN));
+            }
         }
+    }
+
+    private void applyBrowserBoundary(WebView webView) {
+        webView.evaluateJavascript(GUARD_SCRIPT, null);
+        if (!settingsScript.isEmpty()) webView.evaluateJavascript(settingsScript, null);
+    }
+
+    private String loadNativeSettingsScript() {
+        try (InputStream input = getAssets().open(NATIVE_SETTINGS_ASSET);
+             ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[4096];
+            int count;
+            while ((count = input.read(buffer)) != -1) bytes.write(buffer, 0, count);
+            return bytes.toString("UTF-8");
+        } catch (Exception ignored) {
+            // Sem injeção parcial: o estado vira "unavailable" e nunca
+            // afirma notificações funcionais.
+            return "";
+        }
+    }
+
+    private void registerNotificationBridge(WebView webView) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
+        WebViewCompat.addWebMessageListener(
+                webView,
+                "SraLuckNative",
+                Collections.singleton(QA_WEB_ORIGIN),
+                (view, message, sourceOrigin, isMainFrame, replyProxy) -> {
+                    if (!isMainFrame ||
+                            !QA_WEB_ORIGIN.equals(sourceOrigin.toString()) ||
+                            message.getType() != WebMessageCompat.TYPE_STRING) return;
+
+                    String action = message.getData();
+                    if (action == null) return;
+                    runOnUiThread(() -> {
+                        switch (action) {
+                            case "notifications:status":
+                                publishNotificationStatus();
+                                break;
+                            case "notifications:request":
+                                requestNativeNotificationPermission();
+                                break;
+                            case "notifications:settings":
+                                openSystemNotificationSettings();
+                                break;
+                            default:
+                                // Nunca aceitar URL, código JS ou conteúdo arbitrário.
+                                break;
+                        }
+                    });
+                }
+        );
+    }
+
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (manager == null) return;
+        NotificationChannel channel = new NotificationChannel(
+                NOTIFICATION_CHANNEL_ID,
+                "Avisos da Sra. Luck",
+                NotificationManager.IMPORTANCE_DEFAULT
+        );
+        channel.setDescription("Lembretes e avisos sobre agenda, financeiro e atendimento.");
+        manager.createNotificationChannel(channel);
+    }
+
+    private String notificationPermissionStatus() {
+        NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        boolean enabledByUser = manager != null && manager.areNotificationsEnabled();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            boolean runtimeGranted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+            if (runtimeGranted && enabledByUser) return "granted";
+            boolean asked = getSharedPreferences("sra_luck_permissions", MODE_PRIVATE)
+                    .getBoolean("notifications_asked", false);
+            return asked ? "denied" : "prompt";
+        }
+        return enabledByUser ? "granted" : "denied";
+    }
+
+    private void publishNotificationStatus() {
+        WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView == null) return;
+        String permission = notificationPermissionStatus();
+        // FCM e registro do token no backend ainda não estão homologados:
+        // NÃO afirmar que o recebimento dos avisos está ativo.
+        String script = "window.dispatchEvent(new CustomEvent('sra-luck-native-notifications',"
+                + "{detail:{permission:'" + permission + "',deliveryConfigured:false}}));";
+        webView.evaluateJavascript(script, null);
+    }
+
+    private void requestNativeNotificationPermission() {
+        String status = notificationPermissionStatus();
+        if ("granted".equals(status)) {
+            publishNotificationStatus();
+            return;
+        }
+        if ("denied".equals(status) || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            openSystemNotificationSettings();
+            return;
+        }
+        getSharedPreferences("sra_luck_permissions", MODE_PRIVATE)
+                .edit().putBoolean("notifications_asked", true).apply();
+        requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, NOTIFICATION_REQUEST_CODE);
+    }
+
+    private void openSystemNotificationSettings() {
+        try {
+            Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            intent.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+            startActivity(intent);
+        } catch (Exception e) {
+            Intent fallback = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName()));
+            startActivity(fallback);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == NOTIFICATION_REQUEST_CODE) publishNotificationStatus();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (!isFinishing() && !isDestroyed()) publishNotificationStatus();
+        }, 350);
     }
 }
