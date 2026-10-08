@@ -1,0 +1,21 @@
+{
+  "name": "@sra-luck/android",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "verify:web": "node scripts/verify-web-build.mjs",
+    "android:init": "npm run verify:web && cap add android",
+    "android:sync": "npm run verify:web && cap sync android",
+    "android:open": "cap open android",
+    "android:run": "cap run android",
+    "android:verify-release": "node scripts/verify-release-readiness.mjs"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.5.2",
+    "@capacitor/android": "8.5.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.5.2"
+  }
+}
