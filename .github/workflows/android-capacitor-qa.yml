@@ -14,6 +14,10 @@ jobs:
   android-debug:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    # SOMENTE APK debug: usa a mesma origem HTTPS do site para funcionar login
+    # sem enfraquecer SameSite/CSRF. NÃO usar esse modo no AAB de release.
+    env:
+      SRA_LUCK_ANDROID_QA_WEB_URL: "https://sra-luck-react-tan.vercel.app/login"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,6 +54,16 @@ jobs:
       - name: Verify Android 16 target
         run: |
           grep -Eq 'targetSdkVersion[[:space:]]*=[[:space:]]*36' mobile/android/variables.gradle
+      - name: Verify QA login origin packaged in Android
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const config=JSON.parse(fs.readFileSync("mobile/android/app/src/main/assets/capacitor.config.json", "utf8"));
+            if(config.server?.url !== "https://sra-luck-react-tan.vercel.app/login" || config.server?.cleartext !== false) {
+              console.error("APK QA sem URL segura de login same-origin"); process.exit(1);
+            }
+            console.log("APK QA: login HTTPS same-origin verificado (não é release)");
+          '
       - name: Build Android debug (somente QA)
         working-directory: mobile/android
         run: |
@@ -71,8 +85,9 @@ jobs:
       - name: Save unsigned-for-store QA APK
         uses: actions/upload-artifact@v4
         with:
-          name: sra-luck-capacitor-android-qa-debug
+          name: sra-luck-android-login-qa-debug
           path: mobile/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-# Release AAB deliberadamente NÃO habilitada: API/sessão nativa + FCM pendentes.
+# Release AAB deliberadamente NÃO habilitada: assets locais /api/sessão + FCM pendentes.
+# Este APK QA usa site HTTPS remoto para restaurar login sem modificar produção.
