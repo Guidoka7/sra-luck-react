@@ -2,7 +2,8 @@ import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { getCookie, verificarTokenAdmin } from "./session";
-import { enviarWebPushParaCliente, type WebPushResultado } from "./web-push-sender";
+import { type WebPushResultado } from "./web-push-sender";
+import { enviarPushParaClienteTodosCanais } from "./push-multicanal";
 import { adicionarDiasCivil, hojeSaoPaulo, intervaloDiaOperacionalUtc } from "../src/lib/dataCivil";
 import { DEV_CONSOLE_SYNTHETIC_COLABORADOR_ID } from "./dev-console-auth";
 import { rotinaAutorizada } from "./frase-do-dia";
@@ -256,7 +257,7 @@ export async function registrarNotificacao(env: Env, db: Db, input: {
 
   let push: WebPushResultado;
   try {
-    push = await enviarWebPushParaCliente(env, db, input.clienteId, {
+    push = await enviarPushParaClienteTodosCanais(env, db, input.clienteId, {
       title: input.titulo,
       body: input.mensagem,
       url: input.url ?? "/agenda",
@@ -436,7 +437,7 @@ async function executarAtrasos(env: Env, db: Db, forcar = false) {
 }
 
 function contextoCentral(env: Env, db: Db, ator: string): Contexto {
-  return { env, db, ator, enviar: registrarNotificacao, reenviarPush: enviarWebPushParaCliente };
+  return { env, db, ator, enviar: registrarNotificacao, reenviarPush: enviarPushParaClienteTodosCanais };
 }
 
 export async function executarAutomacaoNotificacoes(env: Env, acao: AcaoAutomacao) {
