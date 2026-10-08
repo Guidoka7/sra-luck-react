@@ -145,11 +145,28 @@ jobs:
       - name: Verify Firebase client resources in native build
         shell: bash
         run: |
-          RESOURCES="$(find mobile/android/app/build/generated -type f -name values.xml -path '*google-services*' -print -quit)"
-          test -n "$RESOURCES"
-          grep -q 'google_app_id' "$RESOURCES"
-          grep -q 'gcm_defaultSenderId' "$RESOURCES"
-          test -s mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree
+          generated = Path("mobile/android/app/build/generated")
+          files = sorted(generated.rglob("values.xml"))
+          print("Firebase: candidate resource files:", [str(f.relative_to(generated)) for f in files[:15]])
+          found = set()
+          for path in files:
+              if "google-services" not in str(path).lower():
+                  continue
+              try:
+                  tree = ElementTree.parse(path)
+              except ElementTree.ParseError:
+                  continue
+              found.update(element.attrib.get("name", "") for element in tree.iter() if element.attrib.get("name"))
+          print("Firebase: generated identifiers present:",
+                {name: name in found for name in ("google_app_id", "gcm_defaultSenderId")})
+          assert "google_app_id" in found, "Identificador Firebase ausente no build"
+          assert "gcm_defaultSenderId" in found, "Remetente FCM ausente no build"
+          apk = Path("mobile/android/app/build/outputs/apk/debug/app-debug.apk")
+          assert apk.is_file() and apk.stat().st_size > 0, "APK Android ausente"
+          PY
       - name: Save Android Studio native project (QA)
         uses: actions/upload-artifact@v4
         with:
