@@ -383,17 +383,32 @@ html[data-tema-cliente="escuro"] .client-app {
   color: var(--home-texto);
 }
 .client-app .sl-porque-frase em { font-style: italic; font-weight: 500; color: var(--home-rose); }
+/* Um destaque e dois indicadores secundários: legíveis até nas telas estreitas. */
 .client-app .sl-porque-numeros {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
   margin-top: 14px;
+  padding-top: 14px;
   border-top: 1px solid var(--home-cartao-borda);
 }
 .client-app .sl-porque-numeros > div {
-  padding: 12px 6px 2px;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 8px;
+  border: 1px solid var(--home-cartao-borda);
+  border-radius: 14px;
+  background: rgba(183, 124, 118, 0.06);
   text-align: center;
 }
-.client-app .sl-porque-numeros > div + div { border-left: 1px solid var(--home-cartao-borda); }
+.client-app .sl-porque-numeros > div:first-child {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  gap: 12px;
+}
 .client-app .sl-porque-numeros b,
 .client-app .sl-historia-numeros b {
   display: block;
@@ -411,6 +426,16 @@ html[data-tema-cliente="escuro"] .client-app {
   line-height: 1.3;
   color: var(--home-suave);
 }
+.client-app .sl-porque-numeros b {
+  max-width: 100%;
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.client-app .sl-porque-numeros span { font-size: 10.5px; }
+.client-app .sl-porque-numeros > div:first-child b { font-size: 22px; }
+.client-app .sl-porque-numeros > div:first-child span { margin-top: 0; }
 .client-app .sl-porque-link {
   display: inline-flex;
   align-items: center;
