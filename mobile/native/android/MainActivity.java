@@ -143,7 +143,9 @@ public class MainActivity extends BridgeActivity {
                 Collections.singleton(QA_WEB_ORIGIN),
                 (view, message, sourceOrigin, isMainFrame, replyProxy) -> {
                     if (!isMainFrame ||
-                            !QA_WEB_ORIGIN.equals(sourceOrigin.toString()) ||
+                            !"https".equals(sourceOrigin.getScheme()) ||
+                            !"sra-luck-react-tan.vercel.app".equals(sourceOrigin.getHost()) ||
+                            (sourceOrigin.getPort() != -1 && sourceOrigin.getPort() != 443) ||
                             message.getType() != WebMessageCompat.TYPE_STRING) return;
 
                     String action = message.getData();
