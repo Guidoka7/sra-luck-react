@@ -25,6 +25,7 @@ import "./styles/admin-desktop.css";
 import "./styles/admin-refinements.css";
 import "./styles/staff-real.css";
 import { MARK_SRC } from "@/assets/brand";
+import { isNativeApp, instalarNavegacaoNativa } from "./lib/nativeApp";
 import { instalarRecargaDeVersao, moduloDaRota } from "./lib/recargaVersao";
 
 const AgendaPage = lazy(() => moduloDaRota(() => import("./pages/AgendaPage")).then((m) => ({ default: m.AgendaPage })));
@@ -105,6 +106,9 @@ function App() {
     }
   }, [path]);
 
+  // O binário cliente nunca expõe telas internas de administração ou equipe.
+  if (isNativeApp() && (path.startsWith("/admin") || path.startsWith("/equipe"))) return <RedirectTo to="/login" />;
+
   if (path === "/login") return <LoginPage />;
   if (path === "/agenda" || path === "/app" || path === "/cliente" || path === "/agenda-legado") {
     return <SessionGate audience="cliente"><PwaRegister /><Suspense fallback={<CarregandoRota />}><AgendaPage /></Suspense></SessionGate>;
@@ -136,6 +140,7 @@ function App() {
 }
 
 limparFlagsPwaAntigas();
+void instalarNavegacaoNativa().catch((error) => console.warn("Falha de inicialização nativa", error));
 instalarRecargaDeVersao();
 // Regras operacionais (percentuais, prazo; no painel também teto e requisitos do app).
 if (!window.location.pathname.startsWith("/login")) void carregarRegrasApp(window.location.pathname.startsWith("/admin"));
