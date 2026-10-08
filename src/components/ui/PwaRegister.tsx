@@ -69,7 +69,9 @@ export function PwaRegister() {
     };
   }, [areaCliente, pathname]);
 
-  if (!areaCliente) return null;
+  // A versão Android é um aplicativo instalado, não um navegador elegível
+  // para instalação de PWA ou assinatura Web Push/VAPID.
+  if (!areaCliente || isCapacitorNativeApp()) return null;
 
   return (
     <>
