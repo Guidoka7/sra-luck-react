@@ -20,7 +20,6 @@ const config: CapacitorConfig = {
   appId: "br.com.sraluck.clientes",
   appName: "Sra. Luck",
   webDir: "dist/client",
-  bundledWebRuntime: false,
   android: {
     backgroundColor: "#FBF7F5",
     allowMixedContent: false,
