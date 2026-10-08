@@ -1,0 +1,192 @@
+name: Android Capacitor QA
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/android-capacitor-qa.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  android-debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    # SOMENTE APK debug: usa a mesma origem HTTPS do site para funcionar login
+    # sem enfraquecer SameSite/CSRF. NÃO usar esse modo no AAB de release.
+    env:
+      SRA_LUCK_ANDROID_QA_WEB_URL: "https://sra-luck-react-tan.vercel.app/login"
+      # Configuração Android do projeto Firebase (base64). Não expor em log,
+      # repositório ou no artefato Android Studio; o APK final contém os IDs
+      # públicos gerados pelo google-services plugin.
+      ANDROID_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      # ubuntu-latest já inclui Android SDK e sdkmanager. A action
+      # android-actions/setup-android@v3 falha tentando instalar "tools",
+      # pacote removido do SDK; instalar somente componentes suportados.
+      - name: Prepare Android SDK 36
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+      - name: Build assets React (sem segredos de produção)
+        run: |
+          npm ci
+          npm run build
+      - name: Testar detecção PWA versus Android nativo
+        run: |
+          npx vitest run src/lib/pwaInstall.test.ts src/lib/nativeNotifications.test.ts
+          node --check mobile/native/android/native-settings-bridge.js
+      - name: Install Capacitor and create native Android project
+        run: |
+          npm --prefix mobile install --no-audit --no-fund
+          npm --prefix mobile run android:init
+          npm --prefix mobile run android:sync
+      - name: Install native PWA boundary guard
+        shell: bash
+        run: |
+          # Versiona o arquivo fonte Android em mobile/native; o projeto Gradle
+          # é gerado pelo Capacitor na CI e recebe esta Activity antes do build.
+          cp mobile/native/android/MainActivity.java mobile/android/app/src/main/java/br/com/sraluck/app/MainActivity.java
+          cp mobile/native/android/SraLuckFirebaseMessagingService.java mobile/android/app/src/main/java/br/com/sraluck/app/SraLuckFirebaseMessagingService.java
+          cp mobile/native/android/native-settings-bridge.js mobile/android/app/src/main/assets/sra-luck-native-settings.js
+          # O JSON do Firebase Android contém somente identificadores públicos.
+          # O arquivo de servidor FCM (conta de serviço) NUNCA entra no APK.
+          # Um segredo Actions opcional pode substituir o JSON cliente versionado.
+          if [ -n "${ANDROID_GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
+            printf '%s' "$ANDROID_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > mobile/android/app/google-services.json
+          else
+            cp mobile/native/android/firebase/google-services.json mobile/android/app/google-services.json
+          fi
+          python3 - <<'PYCHECK'
+          import json
+          from pathlib import Path
+          path=Path("mobile/android/app/google-services.json")
+          cfg=json.loads(path.read_text())
+          packages=[
+            item.get("client_info",{}).get("android_client_info",{}).get("package_name")
+            for item in cfg.get("client",[])
+          ]
+          assert cfg.get("project_info",{}).get("project_id") == "sra-luck", "Projeto Firebase inesperado"
+          assert "br.com.sraluck.app" in packages, "Firebase appId Android diferente de br.com.sraluck.app"
+          assert any(c.get("client_info",{}).get("mobilesdk_app_id") for c in cfg.get("client",[])), "Firebase SDK app ID ausente"
+          PYCHECK
+          echo "Firebase Android: configuração cliente verificada e instalada no app."
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("mobile/android/app/src/main/AndroidManifest.xml")
+          xml = path.read_text()
+          permission = '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />'
+          if permission not in xml:
+              assert "<application" in xml, "AndroidManifest.xml inválido"
+              xml = xml.replace("<application", permission + "\n    <application", 1)
+          service = """        <service android:name=".SraLuckFirebaseMessagingService"
+                     android:exported="false">
+              <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+              </intent-filter>
+            </service>"""
+          if 'SraLuckFirebaseMessagingService' not in xml:
+              assert '</application>' in xml, "AndroidManifest.xml inválido"
+              xml = xml.replace('</application>', service + "\n    </application>", 1)
+          path.write_text(xml)
+          PY
+          cat >> mobile/android/app/build.gradle <<'GRADLE'
+
+          // Android QA: injeção controlada no document-start para não mostrar
+          // o diálogo PWA do site dentro do container já instalado.
+          dependencies {
+            implementation 'androidx.webkit:webkit:1.14.0'
+            implementation platform('com.google.firebase:firebase-bom:34.19.0')
+            implementation 'com.google.firebase:firebase-messaging'
+          }
+          GRADLE
+          grep -q 'WebViewCompat.addDocumentStartJavaScript' mobile/android/app/src/main/java/br/com/sraluck/app/MainActivity.java
+          grep -q 'WebViewCompat.addWebMessageListener' mobile/android/app/src/main/java/br/com/sraluck/app/MainActivity.java
+          grep -q 'POST_NOTIFICATIONS' mobile/android/app/src/main/AndroidManifest.xml
+          grep -q 'SraLuckFirebaseMessagingService' mobile/android/app/src/main/AndroidManifest.xml
+          test -s mobile/android/app/src/main/java/br/com/sraluck/app/SraLuckFirebaseMessagingService.java
+          test -s mobile/android/app/src/main/assets/sra-luck-native-settings.js
+      - name: Verify Android 16 target
+        run: |
+          grep -Eq 'targetSdkVersion[[:space:]]*=[[:space:]]*36' mobile/android/variables.gradle
+      - name: Verify QA login origin packaged in Android
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const config=JSON.parse(fs.readFileSync("mobile/android/app/src/main/assets/capacitor.config.json", "utf8"));
+            if(config.server?.url !== "https://sra-luck-react-tan.vercel.app/login" || config.server?.cleartext !== false) {
+              console.error("APK QA sem URL segura de login same-origin"); process.exit(1);
+            }
+            console.log("APK QA: login HTTPS same-origin verificado (não é release)");
+          '
+      - name: Build Android debug (somente QA)
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:processDebugGoogleServices assembleDebug
+      - name: Verify Firebase client resources in native build
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree
+          generated = Path("mobile/android/app/build/generated")
+          files = sorted(generated.rglob("values.xml"))
+          print("Firebase: candidate resource files:", [str(f.relative_to(generated)) for f in files[:15]])
+          found = set()
+          for path in files:
+              normalized = str(path).lower()
+              if "google-services" not in normalized and "processdebuggoogleservices" not in normalized:
+                  continue
+              try:
+                  tree = ElementTree.parse(path)
+              except ElementTree.ParseError:
+                  continue
+              found.update(element.attrib.get("name", "") for element in tree.iter() if element.attrib.get("name"))
+          print("Firebase: generated identifiers present:",
+                {name: name in found for name in ("google_app_id", "gcm_defaultSenderId")})
+          assert "google_app_id" in found, "Identificador Firebase ausente no build"
+          assert "gcm_defaultSenderId" in found, "Remetente FCM ausente no build"
+          apk = Path("mobile/android/app/build/outputs/apk/debug/app-debug.apk")
+          assert apk.is_file() and apk.stat().st_size > 0, "APK Android ausente"
+          PY
+      - name: Save Android Studio native project (QA)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sra-luck-capacitor-android-studio-project
+          path: |
+            mobile/android/**
+            !mobile/android/**/build/**
+            !mobile/android/.gradle/**
+            !mobile/android/local.properties
+            !mobile/android/**/google-services.json
+            !mobile/android/**/*.jks
+            !mobile/android/**/*.keystore
+          if-no-files-found: error
+      - name: Save unsigned-for-store QA APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: sra-luck-android-login-qa-debug
+          path: mobile/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+# Release AAB deliberadamente NÃO habilitada: assets locais /api/sessão + FCM pendentes.
+# Este APK QA usa site HTTPS remoto para restaurar login sem modificar produção.

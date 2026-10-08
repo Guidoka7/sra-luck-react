@@ -52,8 +52,9 @@ html[data-tema-cliente="escuro"] .sl-nc {
   border-radius: 26px;
   background: var(--nc-fundo);
   box-shadow: 0 24px 60px rgba(46, 26, 30, 0.28);
-  -webkit-backdrop-filter: blur(30px) saturate(170%);
-  backdrop-filter: blur(30px) saturate(170%);
+  /* Um único blur leve no painel evita dezenas de camadas repintadas durante a entrada. */
+  -webkit-backdrop-filter: blur(10px) saturate(125%);
+  backdrop-filter: blur(10px) saturate(125%);
   transform-origin: calc(100% - 24px) 0;
 }
 .sl-nc-cabecalho { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 0 6px; }
@@ -114,8 +115,9 @@ html[data-tema-cliente="escuro"] .sl-nc {
   border-radius: 18px;
   background: var(--nc-cartao);
   box-shadow: var(--nc-sombra);
-  -webkit-backdrop-filter: blur(20px) saturate(170%);
-  backdrop-filter: blur(20px) saturate(170%);
+  /* Cada cartão mantém seu fundo translúcido sem criar uma camada blur individual. */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .sl-nc-cartao-toque {
   display: flex;
@@ -180,8 +182,8 @@ html[data-tema-cliente="escuro"] .sl-nc {
   border-radius: 0 0 18px 18px;
   background: var(--nc-camada);
   box-shadow: var(--nc-sombra);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .sl-nc-camada--2 { left: 22px; right: 22px; bottom: -15px; z-index: 0; opacity: 0.7; }
 .sl-nc-grupo { margin-bottom: 6px; }
@@ -195,4 +197,11 @@ html[data-tema-cliente="escuro"] .sl-nc {
   color: var(--nc-texto);
   font-size: 12px;
   font-weight: 600;
+}
+
+/* Evita manter a aceleração GPU em todos os cartões; só a superfície móvel
+   recebe will-change enquanto o painel abre/fecha. */
+.sl-nc-conteudo { backface-visibility: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .sl-nc-conteudo, .sl-nc { scroll-behavior: auto; }
 }

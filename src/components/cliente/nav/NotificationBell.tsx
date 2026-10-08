@@ -104,7 +104,7 @@ export function NotificationBell({ aberto, onAbertoChange, notificacoes, naoLida
     const Icon = m.Icon;
     const aberta = expandida === item.id && !empilhado;
     return (
-      <motion.div key={item.id} layout className={`sl-nc-cartao ${item.lida ? "" : "sl-nc-cartao--nova"}`}>
+      <motion.div key={item.id} className={`sl-nc-cartao ${item.lida ? "" : "sl-nc-cartao--nova"}`}>
         <button type="button" onClick={() => tocarItem(item)} className="sl-nc-cartao-toque" aria-expanded={aberta}>
           <span className="sl-nc-icone" style={{ background: m.bg }}><Icon className="h-[17px] w-[17px]" strokeWidth={1.7} /></span>
           <span className="sl-nc-corpo">
@@ -158,10 +158,10 @@ export function NotificationBell({ aberto, onAbertoChange, notificacoes, naoLida
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            transition={{ duration: 0.15, ease: "easeOut" }}
             onClick={(e) => { if (e.target === e.currentTarget) onAbertoChange(false); }}
           >
-            <motion.div className="sl-nc-conteudo" initial={{ opacity: 0, scale: 0.92, y: -8 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: -6 }} transition={{ type: "spring", stiffness: 460, damping: 34, mass: 0.6 }}>
+            <motion.div className="sl-nc-conteudo" style={{ willChange: "transform, opacity" }} initial={{ opacity: 0, scale: 0.98, y: 10 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.985, y: 6 }} transition={{ duration: 0.19, ease: [0.22, 1, 0.36, 1] }}>
               <div className="sl-nc-cabecalho">
                 <div>
                   <h2 className="sl-nc-h1">Notificações</h2>

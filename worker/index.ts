@@ -7,6 +7,7 @@ import { agenda, agendar, agendarCirurgia, remarcarAgendamento, solicitarLiberac
 import { clienteAgendamentoAcao, adminAgendamentoAcao } from "./agendamento-acoes";
 import { handleClienteBoletos } from "./client-boletos";
 import { clientPushApi } from "./client-push";
+import { androidPushApi } from "./android-push-api";
 import { adminVisaoGeral } from "./admin-visao-geral";
 import { adminApi } from "./admin-api";
 import { adminParcelas } from "./admin-parcelas";
@@ -487,6 +488,8 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil?: (p:
   if (imagemRecompensa) return imagemRecompensa;
   const homeCampanhas = await homeCampanhasApi(request, env);
   if (homeCampanhas) return homeCampanhas;
+  const androidPush = await androidPushApi(request, env);
+  if (androidPush) return androidPush;
   const push = await clientPushApi(request, env);
   if (push) return push;
   const integrations = await integrationsApi(request, env, ctx);

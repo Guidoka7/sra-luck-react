@@ -22,6 +22,9 @@ export interface Env {
   WEB_PUSH_VAPID_PUBLIC_KEY?: string;
   WEB_PUSH_VAPID_PRIVATE_KEY?: string;
   WEB_PUSH_VAPID_SUBJECT?: string;
+  // Firebase Cloud Messaging HTTP v1: service account JSON mantido apenas no
+  // backend/variáveis secretas do deploy. NUNCA enviar ao APK/navegador.
+  FCM_SERVICE_ACCOUNT_JSON?: string;
 
   // Integrações — manter exclusivamente como secrets/vars do Worker.
   RD_WEBHOOK_SECRET?: string;

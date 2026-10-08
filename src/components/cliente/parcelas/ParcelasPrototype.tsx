@@ -335,9 +335,10 @@ function PaymentSheet({ boleto, pagamento, onClose, onUpload, onCard, onBoleto, 
       role="dialog"
       aria-modal="true"
       aria-label={`Pagar parcela ${boleto.numero_parcela}`}
-      initial={{ y: "100%" }}
-      animate={{ y: 0 }}
-      transition={{ type: "spring", stiffness: 420, damping: 40 }}
+      initial={{ y: 42, opacity: 0.97 }}
+      animate={{ y: 0, opacity: 1 }}
+      transition={{ duration: 0.21, ease: [0.22, 1, 0.36, 1] }}
+      style={{ willChange: "transform, opacity" }}
       className="sl-pag"
     >
       <div className="sl-pag-alca" aria-hidden="true" />

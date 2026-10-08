@@ -32,6 +32,13 @@
   align-items: flex-end;
   justify-content: center;
   background: rgba(38, 23, 25, 0.46);
+  /* O fundo acompanha a folha imediatamente, sem sombreado surgir de repente. */
+  animation: sl-pag-fundo-entrar 140ms ease-out both;
+}
+
+@keyframes sl-pag-fundo-entrar {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 html[data-tema-cliente="escuro"] .sl-pag-fundo {
   --pag-fundo: #161518;
@@ -215,3 +222,8 @@ html[data-tema-cliente="escuro"] .sl-pag-fundo {
   box-shadow: 0 8px 18px rgba(107, 31, 46, 0.18);
 }
 .sl-pag-nota { display: flex; align-items: flex-start; justify-content: center; gap: 6px; margin: 10px 0 0; color: var(--pag-suave); font-size: 11px; line-height: 1.4; text-align: center; }
+
+.sl-pag { backface-visibility: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .sl-pag-fundo { animation: none; }
+}
