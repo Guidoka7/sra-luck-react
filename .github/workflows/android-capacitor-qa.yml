@@ -47,7 +47,9 @@ jobs:
           npm ci
           npm run build
       - name: Testar detecção PWA versus Android nativo
-        run: npx vitest run src/lib/pwaInstall.test.ts src/lib/nativeNotifications.test.ts
+        run: |
+          npx vitest run src/lib/pwaInstall.test.ts src/lib/nativeNotifications.test.ts
+          node --check mobile/native/android/native-settings-bridge.js
       - name: Install Capacitor and create native Android project
         run: |
           npm --prefix mobile install --no-audit --no-fund
