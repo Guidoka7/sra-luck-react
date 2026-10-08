@@ -51,6 +51,21 @@ jobs:
           npm --prefix mobile install --no-audit --no-fund
           npm --prefix mobile run android:init
           npm --prefix mobile run android:sync
+      - name: Install native PWA boundary guard
+        shell: bash
+        run: |
+          # Versiona o arquivo fonte Android em mobile/native; o projeto Gradle
+          # é gerado pelo Capacitor na CI e recebe esta Activity antes do build.
+          cp mobile/native/android/MainActivity.java mobile/android/app/src/main/java/br/com/sraluck/app/MainActivity.java
+          cat >> mobile/android/app/build.gradle <<'GRADLE'
+
+          // Android QA: injeção controlada no document-start para não mostrar
+          // o diálogo PWA do site dentro do container já instalado.
+          dependencies {
+            implementation 'androidx.webkit:webkit:1.14.0'
+          }
+          GRADLE
+          grep -q 'WebViewCompat.addDocumentStartJavaScript' mobile/android/app/src/main/java/br/com/sraluck/app/MainActivity.java
       - name: Verify Android 16 target
         run: |
           grep -Eq 'targetSdkVersion[[:space:]]*=[[:space:]]*36' mobile/android/variables.gradle
