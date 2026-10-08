@@ -433,7 +433,7 @@ function DrawerConteudo(props: ClienteDrawerProps & {
         </div> : !criando && <div className={styles.subtitle}>
           {origemCrm && <span className={styles.chip}>RD{origemCrm.funil ? ` · ${origemCrm.funil}` : ""}{origemCrm.etapa ? ` › ${origemCrm.etapa}` : ""}</span>}
           <span>{cad.procedimento || c?.procedimento || "Procedimento não informado"}</span>
-          {c && estagio && <span className={styles.chip}>{statusDoDrawer(estagio, concluido)}</span>}
+          {c && real && <span className={styles.chip}>{statusDoDrawer(real, concluido)}</span>}
           {parcelasChip && <span className={styles.chip}>{parcelasChip}</span>}
         </div>}
         {origemCrm && (origemCrm.origemCliente || origemCrm.campos?.length) ? <OrigemCompacta o={origemCrm.origemCliente ?? null} campos={origemCrm.campos ?? []} /> : null}

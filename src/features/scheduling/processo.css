@@ -123,4 +123,4 @@
 .v46 .pr-mover-btn:not(:disabled):hover { border-color: var(--wine); }
 .v46 .pr-mover-btn:disabled { color: var(--muted); opacity: .6; cursor: default; }
 .v46 .pr-mover-btn.is-destaque { background: var(--wine); border-color: var(--wine); color: #fff; }
-.pr-mover-efeitos { margin: 4px 0 14px; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; }
+.pr-mover-efeitos { margin: 4px 0 14px; padding-left: 18px; list-style: disc; display: grid; gap: 6px; font-size: 13px; }
