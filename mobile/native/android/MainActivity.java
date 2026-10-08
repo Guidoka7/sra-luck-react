@@ -21,8 +21,9 @@ import java.util.Collections;
  * uma versão HTTPS do site que ainda não contém essa detecção.
  *
  * A injeção é limitada à origem exata autorizada. Para o WebView Android,
- * remove apenas blur pesado nas camadas de notificações, mantendo cores
- * e reduzindo composição GPU. Não modifica login, cookies nem endpoints /api.
+ * remove apenas blur pesado nas camadas de notificações e prioriza entrada curta
+ * das folhas por transform/opacity, mantendo cores e composição GPU barata.
+ * Não modifica login, cookies nem endpoints /api.
  */
 public class MainActivity extends BridgeActivity {
     private static final String QA_WEB_ORIGIN = "https://sra-luck-react-tan.vercel.app";
@@ -41,6 +42,11 @@ public class MainActivity extends BridgeActivity {
           + ".sl-nc-conteudo{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;will-change:transform,opacity;backface-visibility:hidden}"
           + ".sl-nc-cartao,.sl-nc-camada{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}"
           + ".sl-pag{will-change:transform,opacity;backface-visibility:hidden}"
+          + "@keyframes sl-native-modal-enter{from{opacity:.84;transform:translate3d(0,36px,0)}to{opacity:1;transform:translate3d(0,0,0)}}"
+          + "@keyframes sl-native-notifications-enter{from{opacity:.80;transform:translate3d(0,10px,0) scale(.98)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}"
+          + ".sl-pag,[role=dialog][class*=rounded-t-]{animation:sl-native-modal-enter 200ms cubic-bezier(.22,1,.36,1) both!important}"
+          + ".sl-nc-conteudo{animation:sl-native-notifications-enter 190ms cubic-bezier(.22,1,.36,1) both!important}"
+          + "@media(prefers-reduced-motion:reduce){.sl-pag,.sl-nc-conteudo,[role=dialog][class*=rounded-t-]{animation:none!important}}"
           + "';"
           + "(document.head||document.documentElement||document).appendChild(css);"
           + "}"
