@@ -4,7 +4,7 @@ import { createServiceSupabaseClient, type Env } from "./supabase";
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { getCookie, verificarTokenAdmin, verificarTokenSessao } from "./session";
 import { CATALOGO_PROVEDORES, credenciaisApi, integracaoDesativada, obterCredencial, obterCredencialParaValidacao, salvarCredencialInterna } from "./integrations-credenciais";
-import { garantirWebhooksRd, rdStationReadonlyApi } from "./rd-station-readonly";
+import { garantirWebhooksRd, rdStationReadonlyApi, testarConexaoRdParaAtivacao } from "./rd-station-readonly";
 import { validarConfiguracaoVapid, webPushConfigApi } from "./web-push-config";
 import { getRequestId, pseudonymizeActorId, requestLogger } from "./logger";
 import { testarGemini } from "./frase-do-dia";
@@ -286,15 +286,20 @@ async function testarProvedorReal(env: Env, provedor: string): Promise<Resultado
   }
 
   if (provedor === "rd_station") {
-    const access = (await obterCredencialParaValidacao(env, "rd_station", "access_token"))
-      || (await obterCredencialParaValidacao(env, "rd_station", "api_access_token"));
-    if (!access) return finalizar({ conectado: false, detalhe: "RD Station ainda não possui Access Token autorizado. Conclua o OAuth.", codigo: "OAUTH_NAO_AUTORIZADO", tipoValidacao: "api_real" });
     try {
-      const response = await fetch("https://api.rd.services/crm/v2/users?page[number]=1&page[size]=1", { headers: { Authorization: `Bearer ${access}`, Accept: "application/json" } });
-      if (response.ok) return finalizar({ conectado: true, detalhe: "RD Station autenticou o token e respondeu à API CRM v2 em modo somente leitura.", tipoValidacao: "api_real" });
-      return finalizar({ conectado: false, detalhe: `RD Station rejeitou o token (HTTP ${response.status}). Refaça o OAuth se necessário.`, codigo: response.status === 401 || response.status === 403 ? "AUTENTICACAO_RECUSADA" : "PROVEDOR_RECUSOU", tipoValidacao: "api_real" });
-    } catch {
-      return finalizar({ conectado: false, detalhe: "Falha de rede ao contatar o RD Station.", codigo: "PROVEDOR_INDISPONIVEL", tipoValidacao: "api_real" });
+      await testarConexaoRdParaAtivacao(env);
+      return finalizar({ conectado: true, detalhe: "RD Station autenticado na API CRM v2 (somente leitura). O Access Token foi renovado se necessário.", tipoValidacao: "api_real" });
+    } catch (error) {
+      const codigo = error instanceof Error ? error.message : "";
+      const precisaReconectar = /^(RD_ACCESS_TOKEN_MISSING|RD_REFRESH_TOKEN_MISSING|RD_OAUTH_CLIENT_NOT_CONFIGURED|RD_OAUTH_HTTP_40[013]|RD_HTTP_40[13])$/.test(codigo);
+      return finalizar({
+        conectado: false,
+        detalhe: precisaReconectar
+          ? "O RD Station não autorizou a conexão, mesmo após tentar a renovação do token. Reconecte a integração via OAuth."
+          : "Não foi possível validar o RD Station agora. Verifique a conectividade e tente novamente.",
+        codigo: precisaReconectar ? "AUTENTICACAO_RECUSADA" : "PROVEDOR_INDISPONIVEL",
+        tipoValidacao: "api_real",
+      });
     }
   }
 
