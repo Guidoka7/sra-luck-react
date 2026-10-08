@@ -20,8 +20,9 @@ import java.util.Collections;
  * PwaInstallPrompt e AtivarNotificacoesPush, mas o APK temporário carrega
  * uma versão HTTPS do site que ainda não contém essa detecção.
  *
- * A injeção é limitada à origem exata autorizada, sem modificar login,
- * cookies, endpoints /api, autenticação ou outras modais do aplicativo.
+ * A injeção é limitada à origem exata autorizada. Para o WebView Android,
+ * remove apenas blur pesado nas camadas de notificações, mantendo cores
+ * e reduzindo composição GPU. Não modifica login, cookies nem endpoints /api.
  */
 public class MainActivity extends BridgeActivity {
     private static final String QA_WEB_ORIGIN = "https://sra-luck-react-tan.vercel.app";
@@ -34,7 +35,13 @@ public class MainActivity extends BridgeActivity {
           + "if(document.getElementById('sra-luck-native-pwa-guard'))return;"
           + "var css=document.createElement('style');"
           + "css.id='sra-luck-native-pwa-guard';"
-          + "css.textContent='.sl-convite-fundo{display:none!important}';"
+          + "css.textContent='"
+          + ".sl-convite-fundo{display:none!important}"
+          + ".sl-nc{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}"
+          + ".sl-nc-conteudo{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;will-change:transform,opacity;backface-visibility:hidden}"
+          + ".sl-nc-cartao,.sl-nc-camada{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}"
+          + ".sl-pag{will-change:transform,opacity;backface-visibility:hidden}"
+          + "';"
           + "(document.head||document.documentElement||document).appendChild(css);"
           + "}"
           + "if(document.documentElement)inject();"
