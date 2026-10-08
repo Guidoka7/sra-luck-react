@@ -17,3 +17,15 @@ android/app/src/main/assets/capacitor.plugins.json
 *.p12
 google-services.json
 android/app/google-services.json
+
+# Projeto iOS gerado pelo Capacitor no Xcode (QA inicialmente não versionado)
+ios/
+!native/ios/
+GoogleService-Info.plist
+*.mobileprovision
+*.p8
+*.cer
+*.p12
+*.ipa
+*.xcarchive
+*.xcuserstate
