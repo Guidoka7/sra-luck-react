@@ -93,7 +93,7 @@
         var HOME_TOP = "#F6E8E4";
         var DEFAULT_TOP = "#FBF7F5";
         var CLIENT_PATHS = ["/login", "/agenda", "/app", "/cliente", "/agenda-legado"];
-        var CLIENT_VIEWPORT = "width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover";
+        var CLIENT_VIEWPORT = "width=device-width, initial-scale=1.0, viewport-fit=cover";
         var DEFAULT_VIEWPORT = "width=device-width, initial-scale=1.0, viewport-fit=cover";
         var observer = null;
 
@@ -199,7 +199,7 @@
         }
 
         document.addEventListener("gesturestart", function (event) {
-          if (isClientPath()) event.preventDefault();
+          if (isClientPath() && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) event.preventDefault();
         }, { passive: false });
 
         // Aplica o tema salvo antes do primeiro desenho para evitar flash claro.
@@ -256,7 +256,7 @@
         window.dispatchEvent(new Event("sra-luck-pwa-installed"));
       });
 
-      if ("serviceWorker" in navigator) {
+      if ("serviceWorker" in navigator && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) {
         window.addEventListener("load", function () {
           navigator.serviceWorker
             .register("/simulador-iphone-sw.js", { scope: "/", updateViaCache: "none" })
