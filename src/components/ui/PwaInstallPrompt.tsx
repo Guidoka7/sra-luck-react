@@ -5,6 +5,7 @@ import { Loader2, Smartphone } from "lucide-react";
 import { toast } from "sonner";
 import {
   PWA_DISMISS_KEY,
+  isCapacitorNativeApp,
   isIOSDevice,
   isPwaInstalada,
   isStandalonePwa,
@@ -73,6 +74,7 @@ export function PwaInstallPrompt() {
   const [semPromptDisponivel, setSemPromptDisponivel] = useState(false);
 
   useEffect(() => {
+    if (isCapacitorNativeApp()) return;
     setIos(isIOS());
 
     if (isStandalone()) {
@@ -224,7 +226,7 @@ export function PwaInstallPrompt() {
     setVisivel(false);
   }
 
-  if (!visivel || isKnownInstalled()) return null;
+  if (isCapacitorNativeApp() || !visivel || isKnownInstalled()) return null;
 
   const ponto = ios || evento ? "sl-convite-ponto--ok" : semPromptDisponivel ? "sl-convite-ponto--alerta" : "";
 
