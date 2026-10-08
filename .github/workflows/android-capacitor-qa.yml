@@ -26,9 +26,15 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - uses: android-actions/setup-android@v3
-      - name: Install SDK 36
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+      # ubuntu-latest já inclui Android SDK e sdkmanager. A action
+      # android-actions/setup-android@v3 falha tentando instalar "tools",
+      # pacote removido do SDK; instalar somente componentes suportados.
+      - name: Prepare Android SDK 36
+        shell: bash
+        run: |
+          test -n "$ANDROID_HOME"
+          command -v sdkmanager
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "platform-tools"
       - name: Build assets React (sem segredos de produção)
         run: |
           npm ci
