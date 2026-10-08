@@ -109,6 +109,22 @@ jobs:
             mobile/ios/build/Build/Products/Debug-iphonesimulator/App.app \
             "$RUNNER_TEMP/SraLuck_iPhone_Simulator_QA.zip"
           cp "$RUNNER_TEMP/SraLuck_iPhone_Simulator_QA.zip" .
+      - name: Arquivos de projeto Xcode para edição futura no Mac
+        uses: actions/upload-artifact@v4
+        with:
+          name: sra-luck-iphone-xcode-fonte
+          path: |
+            mobile/ios/**
+            !mobile/ios/build/**
+            !mobile/ios/Pods/**
+            !mobile/ios/**/DerivedData/**
+            !mobile/ios/**/GoogleService-Info.plist
+            !mobile/ios/**/*.p8
+            !mobile/ios/**/*.p12
+            !mobile/ios/**/*.mobileprovision
+            !mobile/ios/**/xcuserdata/**
+          if-no-files-found: error
+          retention-days: 14
       - name: Artefato de simulador — não é IPA
         uses: actions/upload-artifact@v4
         with:
