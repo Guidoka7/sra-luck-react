@@ -26,14 +26,17 @@ entrega concluída.
    Firebase **da Sra. Luck**, usando uma conta controlada pela empresa.
 2. Cadastre um aplicativo **Android** com Package Name `br.com.sraluck.app`
    (somente depois de aprovar o ID definitivo na Play Store).
-3. Em **Configurações do projeto → Seus aplicativos → Android**, baixe
-   `google-services.json`. Os identificadores nele são públicos, mas por
-   política deste projeto o CI o recebe em GitHub Actions Secrets, não no repo.
-4. No GitHub, em
-   `Guidoka7/sra-luck-react → Settings → Secrets and variables → Actions`,
-   crie um segredo **ANDROID_GOOGLE_SERVICES_JSON_BASE64**. Seu valor é o
-   conteúdo de `google-services.json` codificado em Base64 **sem quebras
-   de linha**. Não cole esse conteúdo em issues, PRs ou ChatGPT.
+3. **Concluído em 08/10/2026:** o `google-services.json` enviado e validado
+   corresponde a `br.com.sraluck.app` no projeto Firebase `sra-luck`.
+   A configuração pública do cliente foi adicionada ao **repositório privado**
+   em `mobile/native/android/firebase/google-services.json`. O CI a copia
+   para `mobile/android/app/google-services.json` e valida o app ID e os
+   recursos gerados pelo plugin Google Services.
+4. **Opcional:** se a empresa preferir não versionar o arquivo cliente,
+   configure `ANDROID_GOOGLE_SERVICES_JSON_BASE64` em GitHub Actions Secrets
+   e substitua a cópia do arquivo do repositório. O JSON cliente não é
+   uma conta de serviço e não autoriza o envio FCM. A chave de API de cliente
+   deve ficar restrita às APIs Firebase no Google Cloud Console.
 5. No Google Cloud Console do mesmo projeto Firebase, confirme que a
    **Firebase Cloud Messaging API (V1)** está habilitada. Crie a identidade
    de serviço de envio com escopo mínimo e a permissão para enviar mensagens.
@@ -47,10 +50,11 @@ entrega concluída.
    ao backend (após backup e revisão); confirme a tabela com RLS ligada.
 8. Faça o merge/deploy backend **somente após a configuração e CI verde**;
    acompanhe `notificacao_logs` sem publicar tokens nem CPF nos logs.
-9. Recompile o Android QA com o segredo do passo 4 já configurado.
-   Confira nos logs da CI o aviso genérico
-   "Firebase Android QA: arquivo da configuração verificado".
-   Se aparecer "FCM desabilitado", o APK ainda NÃO receberá push nativo.
+9. Recompile o Android QA após a configuração dos passos 5–8.
+   Confira que a CI concluiu `:app:processDebugGoogleServices`,
+   gerou `google_app_id` e `gcm_defaultSenderId`, e entregou o APK.
+   O aplicativo agora pode inicializar o SDK Firebase e obter token FCM,
+   mas **não receberá notificações reais sem o backend e sua conta de serviço**.
 10. Instale em aparelho Android 13+, entre com conta de homologação,
     autorize notificações, confira a inscrição no endpoint autenticado
     `/api/cliente/push/android/status?deviceKey=<id>` sem expor o token, e
@@ -77,8 +81,9 @@ entrega concluída.
 
 ## Problemas conhecidos / critérios de aceite
 
-- **Sem projeto Firebase vinculado e credenciais nos ambientes:** o sininho
-  funciona, o canal FCM NÃO funciona. Não é bug de permissão.
+- **Projeto Firebase Android vinculado:** os identificadores públicos foram
+  integrados. Sem credenciais de envio no backend e sem migration/deploy,
+  o sininho funciona, mas o FCM real NÃO funciona.
 - **Sem migration/deploy backend:** `register` retorna erro, logo FCM continua
   pendente; o JS não deve mostrar estado "Ativas".
 - **FCM envia HTTP 200, mas aparelho não recebe:** verificar Package Name,
