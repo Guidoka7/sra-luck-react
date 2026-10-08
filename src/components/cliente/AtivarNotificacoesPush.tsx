@@ -5,6 +5,7 @@ import { Bell, BellOff, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   PWA_PUSH_AFTER_INSTALL_KEY,
+  isCapacitorNativeApp,
   isPwaInstalada,
   isStandalonePwa,
   marcarPwaInstalada,
@@ -37,7 +38,8 @@ function marcarInstaladoSeStandalone() {
 }
 
 function fluxoDeNotificacoesDisponivel() {
-  return isPwaInstalada();
+  // Web Push/VAPID é do navegador; Android nativo usará FCM após implementação.
+  return !isCapacitorNativeApp() && isPwaInstalada();
 }
 
 function urlBase64ToUint8Array(base64String: string) {
@@ -194,6 +196,7 @@ export function AtivarNotificacoesPush() {
   }
 
   useEffect(() => {
+    if (isCapacitorNativeApp()) return;
     if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
       return;
     }
@@ -306,7 +309,7 @@ export function AtivarNotificacoesPush() {
     setVisivel(false);
   }
 
-  if (ativo || !visivel || !fluxoDeNotificacoesDisponivel()) return null;
+  if (isCapacitorNativeApp() || ativo || !visivel || !fluxoDeNotificacoesDisponivel()) return null;
 
   return (
     <div className="sl-convite-fundo" onClick={(e) => { if (e.target === e.currentTarget && !ativando) dispensar(); }}>
