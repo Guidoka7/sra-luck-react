@@ -101,6 +101,19 @@ public class MainActivity extends BridgeActivity {
                 WebViewCompat.addDocumentStartJavaScript(webView, settingsScript, Collections.singleton(QA_WEB_ORIGIN));
             }
         }
+
+        // O Capacitor pode iniciar a primeira navegação dentro de
+        // super.onCreate(), antes do registro do WebMessageListener.
+        // Recarregar UMA vez o documento inicial HTTPS faz o objeto seguro
+        // SraLuckNative existir desde o começo, sem mudar sua URL nem cookie.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            webView.post(() -> {
+                String url = webView.getUrl();
+                if (!isFinishing() && !isDestroyed() && url != null && url.startsWith(QA_WEB_ORIGIN + "/")) {
+                    webView.reload();
+                }
+            });
+        }
     }
 
     private void applyBrowserBoundary(WebView webView) {
