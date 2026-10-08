@@ -110,12 +110,18 @@ export function erroTokenExpirado(status: number, body: unknown): boolean {
  * Resultado reutiliza o contrato de contagem de WebPush, para o despacho
  * atual agregar canais sem mudar o modelo de logs.
  */
-export async function enviarFCMParaCliente(env: Env, db: Db, clienteId: string, payload: WebPushPayload): Promise<ResultadoFCM> {
+export async function enviarFCMParaCliente(
+  env: Env, db: Db, clienteId: string, payload: WebPushPayload,
+  plataforma: "android" | "ios" = "android",
+): Promise<ResultadoFCM> {
   const conta = contaServico(env);
-  const resultado = resultadoFCMVazio(Boolean(conta));
-  if (!conta) return resultado; // Web Push continua funcionando sem Firebase.
+  const habilitado = Boolean(conta) && (plataforma !== "ios" || env.IOS_APNS_CONFIGURED === "true");
+  const resultado = resultadoFCMVazio(habilitado);
+  if (!habilitado || !conta) return resultado; // Web Push/Android não dependem do APNs.
 
-  const { data, error } = await db.from("android_push_tokens")
+  // A tabela e o payload são definidos por enum controlado, nunca por entrada do usuário.
+  const table = plataforma === "ios" ? "ios_push_tokens" : "android_push_tokens";
+  const { data, error } = await db.from(table)
     .select("id,token").eq("cliente_id", clienteId).limit(25);
   if (error) {
     resultado.falhas++;
@@ -150,19 +156,30 @@ export async function enviarFCMParaCliente(env: Env, db: Db, clienteId: string, 
             message: {
               token: dispositivo.token,
               notification: {
-                title: payload.title.slice(0, 140),
-                body: payload.body.slice(0, 400),
+                // Não exibir procedimentos, cobrança ou dados sensíveis
+                // na tela bloqueada de um iPhone.
+                title: plataforma === "ios" ? "Sra. Luck" : payload.title.slice(0, 140),
+                body: plataforma === "ios"
+                  ? "Você tem um novo aviso. Abra o aplicativo para conferir."
+                  : payload.body.slice(0, 400),
               },
               data: {
                 destino: String(payload.destino ?? "agenda").slice(0, 40),
                 notificationId: String(payload.notificationId ?? ""),
                 url: String(payload.url ?? "/agenda").slice(0, 180),
               },
-              android: {
-                priority: "HIGH",
-                ttl: "86400s",
-                notification: { channel_id: "sra_luck_avisos", visibility: "PRIVATE" },
-              },
+              ...(plataforma === "android" ? {
+                android: {
+                  priority: "HIGH",
+                  ttl: "86400s",
+                  notification: { channel_id: "sra_luck_avisos", visibility: "PRIVATE" },
+                },
+              } : {
+                apns: {
+                  headers: { "apns-priority": "10", "apns-push-type": "alert" },
+                  payload: { aps: { sound: "default", "thread-id": "sra-luck-avisos" } },
+                },
+              }),
             },
           }),
         },
@@ -173,7 +190,7 @@ export async function enviarFCMParaCliente(env: Env, db: Db, clienteId: string, 
       }
       const body = await response.json().catch(() => ({}));
       if (erroTokenExpirado(response.status, body)) {
-        await db.from("android_push_tokens").delete().eq("id", dispositivo.id).eq("cliente_id", clienteId);
+        await db.from(table).delete().eq("id", dispositivo.id).eq("cliente_id", clienteId);
         resultado.removidas++;
         continue;
       }
@@ -185,4 +202,9 @@ export async function enviarFCMParaCliente(env: Env, db: Db, clienteId: string, 
     }
   }
   return resultado;
+}
+
+/** iPhone: nunca tenta enviar enquanto APNs não tiver sido homologado. */
+export function enviarFCMParaIOS(env: Env, db: Db, clienteId: string, payload: WebPushPayload): Promise<ResultadoFCM> {
+  return enviarFCMParaCliente(env, db, clienteId, payload, "ios");
 }
