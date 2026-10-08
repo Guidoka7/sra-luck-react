@@ -2,12 +2,20 @@ import { rotinaAgendadaAutorizada } from "./cron-auth";
 import { gravarContatos, gravarNegociacoes } from "./crm-espelho";
 import { validarCrmIncremental } from "./crm-validacao";
 import { obterCredencialParaValidacao, salvarCredencialInterna } from "./integrations-credenciais";
-import { arrayValue, fetchRd, objectValue, stringValue } from "./rd-station-readonly";
+import { arrayValue, objectValue, stringValue } from "./rd-station-readonly";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 
 const responder = (dados: unknown, status = 200) => new Response(JSON.stringify(dados), {
   status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
 });
+
+async function fetchRd(url: string, init: RequestInit) {
+  try { return await fetch(url, { ...init, signal: AbortSignal.timeout(20_000) }); }
+  catch (erro) {
+    if (erro instanceof Error && (erro.name === "TimeoutError" || erro.name === "AbortError")) throw new Error("RD_TIMEOUT");
+    throw new Error("RD_NETWORK_ERROR");
+  }
+}
 
 /** Autorização do agendador permite um teste explícito mesmo com a importação automática desligada. */
 export async function validacaoCrmApi(request: Request, env: Env) {
