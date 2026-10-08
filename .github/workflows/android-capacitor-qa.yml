@@ -18,6 +18,10 @@ jobs:
     # sem enfraquecer SameSite/CSRF. NÃO usar esse modo no AAB de release.
     env:
       SRA_LUCK_ANDROID_QA_WEB_URL: "https://sra-luck-react-tan.vercel.app/login"
+      # Configuração Android do projeto Firebase (base64). Não expor em log,
+      # repositório ou no artefato Android Studio; o APK final contém os IDs
+      # públicos gerados pelo google-services plugin.
+      ANDROID_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON_BASE64 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,7 +65,25 @@ jobs:
           # Versiona o arquivo fonte Android em mobile/native; o projeto Gradle
           # é gerado pelo Capacitor na CI e recebe esta Activity antes do build.
           cp mobile/native/android/MainActivity.java mobile/android/app/src/main/java/br/com/sraluck/app/MainActivity.java
+          cp mobile/native/android/SraLuckFirebaseMessagingService.java mobile/android/app/src/main/java/br/com/sraluck/app/SraLuckFirebaseMessagingService.java
           cp mobile/native/android/native-settings-bridge.js mobile/android/app/src/main/assets/sra-luck-native-settings.js
+          if [ -n "${ANDROID_GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
+            printf '%s' "$ANDROID_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > mobile/android/app/google-services.json
+            python3 - <<'PYCHECK'
+          import json
+          from pathlib import Path
+          path=Path("mobile/android/app/google-services.json")
+          cfg=json.loads(path.read_text())
+          packages=[
+            item.get("client_info",{}).get("android_client_info",{}).get("package_name")
+            for item in cfg.get("client",[])
+          ]
+          assert "br.com.sraluck.app" in packages, "Firebase appId Android diferente de br.com.sraluck.app"
+          PYCHECK
+            echo "Firebase Android QA: arquivo da configuração verificado (sem exibir identificadores)"
+          else
+            echo "::warning::FCM desabilitado neste APK: configurar ANDROID_GOOGLE_SERVICES_JSON_BASE64 em GitHub Secrets."
+          fi
           python3 - <<'PY'
           from pathlib import Path
           path = Path("mobile/android/app/src/main/AndroidManifest.xml")
@@ -70,7 +92,16 @@ jobs:
           if permission not in xml:
               assert "<application" in xml, "AndroidManifest.xml inválido"
               xml = xml.replace("<application", permission + "\n    <application", 1)
-              path.write_text(xml)
+          service = """        <service android:name=".SraLuckFirebaseMessagingService"
+                     android:exported="false">
+              <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+              </intent-filter>
+            </service>"""
+          if 'SraLuckFirebaseMessagingService' not in xml:
+              assert '</application>' in xml, "AndroidManifest.xml inválido"
+              xml = xml.replace('</application>', service + "\n    </application>", 1)
+          path.write_text(xml)
           PY
           cat >> mobile/android/app/build.gradle <<'GRADLE'
 
@@ -78,11 +109,15 @@ jobs:
           // o diálogo PWA do site dentro do container já instalado.
           dependencies {
             implementation 'androidx.webkit:webkit:1.14.0'
+            implementation platform('com.google.firebase:firebase-bom:34.19.0')
+            implementation 'com.google.firebase:firebase-messaging'
           }
           GRADLE
           grep -q 'WebViewCompat.addDocumentStartJavaScript' mobile/android/app/src/main/java/br/com/sraluck/app/MainActivity.java
           grep -q 'WebViewCompat.addWebMessageListener' mobile/android/app/src/main/java/br/com/sraluck/app/MainActivity.java
           grep -q 'POST_NOTIFICATIONS' mobile/android/app/src/main/AndroidManifest.xml
+          grep -q 'SraLuckFirebaseMessagingService' mobile/android/app/src/main/AndroidManifest.xml
+          test -s mobile/android/app/src/main/java/br/com/sraluck/app/SraLuckFirebaseMessagingService.java
           test -s mobile/android/app/src/main/assets/sra-luck-native-settings.js
       - name: Verify Android 16 target
         run: |
