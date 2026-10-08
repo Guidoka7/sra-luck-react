@@ -92,10 +92,12 @@ self.addEventListener('push', (event) => {
   try { data = event.data ? event.data.json() : {}; } catch (_) {}
   const title = data.title || 'Sra. Luck';
   const notificationIcon = '/brand/sra-luck-mark.png';
+  // Android desenha o badge como silhueta: precisa de PNG monocromático com transparência.
+  const notificationBadge = '/icons/sra-luck-monochrome-512.png';
   const options = {
     body: data.body || 'Você recebeu uma nova notificação.',
     icon: notificationIcon,
-    badge: notificationIcon,
+    badge: notificationBadge,
     tag: data.tag || 'sra-luck-notificacao',
     renotify: true,
     requireInteraction: false,

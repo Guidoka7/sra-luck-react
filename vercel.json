@@ -63,6 +63,10 @@
       "continue": true
     },
     {
+      "src": "/\\.well-known/assetlinks\\.json",
+      "dest": "/api/index"
+    },
+    {
       "src": "/api/(.*)",
       "dest": "/api/index",
       "headers": {

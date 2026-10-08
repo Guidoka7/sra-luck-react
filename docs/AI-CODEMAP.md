@@ -236,6 +236,14 @@ Procurar:
 - logs;
 - baseline PWA de automação.
 
+### App Android (Google Play)
+
+- `android/` — projeto Trusted Web Activity que abre o app da cliente em tela cheia (ver `android/README.md`);
+- `worker/android-asset-links.ts` + rota em `server/vercel-handler.ts`/`vercel.json` — `/.well-known/assetlinks.json`;
+- `public/simulador-iphone.webmanifest` — manifesto do PWA (espelhado em `android/app/src/main/res/raw/web_app_manifest.json`);
+- `.github/workflows/android-play-store.yml` — geração do `.aab`;
+- guia de publicação: `docs/PLAY-STORE.md`.
+
 ### Configurações/design
 
 Procurar:

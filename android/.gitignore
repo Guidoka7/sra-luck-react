@@ -1,0 +1,17 @@
+# Build e cache do Gradle
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+
+# Assinatura: a chave de upload e as senhas nunca entram no repositório
+*.keystore
+*.jks
+keystore.properties
+
+# Artefatos gerados
+*.apk
+*.aab
+*.idsig

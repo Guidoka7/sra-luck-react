@@ -1,0 +1,43 @@
+{
+  "packageId": "br.com.sraluck.app",
+  "host": "sraluckapp.vercel.app",
+  "name": "Sra. Luck",
+  "launcherName": "Sra. Luck",
+  "display": "standalone",
+  "themeColor": "#F6E8E4",
+  "themeColorDark": "#F6E8E4",
+  "navigationColor": "#FBF7F5",
+  "navigationColorDark": "#FBF7F5",
+  "navigationDividerColor": "#FBF7F5",
+  "navigationDividerColorDark": "#FBF7F5",
+  "backgroundColor": "#FBF7F5",
+  "enableNotifications": true,
+  "startUrl": "/agenda",
+  "iconUrl": "https://sraluckapp.vercel.app/icons/sra-luck-512.png",
+  "maskableIconUrl": "https://sraluckapp.vercel.app/icons/sra-luck-512.png",
+  "monochromeIconUrl": "https://sraluckapp.vercel.app/icons/sra-luck-monochrome-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "sraluck"
+  },
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://sraluckapp.vercel.app/simulador-iphone.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": false,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://sraluckapp.vercel.app/",
+  "minSdkVersion": 21,
+  "orientation": "portrait",
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "displayOverride": []
+}

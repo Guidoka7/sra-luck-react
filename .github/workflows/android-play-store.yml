@@ -1,0 +1,87 @@
+name: Android — Play Store (TWA)
+
+# Gera o pacote do app da cliente para a Google Play.
+# - Pull request que toca android/: compila o bundle (sem assinatura) para validar o projeto.
+# - Execução manual: gera o .aab assinado com a chave de upload e publica como artefato.
+#
+# Secrets necessários para a execução manual (Settings → Secrets and variables → Actions):
+#   SRA_LUCK_UPLOAD_KEYSTORE_BASE64  — keystore de upload em base64 (base64 -w0 upload.keystore)
+#   SRA_LUCK_UPLOAD_STORE_PASSWORD   — senha do keystore
+#   SRA_LUCK_UPLOAD_KEY_ALIAS        — alias da chave (ex.: sraluck)
+#   SRA_LUCK_UPLOAD_KEY_PASSWORD     — senha da chave
+# Passo a passo completo: docs/PLAY-STORE.md
+
+on:
+  pull_request:
+    paths:
+      - "android/**"
+      - ".github/workflows/android-play-store.yml"
+  workflow_dispatch:
+    inputs:
+      versionName:
+        description: "Versão exibida na loja (ex.: 1.0.0)"
+        required: true
+        default: "1.0.0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    name: Bundle Android (.aab)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Preparar chave de upload
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SRA_LUCK_UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Secret SRA_LUCK_UPLOAD_KEYSTORE_BASE64 ausente. Veja docs/PLAY-STORE.md."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.keystore"
+          echo "SRA_LUCK_UPLOAD_STORE_FILE=$RUNNER_TEMP/upload.keystore" >> "$GITHUB_ENV"
+
+      - name: Gerar bundle
+        env:
+          SRA_LUCK_UPLOAD_STORE_PASSWORD: ${{ secrets.SRA_LUCK_UPLOAD_STORE_PASSWORD }}
+          SRA_LUCK_UPLOAD_KEY_ALIAS: ${{ secrets.SRA_LUCK_UPLOAD_KEY_ALIAS }}
+          SRA_LUCK_UPLOAD_KEY_PASSWORD: ${{ secrets.SRA_LUCK_UPLOAD_KEY_PASSWORD }}
+          VERSION_NAME: ${{ inputs.versionName || '0.0.0-pr' }}
+        # versionCode cresce a cada execução deste workflow (exigência da Play).
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon bundleRelease \
+            -PversionCode=${{ github.run_number }} \
+            -PversionName="$VERSION_NAME"
+
+      - name: Publicar artefato
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sra-luck-${{ inputs.versionName }}-${{ github.run_number }}
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30

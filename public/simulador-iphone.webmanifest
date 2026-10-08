@@ -4,6 +4,7 @@
   "short_name": "Sra. Luck",
   "description": "Aplicativo da Sra. Luck para clientes.",
   "lang": "pt-BR",
+  "dir": "ltr",
   "start_url": "/agenda",
   "scope": "/",
   "display": "standalone",
@@ -11,9 +12,13 @@
   "orientation": "portrait",
   "background_color": "#FBF7F5",
   "theme_color": "#F6E8E4",
+  "categories": ["finance", "health"],
   "icons": [
-    {"src":"/icons/sra-luck-192.png","sizes":"192x192","type":"image/png","purpose":"any maskable"},
-    {"src":"/icons/sra-luck-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
+    {"src":"/icons/sra-luck-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"/icons/sra-luck-512.png","sizes":"512x512","type":"image/png","purpose":"any"},
+    {"src":"/icons/sra-luck-192.png","sizes":"192x192","type":"image/png","purpose":"maskable"},
+    {"src":"/icons/sra-luck-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"},
+    {"src":"/icons/sra-luck-monochrome-512.png","sizes":"512x512","type":"image/png","purpose":"monochrome"}
   ],
   "prefer_related_applications": false
 }

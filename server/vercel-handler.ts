@@ -1,6 +1,7 @@
 import worker from "../worker/index";
 import type { Env } from "../worker/supabase";
 import { authorizeDevConsoleRequest } from "../worker/dev-console-auth";
+import { ASSET_LINKS_PATH, androidAssetLinks } from "../worker/android-asset-links";
 
 function firstEnv(...names: string[]): string | undefined {
   for (const name of names) {
@@ -88,6 +89,14 @@ export async function handleRequest(request: Request, context?: { waitUntil?: (p
         },
       },
     );
+  }
+
+  // App Android (Play Store): associação do domínio com o pacote assinado.
+  if (request.method === "GET" && url.pathname === ASSET_LINKS_PATH) {
+    return androidAssetLinks({
+      packageId: firstEnv("ANDROID_TWA_PACKAGE_ID"),
+      fingerprints: firstEnv("ANDROID_TWA_SHA256_FINGERPRINTS"),
+    });
   }
 
   // This adapter runs only on Vercel, which overwrites X-Forwarded-For.
