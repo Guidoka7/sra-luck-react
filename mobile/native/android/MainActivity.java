@@ -21,6 +21,10 @@ import java.io.InputStream;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.messaging.FirebaseMessaging;
+import org.json.JSONObject;
+
 import com.getcapacitor.BridgeActivity;
 
 import java.util.Collections;
@@ -161,6 +165,9 @@ public class MainActivity extends BridgeActivity {
                             case "notifications:settings":
                                 openSystemNotificationSettings();
                                 break;
+                            case "push:token":
+                                publishFcmToken();
+                                break;
                             default:
                                 // Nunca aceitar URL, código JS ou conteúdo arbitrário.
                                 break;
@@ -234,17 +241,55 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /** Token de instalação: emitido somente depois da permissão do SO.
+     * A página HTTPS registra pelo cookie HttpOnly autenticado da cliente. */
+    private void publishFcmToken() {
+        WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView == null || !"granted".equals(notificationPermissionStatus())) return;
+        if (FirebaseApp.getApps(this).isEmpty()) return; // sem google-services.json
+        FirebaseMessaging.getInstance().getToken().addOnCompleteListener(this, task -> {
+            if (!task.isSuccessful() || task.getResult() == null || task.getResult().isEmpty()) return;
+            String token = task.getResult();
+            String deviceKey = SraLuckFirebaseMessagingService.installationId(this);
+            getSharedPreferences(SraLuckFirebaseMessagingService.PREFS, MODE_PRIVATE)
+                    .edit().putString(SraLuckFirebaseMessagingService.KEY_TOKEN, token).apply();
+            WebView currentView = bridge != null ? bridge.getWebView() : null;
+            if (currentView == null || !isTrustedOrigin(currentView.getUrl())) return;
+            String js = "window.dispatchEvent(new CustomEvent('sra-luck-native-fcm-token',{detail:{token:"
+                    + JSONObject.quote(token) + ",deviceKey:" + JSONObject.quote(deviceKey) + "}}));";
+            currentView.evaluateJavascript(js, null);
+        });
+    }
+
+    private boolean isTrustedOrigin(String value) {
+        if (value == null) return false;
+        try {
+            Uri url = Uri.parse(value);
+            return "https".equals(url.getScheme())
+                    && "sra-luck-react-tan.vercel.app".equals(url.getHost())
+                    && (url.getPort() == -1 || url.getPort() == 443);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == NOTIFICATION_REQUEST_CODE) publishNotificationStatus();
+        if (requestCode == NOTIFICATION_REQUEST_CODE) {
+            publishNotificationStatus();
+            if ("granted".equals(notificationPermissionStatus())) publishFcmToken();
+        }
     }
 
     @Override
     public void onResume() {
         super.onResume();
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            if (!isFinishing() && !isDestroyed()) publishNotificationStatus();
+            if (!isFinishing() && !isDestroyed()) {
+                publishNotificationStatus();
+                publishFcmToken();
+            }
         }, 350);
     }
 }
