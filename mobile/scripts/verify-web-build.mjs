@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const webDir = resolve(import.meta.dirname, "../../../dist/client");
+const webDir = resolve(import.meta.dirname, "../../dist/client");
 const required = ["index.html", "simulador-iphone.webmanifest", "simulador-iphone-sw.js"];
 const missing = required.filter((name) => !existsSync(resolve(webDir, name)));
 
