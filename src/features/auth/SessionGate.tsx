@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { lerCacheCliente, limparCacheCliente } from "@/lib/clienteAgenda";
 import { MARK_SRC } from "@/assets/brand";
+import { isNativeApp } from "@/lib/nativeApp";
 
 interface SessionGateProps {
   audience: "admin" | "cliente" | "equipe";
@@ -8,6 +9,8 @@ interface SessionGateProps {
 }
 
 function previewPermitido(): boolean {
+  // https://localhost é a origem local do Capacitor e NÃO equivale a dev local.
+  if (isNativeApp()) return false;
   const host = window.location.hostname.toLowerCase();
   // Preview sem autenticação fica restrito ao ambiente local de desenvolvimento.
   // Domínios públicos (inclusive *.vercel.app) nunca podem ignorar a validação de sessão.
