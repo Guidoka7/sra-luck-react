@@ -4,10 +4,13 @@
 export function isCapacitorNativeApp(): boolean {
   if (typeof window === "undefined") return false;
   try {
-    const bridge = (window as Window & {
+    const nativeWindow = window as Window & {
+      // Definido pela Activity Android apenas na origem HTTPS oficial durante QA.
+      __sraLuckNativeApp?: boolean;
       Capacitor?: { isNativePlatform?: () => boolean };
-    }).Capacitor;
-    return bridge?.isNativePlatform?.() === true;
+    };
+    return nativeWindow.__sraLuckNativeApp === true ||
+      nativeWindow.Capacitor?.isNativePlatform?.() === true;
   } catch {
     return false;
   }
