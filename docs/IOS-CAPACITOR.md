@@ -116,3 +116,42 @@ python3 -m unittest discover -s mobile/scripts -p test_validate_ios_firebase.py
 O validador verifica Bundle ID, Firebase project ID, Sender ID, Firebase iOS App ID
 e campos mínimos. Não configura APNs nem autoriza push. O novo plist deve ser
 fornecido antes de habilitar o SDK de Firebase iOS no target Xcode.
+
+## Backend FCM preparado para iOS (branch isolada)
+
+Foi implementado, **somente no PR iOS**, suporte a:
+
+- `supabase/migration_141_ios_fcm_push.sql`: cria `ios_push_tokens` com RLS e
+  sem política de leitura pública. **Não aplicar em produção ainda.**
+- `/api/cliente/push/ios/register`, `/status` e `/unregister`: autenticação
+  pela sessão da cliente, verificação de origem HTTP e identidade do dispositivo.
+- Remessa de avisos por FCM HTTP v1 em três canais: Web Push, Android e iOS,
+  com tokens independentes e preservação dos canais existentes.
+- No iOS, o texto da notificação push é **genérico**, evitando dados
+  clínicos, de agendamento ou financeiro na tela bloqueada.
+- Gate de backend `IOS_APNS_CONFIGURED`, desligado por padrão. Somente definir
+  `true` depois da homologação real da chave APNs, capacidades e iPhone físico.
+
+**Limitação explícita:** cadastro e despacho backend não bastam para notificações
+reais. Ainda faltam `GoogleService-Info.plist` correto, integração do SDK
+Firebase Messaging no Xcode, eventos nativos de token, APNs e testes físicos.
+Enquanto isso o Android permanece na sua tabela/rota; o envio iOS retorna como
+não configurado. Nenhum novo SQL foi executado em produção nesta branch.
+
+## Critérios de aceite antes de pagar Apple/Google
+
+A fase atual visa a **estrutura técnica**, não atesta app pronto para loja.
+Devemos concluir e medir, por plataforma:
+
+1. Login/logout/sessão/reabertura com cliente real de teste e conta trocada.
+2. Agenda e liberação financeira com estados, prazos e bloqueios consistentes.
+3. Parcelas, comprovantes, boleto/Pix e retornos sem navegação insegura.
+4. Central de avisos e push físico, incluindo revogação após logout.
+5. Acessibilidade, VoiceOver, safe areas, teclado e tamanho de texto no iOS.
+6. Política de privacidade e exclusão, inventário de dados sensíveis,
+   informações de saúde/financeiras apenas dentro do app autenticado.
+7. Ícones, nome, telas, screenshots, tratamento offline, suporte e
+   exigências de revisão da Apple.
+8. Build assinado, TestFlight, revisão em iPhones de diferentes tamanhos
+   e autorização explícita da empresa antes da App Store.
+
