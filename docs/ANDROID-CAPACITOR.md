@@ -45,6 +45,42 @@ Implementar, testar e monitorar:
 
 `google-services.json` pertence ao projeto Firebase da empresa e fica fora do Git.
 
+
+## 3.1. Permissão Android no APK de QA (08/10/2026)
+
+**Implementado na branch Android (não em produção):**
+
+- `ConfiguracoesApp` reconhece o container nativo como **Instalado**, sem botão
+  para instalar PWA novamente, e mantém o fluxo PWA do navegador separado.
+- Android `Manifest` solicita `POST_NOTIFICATIONS` (Android 13+);
+  `MainActivity` cria o canal `sra_luck_avisos`, consulta a autorização do
+  sistema, pede permissão somente após o toque da cliente e abre a tela de
+  configurações do Android quando bloqueada.
+- `WebViewCompat.addWebMessageListener` permite **apenas a origem HTTPS oficial**
+  e o frame principal, com ações fixas (`notifications:status`,
+  `notifications:request`, `notifications:settings`). Não transmite CPF,
+  senha, token de sessão ou URL arbitrária.
+- O APK debug atualmente usa interface HTTPS remota; o script versionado
+  `mobile/native/android/native-settings-bridge.js` reconcilia a tela
+  Configurações até que a versão React atualizada seja publicada.
+- Status visível **"Permitidas"** significa somente permissão do Android;
+  **não** significa envio FCM funcionando.
+
+**Ainda obrigatório antes de habilitar avisos reais e publicar:**
+
+1. Criar/vincular projeto Firebase da empresa e fornecer
+   `google-services.json` via ambiente seguro (nunca no Git).
+2. Integrar FCM ao aplicativo Android, obter e renovar token por dispositivo.
+3. Registrar/remover token no backend **autenticado por cliente**, incluindo
+   troca de sessão e logout.
+4. Implementar envio server-side protegido, categorias, redirecionamento,
+   revogação e testes em primeiro/segundo plano.
+5. Liberar status "Ativas" somente após token confirmado no servidor.
+6. Testar permissão negada, reativação em Ajustes, Android 13–16 e reinstalação.
+
+A configuração atual **não envia push FCM real** e o gate de Play Store
+permanece fechado.
+
 ## 4. Recursos nativos e UX
 
 - Android Back: navegar na hierarquia; sair do aplicativo só na tela inicial.
