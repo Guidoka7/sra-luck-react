@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { registrarErro } from "@/lib/monitoramento";
+import { isCapacitorNativeApp } from "@/lib/pwaInstall";
 import { PwaInstallPrompt } from "@/components/ui/PwaInstallPrompt";
 import { AtivarNotificacoesPush } from "@/components/cliente/AtivarNotificacoesPush";
 
@@ -12,6 +13,7 @@ export function PwaRegister() {
     pathname.startsWith("/cliente");
 
   useEffect(() => {
+    if (isCapacitorNativeApp()) return;
     const areaPwa = areaCliente || pathname.startsWith("/equipe");
     if (!areaPwa) return;
 
