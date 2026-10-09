@@ -122,3 +122,12 @@ URLs locais: <http://localhost:5173/admin/marketing> e <http://localhost:5173/ad
 - Anotar novas decisões e próximos passos neste arquivo, para não perder o fio do projeto entre sessões.
 
 **Frase para retomar no Copilot:** "Leia `docs/COPILOT-CONTEXTO-MARKETING.md` e `AGENTS.md`. Quero continuar o Marketing exatamente de onde paramos, preservando as variáveis locais e sem tocar na produção. Verifique o estado atual antes de programar."
+
+
+## Atualização de continuidade — modal por estado + filtro anual (09/10/2026)
+- A página `/admin/marketing/mapeamento-vendas` evoluiu: clicar em qualquer UF abre overlay animado sobre o próprio mapa, com totais online/presencial, cidades com vendas priorizadas, busca por cidades e expansão das cidades sem vendas (ou ainda sem informação validada). Selecionar cidade mostra resumo, sem inventar ondas de calor.
+- Catálogo agora tem 5.571 localidades oficiais incluindo Boa Esperança do Norte/MT (5101837); base local `src/features/marketing/brazil-municipalities.json`.
+- Filtro de ano centralizado na parte superior; ano tem significado **ano do fechamento do contrato**, não data do cadastro da cliente. Rotas de API usam `?ano=`; backend read-only autenticado, ainda sem integração real do CRM. O relatório de clientes é buscado no endpoint dedicado, com listagem/CSV apenas quando os dados forem autorizados e validados.
+- Código adicional: `src/features/marketing/MarketingStateModal.tsx`, `MarketingClientsReport.tsx`, `marketing-state-city-data.ts`, testes respectivos. Documentação e critérios em `docs/MARKETING-MAPA-VENDAS.md`.
+- **NÃO afirmar que os registros de fechamento foram integrados**: ambos `vendas-mapa` e `vendas-relatorio` retornam `aguardando_integracao` até validação da fonte. Ondas reais, percentuais e cliente no relatório só aparecerão após essa fase.
+- O status técnico do commit e o Preview devem ser consultados novamente na branch antes de dizer que estão prontos. Production nunca liberada por este pedido.
