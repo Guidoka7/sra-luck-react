@@ -27,6 +27,7 @@ export function adminReadPermissions(path: string): readonly string[] | null {
   if (/^\/api\/admin\/integrations\/conta-azul\/(painel|conflitos|fila|vinculos|historico)$/.test(path)) return [P.INTEGRACOES_OPERAR_FINANCEIRO];
   if (/^\/api\/admin\/integrations(?:\/|$)/.test(path)) return [P.INTEGRACOES_GERENCIAR_CREDENCIAIS];
   if (/^\/api\/admin\/notificacoes(?:\/|$)/.test(path)) return [P.NOTIFICACOES_GERENCIAR];
+  if (/^\/api\/admin\/marketing(?:\/|$)/.test(path)) return [P.RELATORIOS_VISUALIZAR];
   if (/^\/api\/admin\/relatorios(?:\/|$)/.test(path)) return [P.RELATORIOS_VISUALIZAR, P.RELATORIOS_EXPORTAR];
   if (path === "/api/admin/configuracoes") return [P.CONFIGURACOES_GERENCIAR];
   if (/^\/api\/admin\/home-campanhas(?:\/|$)/.test(path)) return [P.CONFIGURACOES_GERENCIAR];
