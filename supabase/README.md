@@ -133,9 +133,13 @@ A numeração saltou de 127 para 140. Não reaproveitar esses números.
 
 O PR #117 (branch `fix/crm-producao-segura-20261008`, baseada na `develop`) versiona o que foi executado na produção nesse dia: `supabase/migrations/20261008120313_scheduler_crm_guardrails.sql` (esquema `sra_internal`, limites e pausas dos agendadores, monitoramento), `20261008122343_reconcile_migrated_crm_catalogs.sql`, os scripts `supabase/operations/*.sql` (cofre do cron, checkpoint e pausa dos agendadores do banco antigo) e os respectivos rollbacks e testes. Procedimento completo e o que não reaplicar: `docs/CRM-PRODUCTION-20261008.md`.
 
+### 142: feriados na contagem de dias úteis (não aplicada)
+
+`migration_142_feriados_dias_uteis.sql` cria `domingo_de_pascoa`, `feriado_nacional` e `dia_util`, e faz `adicionar_dias_uteis` pular os feriados nacionais e bancários (decisão de 09/10/2026). É a mesma regra de `src/lib/diasUteis.ts`: conferida dia a dia de 2024 a 2040 num Postgres local, sem divergência. Muda o prazo de liberação da agenda cirúrgica nas semanas com feriado; prazos já gravados não mudam. **Aplicar junto com a publicação do App** que traz `src/lib/diasUteis.ts`, senão a tela e o banco discordam nessas semanas. Teste: `supabase/tests/feriados_142.sql`. Rollback: `supabase/rollback/migration_142_rollback.sql`.
+
 ### Próxima numeração livre
 
-A próxima livre é a `142` (a `141` está reservada no PR #120). Para migrations novas, preferir o formato `supabase/migrations/<timestamp>_<nome>.sql`, com o mesmo `version` que ficará registrado no banco.
+A próxima livre é a `143` (a `141` está reservada no PR #120). Para migrations novas, preferir o formato `supabase/migrations/<timestamp>_<nome>.sql`, com o mesmo `version` que ficará registrado no banco.
 
 ## Campos históricos importantes
 
