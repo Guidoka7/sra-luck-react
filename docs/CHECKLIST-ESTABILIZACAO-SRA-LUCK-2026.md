@@ -10,7 +10,7 @@ Atualizado em **09/10/2026**. Escopo: Sra. Luck React e Dev Console.
 - [x] **01 Identificar os projetos de produção corretos.** GitHub, Vercel e Supabase inventariados em `AUDITORIA-INFRA-2026-10-09.md`. Confirmadas as referências dos endpoints e variáveis não secretas. A divergência de segregação do banco Console é pendência técnica **independente**, não muda a identificação do inventário.
 - [ ] **02 Confirmar deploy automático na Vercel nova.** React: PR #124, commit `d1b37d9`, deployment com origem `git`, `READY`, CI verde. Ainda falta acesso HTTP e comprovar Dev Console; commit `c2dabd8` de teste Console teve bloqueio.
 - [ ] **03 Conciliar main, develop e PR #117.** GitHub confirmou 53 commits exclusivos do develop e 10 da main. Sem merge.
-- [ ] **04 Versionar alterações do Supabase.** Divergências históricas e migrations não rastreadas requerem reconciliação, sem DDL direto.
+- [ ] **04 Versionar alterações do Supabase.** Investigação de isolamento Dev Console avançou: 14 tabelas `dev_*`, 44 constraints e 29 índices equivalentes nos dois bancos, mas dados e identidades divergentes. Plano de segregação, backup e reconciliação registrado no [PR #19 do Dev Console](https://github.com/Guidoka7/sra-luck-dev-console/pull/19). Não houve migração nem revisão completa do versionamento; tarefa **em andamento**.
 - [ ] **05 Verificar backup e restauração.** Não basta backup declarado: exigir restauração testada.
 
 ## Segurança — 0/4
