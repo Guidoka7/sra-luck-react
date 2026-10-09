@@ -141,7 +141,7 @@ function EligibilityCompare({m,reduce,selected,onPick}:{m:MarketingMonth;reduce:
   <div className="mk-comparison-heading"><span className="mk-kicker">JORNADA DA CLIENTE</span><h3>Elegibilidade prevista</h3><p>Clientes que poderão atingir o mínimo de parcelas neste mês.</p></div>
   <div className="mk-eligibility-hero"><strong>{info.total}</strong><span>{info.total===1?"cliente projetada":"clientes projetadas"}<small>Não equivale a solicitação de liberação</small></span></div>
   <div className="mk-eligibility-track" role="img" aria-label={info.onTrack+" clientes no cronograma e "+info.atRisk+" em risco"}>
-   {choices.map((item,i)=><motion.span key={item.id} className={"mk-eligibility-segment mk-segment-"+item.color} initial={reduce?false:{scaleX:0}} animate={{scaleX:info.total?item.value/info.total:0}} style={{transformOrigin:"left center",width:info.total?item.value/info.total*100+"%":"0%"}} transition={{duration:.8,delay:i*.12,ease:[.22,.8,.22,1]}} />)}
+   {choices.map((item,i)=><motion.span key={item.id} className={"mk-eligibility-segment mk-segment-"+item.color} initial={reduce?false:{scaleX:0}} animate={{scaleX:1}} style={{transformOrigin:"left center",width:info.total?item.value/info.total*100+"%":"0%"}} transition={{duration:.8,delay:i*.12,ease:[.22,.8,.22,1]}} />)}
   </div>
   <div className="mk-eligibility-breakdown">{choices.map(item=><button type="button" key={item.id} aria-pressed={selected===item.id} onClick={()=>onPick(item.id)} className={"mk-eligibility-choice"+(selected===item.id?" mk-eligibility-choice-active":"")}>
     <span className={"mk-compare-indicator mk-c-"+item.color}/>
