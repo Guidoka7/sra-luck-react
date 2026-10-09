@@ -45,6 +45,12 @@ describe("proposta isolada de continuação do CRM", () => {
   it("inclui pré-condições contra schema drift e mantém SECURITY DEFINER fechado", () => {
     expect(proposedPatch).toContain("DRIFT:");
     expect(proposedPatch).toContain("DRIFT_DDL:");
+    expect(proposedPatch).toContain("CRM_ROLLOUT_NOT_READY:");
+    expect(proposedPatch).toContain("CRM_ROLLOUT_POLICY_CHANGED:");
+    expect(proposedPatch).toContain("manual_pause is true");
+    expect(proposedPatch).toContain("min_interval_seconds >= 3600");
+    expect(proposedPatch).toContain("daily_limit between 1 and 24");
+    expect(proposedPatch).not.toMatch(/update\\s+sra_internal\\.scheduler_policy|insert\\s+into\\s+sra_internal\\.scheduler_policy/i);
     expect(proposedPatch).toContain("pg_catalog.md5(old_def) <> '43edcbc71833bc1b7c473d43202d6fbd'");
     expect(proposedPatch).toContain("crm_importacao_progresso");
     expect(proposedPatch).toContain("v_progresso->>''concluidaEm'' is not null");
@@ -64,4 +70,14 @@ describe("proposta isolada de continuação do CRM", () => {
     expect(rollback).toContain("not has_function_privilege('service_role'");
     expect(rollback).not.toMatch(/(?:cron\.alter_job|cron\.schedule|cron\.unschedule|delete\s+from\s+public\.)/i);
   });
+  it("sem intervalo extra, 24 disparos a cada 15 minutos podem terminar em 6 horas", () => {
+    const cronMinutes = 15;
+    const maximumPerDay = 24;
+    const lastDispatchMinutes = (maximumPerDay - 1) * cronMinutes;
+    expect(lastDispatchMinutes).toBe(345);
+    expect((lastDispatchMinutes + cronMinutes) / 60).toBe(6);
+    const hourlyMinimumSeconds = 3600;
+    expect(hourlyMinimumSeconds / 60).toBe(60);
+  });
+
 });
