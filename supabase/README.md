@@ -123,7 +123,7 @@ A numeração saltou de 127 para 140. Não reaproveitar esses números.
 
 ### 140: tokens FCM do Android
 
-`migration_140_android_fcm_push.sql` cria `android_push_tokens` (RLS ligado, acesso só por `service_role`). Um token representa uma instalação, não uma identidade de cliente. Segundo o relatório de 08/10/2026, está aplicada na produção e ainda não tinha nenhum token registrado. **Não tem rollback.**
+`migration_140_android_fcm_push.sql` cria `android_push_tokens` (RLS ligado, acesso só por `service_role`). Um token representa uma instalação, não uma identidade de cliente. Segundo o relatório de 08/10/2026, está aplicada na produção e ainda não tinha nenhum token registrado. Rollback: `supabase/rollback/migration_140_rollback.sql` (apaga os aparelhos registrados).
 
 ### 141: tokens FCM do iOS (reservada)
 

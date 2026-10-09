@@ -12,6 +12,8 @@ A Sra. Luck atua como **facilitadora/intermediadora financeira** para clientes q
 - **Vercel Preview** — validação rápida de interface por branch/commit;
 - **GitHub Actions** — CI e validações.
 
+**Onde roda hoje (conferido em 09/10/2026):** a produção não usa a Cloudflare para o backend. O mesmo código de `worker/` é publicado como Vercel Function (`api/index.ts` → `server/vercel-handler.ts`), e os agendadores do banco chamam `https://sra-luck-react-tan.vercel.app`. O `wrangler.jsonc` continua no repositório, mas não é o caminho de produção. A escolha da plataforma definitiva está pendente com a empresa.
+
 O repositório `Guidoka7/sra-luck-pwa`, branch `main`, é a **baseline funcional histórica**. Ele deve ser consultado para preservar comportamentos aprovados enquanto o React reconstrói e evolui o produto.
 
 ## Documentação obrigatória para IA/engenharia
@@ -86,7 +88,7 @@ VITE_SUPABASE_ANON_KEY=
 VITE_GOOGLE_REVIEW_URL=
 ```
 
-Segredos como `SUPABASE_SERVICE_ROLE_KEY`, `CLIENTE_SESSION_SECRET`, tokens bancários, tokens de webhook e chaves privadas ficam exclusivamente no backend/Cloudflare Worker.
+Segredos como `SUPABASE_SERVICE_ROLE_KEY`, `CLIENTE_SESSION_SECRET`, tokens bancários, tokens de webhook e chaves privadas ficam exclusivamente nas variáveis de ambiente do backend (hoje, as da Vercel), nunca em variáveis `VITE_*`. O build recusa variáveis `VITE_*` fora da lista revisada em `scripts/public-env-guard.cjs`.
 
 ## Estrutura atual
 

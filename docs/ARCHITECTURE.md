@@ -31,7 +31,7 @@ Supabase
         └── Realtime
 ```
 
-Preview visual pode ser servido pela Vercel, mas o backend oficial continua sendo o Cloudflare Worker. Adapters em `api/` são infraestrutura de Preview/transição e não devem virar uma segunda arquitetura de backend.
+Hoje (09/10/2026) a produção usa a Vercel para o frontend e para o backend: o código de `worker/` roda como Vercel Function pelo adapter `api/index.ts` → `server/vercel-handler.ts`. O Cloudflare Worker (`wrangler.jsonc`) segue como alvo documentado, mas não é o caminho de produção, e a plataforma definitiva ainda depende de decisão da empresa. O adapter deve continuar fino: as regras ficam em `worker/`, para que os dois caminhos usem o mesmo código e não surja uma segunda arquitetura de backend.
 
 ## 2. Responsabilidades
 

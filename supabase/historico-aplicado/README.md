@@ -79,7 +79,7 @@ Em 14 casos existe na `main` um arquivo com o mesmo nome, mas o **conteúdo** di
 ### Outras divergências encontradas
 
 - `supabase/migrations/20260929172408_rd_vendedora_campos_comerciais.sql` tem o mesmo texto do que foi aplicado, mas está registrado no banco como `20260929172510` (`migration_118_rd_vendedora_campos_comerciais`). Um `supabase db push` acharia que ela não foi aplicada.
-- Numeração: há prefixos repetidos (010, 011, 016, 017, 018, 019, 022, 023, 025, 027, 043, ...), números 049–063 usados em paralelo por branches diferentes, salto de 127 para 140, a 141 reservada no PR #120 e a 140 sem rollback.
+- Numeração: há prefixos repetidos (010, 011, 016, 017, 018, 019, 022, 023, 025, 027, 043, ...), números 049–063 usados em paralelo por branches diferentes, salto de 127 para 140 e a 141 reservada no PR #120.
 - Depois de 07/10 a produção recebeu SQL que não existe no banco antigo: 124, 125, 126, 127, 140 e os scripts do PR #117 (guardas dos agendadores, reconciliação de catálogos, configuração do cofre e checkpoint), aplicados em 08/10 e versionados pelo PR #117. Conferir na produção.
 - As funções de ensaio de carga `loadtest_*` (096–108) estão no banco de produção.
 

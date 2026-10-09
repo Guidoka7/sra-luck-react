@@ -8,7 +8,7 @@ A partir de 11/09/2026, `develop` é a base de desenvolvimento e testes aprovada
 
 ## 1. Missão do projeto
 
-`sra-luck-react` é o produto oficial em evolução da Sra. Luck. A arquitetura alvo é **React + Vite no frontend, Cloudflare Workers no backend e Supabase para dados/serviços persistentes**.
+`sra-luck-react` é o produto oficial em evolução da Sra. Luck. A arquitetura alvo é **React + Vite no frontend, Cloudflare Workers no backend e Supabase para dados/serviços persistentes**. Hoje, porém, a produção roda o backend como Vercel Function (`api/index.ts` → `server/vercel-handler.ts`, ver `docs/ARCHITECTURE.md`); toda regra continua em `worker/`.
 
 O repositório `Guidoka7/sra-luck-pwa` na branch `main` é a **baseline funcional histórica**: ele representa como o sistema anterior funciona, quais comportamentos foram aprovados, quais fluxos existem e quais problemas já foram resolvidos.
 
