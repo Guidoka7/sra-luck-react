@@ -120,7 +120,7 @@ export default function MarketingExperience(){
  const months=data?.meses??[];
  const totals=useMemo(()=>months.reduce((a,m)=>({entrada:a.entrada+m.recebimentosPrevistos,solicitacao:a.solicitacao+m.solicitacoesPrevistas,cirurgia:a.cirurgia+m.cirurgiasAgendadas}),{entrada:0,solicitacao:0,cirurgia:0}),[months]);
  const maxes=SERIES.map(s=>Math.max(1,...months.map(m=>metric(m,s.id))));
- function pick(i:number){setMonth(i);if(window.innerWidth<900)requestAnimationFrame(()=>document.getElementById("mk-detalhes")?.scrollIntoView({behavior:"smooth",block:"start"}));}
+ function pick(i:number){setMonth(i);requestAnimationFrame(()=>document.getElementById("mk-detalhes")?.scrollIntoView({behavior:"smooth",block:"start"}));}
  return <main className="mk">
   <div className="mk-shell">
    <header className="mk-nav"><div className="mk-brand"><span className="mk-brand-crest">S.</span><span><b>SRA. LUCK</b><small>INTELIGÊNCIA DE NEGÓCIOS</small></span></div><div className="mk-nav-actions"><a href="/admin/visao-geral"><ArrowLeft size={15}/> Voltar ao painel</a><span className="mk-live"><i/> Visão de planejamento</span></div></header>
@@ -135,7 +135,7 @@ export default function MarketingExperience(){
      <section className="mk-calendar"><header><div><span className="mk-kicker">PREVISÃO ANUAL</span><h2>Explore cada mês.</h2><p>Selecione um cartão para conferir as clientes, vencimentos e datas que compõem os indicadores.</p></div><div className="mk-calendar-count">12 MESES <span>·</span> {year}</div></header>
       <div className="mk-month-grid">{months.map((m,i)=><MonthCard key={m.mes} m={m} i={i} active={month===i} maxes={maxes} onPick={()=>pick(i)}/>)}</div>
      </section>
-     {months[month]&&<MonthDetails month={months[month]} index={month}/>}
+     <AnimatePresence mode="wait">{months[month]&&<motion.div key={months[month].mes} initial={{opacity:0,y:14}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-8}} transition={{duration:.28}}><MonthDetails month={months[month]} index={month}/></motion.div>}</AnimatePresence>
      <div className="mk-coverage"><Info size={14}/> Esta visão usa a carteira cadastrada no aplicativo ({data.coverage.clientes} clientes e {data.coverage.boletos} parcelas). Clientes que estão somente no RD Station ainda não entram nesta previsão.</div>
      <Chart months={months} onPick={pick} active={month}/>
      <footer className="mk-footer"><div><ShieldCheck size={18}/><span>Fonte: sistema operacional Sra. Luck · leitura protegida</span></div><span>Atualizado: {new Date(data.geradoEm).toLocaleString("pt-BR")}</span></footer>
