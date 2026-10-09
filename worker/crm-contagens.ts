@@ -97,13 +97,19 @@ export function contar(c: ContagemFunil, deal: Json) {
 }
 
 export async function lerContagens(db: Db): Promise<EstadoContagens | null> {
-  const { data } = await db.from("integracao_catalogos").select("dados").eq("provedor", "rd_station").eq("chave", CHAVE).maybeSingle();
+  const { data, error } = await db.from("integracao_catalogos").select("dados").eq("provedor", "rd_station").eq("chave", CHAVE).maybeSingle();
+  // Falha de leitura não é cursor ausente: não reconstruir estado com dados
+  // incompletos nem recomeçar a varredura dos 15 funis silenciosamente.
+  if (error) throw new Error("CONTAGENS_CURSOR_LEITURA_FALHOU");
   const e = objectValue((data as Json | null)?.dados);
   return typeof e.passada === "string" && Array.isArray(e.funis) ? e as EstadoContagens : null;
 }
 
 async function salvar(db: Db, e: EstadoContagens) {
-  await db.from("integracao_catalogos").upsert({ provedor: "rd_station", chave: CHAVE, dados: e, atualizado_em: new Date().toISOString() }, { onConflict: "provedor,chave" });
+  const { error } = await db.from("integracao_catalogos").upsert({ provedor: "rd_station", chave: CHAVE, dados: e, atualizado_em: new Date().toISOString() }, { onConflict: "provedor,chave" });
+  // PostgREST informa falha no campo error sem rejeitar a promise.
+  // Nunca informar progresso concluído se o cursor não persistiu.
+  if (error) throw new Error("CONTAGENS_CURSOR_GRAVACAO_FALHOU");
 }
 
 async function espelhoVazio(db: Db): Promise<boolean> {
