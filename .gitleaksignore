@@ -1,0 +1,14 @@
+# Exact reviewed historical false positives; do not add real credentials.
+526b0fca131aeaa9daeebd76187e6d42072b6dd0:src/lib/supabase/client.ts:jwt:8
+328451df0181d5f081a02ea29cdea05f92b9576b:src/lib/supabase-vite.ts:jwt:4
+a8851bc296366fc4fc4f5acebe1bb5fda5000bd1:api/index.ts:jwt:23
+777684accce9939dcff6d6db076a69e43ee1b62d:api/[...path].ts:jwt:18
+7e0609cf4f6b1869bb2cb438f291d08c8de57317:loadtest/k6-10k.js:jwt:13
+ec021628614d41c1682780732926341cedd11ff3:public/simulador-iphone.html:generic-api-key:71
+4e61052a49c2a60eddacbdbcfd807e4837cc3a25:worker/client-push.ts:generic-api-key:67
+# Reviewed 2026-10-09: the worker only has the PEM header and the regex that strips it (no key material);
+# current_key is the Firebase Android client key, shipped inside the APK by design (restrict it in Google Cloud).
+41e0fac87e8609b0885aee996590d47ffb42e317:mobile/native/android/firebase/google-services.json:gcp-api-key:18
+556c555399178e4ea534eec1da1caa302f8621e1:mobile/native/android/firebase/google-services.json:gcp-api-key:18
+556c555399178e4ea534eec1da1caa302f8621e1:worker/android-fcm-sender.ts:private-key:41
+e1e93e044924ea13fdfcb2407d740f1006bd65ed:worker/android-fcm-sender.ts:private-key:41
