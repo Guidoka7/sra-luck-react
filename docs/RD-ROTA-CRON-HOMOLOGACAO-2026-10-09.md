@@ -20,13 +20,29 @@ O rollback proposto repõe **o comportamento anterior** e suas guardas, mas não
 
 **Não é um arquivo de migration oficial.** Gerar migration com `supabase migration new` em uma estação com Supabase CLI atualizado, depois de revisar `supabase migration new --help` e de homologar a definição atual. Não misturar com migrations preexistentes sem conciliação; há drift confirmado entre production e `supabase/migration_126_reduzir_carga_agendadores.sql`.
 
+### Corte em três etapas, com pausa obrigatória e sem ativação automática
+
+A auditoria do código instalado de `sra_internal.scheduler_allowed(text)` confirmou que a política aplica **limite diário** por contador e **intervalo mínimo entre despachos**. Hoje a rota dedicada tem `daily_limit=24` e `min_interval_seconds=120`; o job roda a cada **15 minutos**. Assim, após reativação, as 24 chamadas poderiam ocorrer durante as primeiras 6 horas do dia. O limite é teto, **não distribuidor diário**.
+
+**Nova proteção intencional no patch:** o `preflight` exige `manual_pause=true`, `daily_limit` entre 1 e 24 e `min_interval_seconds>=3600` **antes de executar qualquer DDL**. Portanto, a política atual de produção **não atende o preflight**; uma tentativa direta deve falhar, sem aplicar a correção. Isso é deliberado.
+
+Ordem **somente após backup/restauração testados, revisão e aprovação**:
+
+1. Aplicar em clone isolado `qa/rd/preparar_policy_crm_NAO_APLICAR.sql`, que confirma a política anterior (24/dia, 120s e sem pausa), pausa exclusivamente `/api/cron/integracoes/crm` e define intervalo mínimo de **3.600 segundos**, sem disparar nenhuma API.
+2. Aplicar no clone `qa/rd/proposta_correcao_dispatch_crm_NAO_APLICAR.sql`, mantendo a rota pausada. Verificar definição/hash, permissões de `service_role` e bloqueio de `anon` e `authenticated`, política e ausência de novos despachos durante o corte.
+3. Somente depois da homologação, executar **uma mudança de ativação separada**, aprovada e observada, removendo `manual_pause` apenas da rota CRM. Conferir a existência do backend certo na Vercel e coletar as primeiras chamadas com janela e limite definidos. A ativação **não** está implementada neste PR para impedir retomada involuntária.
+
+O rollback `qa/rd/rollback_dispatch_crm_NAO_APLICAR.sql` exige agora que a rota dedicada **esteja pausada** antes de restaurar a função antiga. Não despausa o CRM nem desfaz automaticamente o intervalo de segurança. Reativação e recuperação de política devem ser ações distintas, monitoradas e autorizadas. Como o agendador genérico pode continuar operando, avaliar os despachos dessa outra rota separadamente.
+
+**Nenhum dos três scripts SQL foi executado em produção.** Os parâmetros reais do RD e o custo por rodada continuam sujeitos a medição antes da liberação.
+
 ## Controle de carga — obrigatório
 
 Os limites **já existem** no banco, mas trocar o endpoint e permitir continuação do espelho incompleto farão a rotina usar outra política. Isso pode aumentar a frequência efetiva e o volume do RD. Antes da aprovação:
 
 1. Coletar baseline durante período representativo: CPU/uso do Supabase, tamanho do banco, número de requisições de RD, duração por rodada, quotas da API e logs de erro. Nenhum desses números foi homologado como orçamento nesta auditoria.
 2. Testar no clone com RD mockado ou em integração homologada, jamais com clientes reais. Simular vários ciclos e medir concorrência e retomada do cursor.
-3. Confirmar que a política do CRM `daily_limit=24` e `min_interval_seconds=120` é aceitável para os recursos disponíveis. Esse limite é **teto, não recomendação de 24 execuções diárias**. Se necessário, propor um orçamento conservador em mudança separada, aprovada pelo responsável.
+3. Confirmar que a proposta de corte **mantém `daily_limit=24` como teto e eleva `min_interval_seconds` para 3.600 na política dedicada**, com pausa manual até a homologação. O limite é **teto**, não recomendação de 24 execuções diárias; orçamento real menor pode ser estabelecido em mudança separada e aprovada.
 4. Testar que não há sobreposição de chamadas concorrentes e que `sra_internal.scheduler_requests` registra a rota **CRM** apenas após despacho de fato.
 5. Validar que o endpoint `POST /api/cron/integracoes/crm` está acessível no **release correto** na Vercel `juntoapp`; confirmar cabeçalho de autenticação e respostas HTTP agregadas, sem expor segredos.
 6. Executar varredura piloto e acompanhar `crm_contagens`, `crm_rd_negociacoes` e `crm_rd_contatos`. Diferenciar HTTP 200 inicial do trabalho executado em `waitUntil`: o handler responde antes de completar etapas de importação.
