@@ -73,7 +73,7 @@ O README da `main` apresentava a liberação cirúrgica como `até 90 dias corri
   - Banco exclusivo Console: `dev_users=1`, `dev_incidents=47`, `dev_metric_snapshots=414`.
   - Banco operacional Sra. Luck: `dev_users=1`, `dev_incidents=52`, `dev_metric_snapshots=506`.
 - `README.md` e `ARCHITECTURE.md` do Dev Console declaram que sua autenticação e observabilidade usam um Supabase **exclusivo**. A configuração atual não corresponde ao desenho documentado. **Não alterar URLs, chaves ou mover dados até avaliar usuários, sessões, permissões, conflitos de PKs, cron e plano de retorno.**
-- Testes HTTP diretos do ambiente de auditoria continuam inconclusivos por limitações de rede. `READY` é metadado de publicação, não prova funcional de login ou acesso público.
+- Testes HTTP *locais* do ambiente de auditoria não conseguiram resolver DNS. Porém, um **teste externo independente via GitHub Actions** confirmou HTTP 200 e tipos de conteúdo esperados em **4/4 rotas públicas** de produção em 09/10/2026 (`PR #125`, workflow `Sra Luck Public HTTP Health`, run `37967384577`). Esse resultado comprova disponibilidade dos endpoints públicos a partir do runner, **não** login, autorização ou fluxos críticos. Os deploys Preview (PR #124 React e PR #19 Dev Console) também foram verificados na equipe `juntoapp` como `source:git`, `READY`.
 
 ### Próxima correção segura (somente após plano e homologação)
 1. Determinar a fonte de verdade das tabelas `dev_*` (valores atuais divergentes nos dois bancos).
@@ -88,4 +88,4 @@ O README da `main` apresentava a liberação cirúrgica como `até 90 dias corri
 - Essa contagem descreve o histórico de migrations e **não** demonstra equivalência de schemas, tabelas, conteúdo, funções ou políticas RLS. Os dois bancos possuem tabelas `dev_*` e divergência de quantidades. Não trocar `DEV_SUPABASE_URL` sem diff estrutural e plano de migração/backout, especialmente para autenticação e observabilidade.
 
 ## Estado do checklist
-**1/22 concluído:** identificação dos projetos de produção (IDs, contas, endpoints e vínculos verificados, com divergência de isolamento registrada). **21/22 abertos** para correção/homologação específica. O mapeamento não valida operações nem autoriza alterações.
+**2/22 concluídos:** (01) identificação dos projetos de produção e (02) deploy automático Git→Vercel + acessibilidade HTTP pública de React/Console, verificados independentemente. **20/22 abertos** para correção/homologação. Testes HTTP 200 não validam sessões, fluxos financeiros, segurança de dados ou aceite final. A remoção de checks legados bloqueados permanece aberta no saneamento da infraestrutura antiga.
