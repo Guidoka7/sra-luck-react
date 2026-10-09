@@ -55,12 +55,12 @@ export async function montarMarketingAnual(db:Database,ano:number):Promise<Marke
  for(const c of clientes){
   const id=String(c.id);const nome=String(c.nome_completo??"Cliente");
   const rows=bills.get(id)??[];
-  if(INATIVOS.has(String(c.status_contrato??"").toLowerCase())){skipped.foraDaPrevisao++;continue;}
+  const excluded=INATIVOS.has(String(c.status_contrato??"").toLowerCase());
   for(const b of rows){
    const paid=String(b.status)==="pago";
    const date=iso(paid?b.data_pagamento:b.data_vencimento);
    const month=date?lookup.get(date.slice(0,7)):undefined;
-   if(!month||(!paid&&Boolean(b.suspensa)))continue;
+   if(!month||(!paid&&(Boolean(b.suspensa)||excluded)))continue;
    const situacao:MarketingReceipt["situacao"]=paid?"confirmado":date!<today?"vencido":"previsto";
    const money=numeric(paid?(b.valor_recebido??b.valor):b.valor);
    month.recebimentos.push({id:String(b.id),clienteId:id,cliente:nome,parcela:Number(b.numero_parcela??0),valor:money,data:date!,situacao});
@@ -68,6 +68,7 @@ export async function montarMarketingAnual(db:Database,ano:number):Promise<Marke
    else if(situacao==="previsto")month.recebimentosPrevistos+=money;
    else month.vencidos+=money;
   }
+  if(excluded){skipped.foraDaPrevisao++;continue;}
   const result=calcularPrevisaoElegibilidade(rows,c.data_atingiu_percentual);
   if(result.percentual===null||result.parcelasNecessarias===null){skipped.semRegra++;continue;}
   if(c.percentual_minimo_agendar!==null&&c.percentual_minimo_agendar!==undefined&&Number(c.percentual_minimo_agendar)!==result.percentual){
