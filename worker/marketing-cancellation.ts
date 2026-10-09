@@ -15,7 +15,15 @@ export type CancellationSummary = {
  nota:string;
 };
 type Row=Record<string,unknown>;
-const iso=(v:unknown)=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}/.test(v)?v.slice(0,10):null;
+const civilBR=(v:unknown):string|null=>{
+ if(typeof v!=="string"||!/^\\d{4}-\\d{2}-\\d{2}/.test(v))return null;
+ if(/^\\d{4}-\\d{2}-\\d{2}$/.test(v))return v;
+ const date=new Date(v);
+ if(!Number.isFinite(date.getTime()))return null;
+ const parts=new Intl.DateTimeFormat("en-US",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(date);
+ const fields=Object.fromEntries(parts.map(p=>[p.type,p.value]));
+ return fields.year+"-"+fields.month+"-"+fields.day;
+};
 const normal=(v:unknown)=>String(v??"").trim().toLocaleLowerCase("pt-BR");
 const percent=(part:number,total:number)=>total>0?Math.round(part/total*10000)/100:null;
 /**
@@ -40,7 +48,7 @@ export function cancellationSummary(clientes:Row[],audit:Row[],ano:number):Cance
   if(!["cancelado","cancelada"].includes(normal(details.para)))continue;
   if(normal(details.de)==="cancelado"||normal(details.de)==="cancelada")continue;
   const id=String(e.entidade_id??"");
-  const date=iso(e.created_at);
+  const date=civilBR(e.created_at);
   if(!id||!date||!byId.has(id))continue;
   const dates=eventByClient.get(id)??[];
   dates.push(date);
@@ -52,7 +60,7 @@ export function cancellationSummary(clientes:Row[],audit:Row[],ano:number):Cance
   const verified:{clienteId:string;cliente:string;data:string}[]=[];
   for(const c of clientes){
    const id=String(c.id??"");const status=normal(c.status_contrato);
-   const created=iso(c.created_at);
+   const created=civilBR(c.created_at);
    if(!created||!(status==="ativo"||status==="cancelado"||status==="cancelada"))continue;
    if(!created.startsWith(ref))continue;
    const date=eventByClient.get(id)?.at(-1)??null;
