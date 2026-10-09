@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowLeft, ArrowUpRight, Check, CircleHelp, Crosshair, DatabaseZap, FileText, CalendarDays, ChevronLeft, ChevronRight, Globe2, Layers3, MapPin, MousePointer2, RefreshCw, RotateCcw, ShieldCheck, X, Maximize2, Minimize2, FlaskConical, Users } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, CircleHelp, Crosshair, DatabaseZap, FileText, CalendarDays, ChevronLeft, ChevronRight, Globe2, Layers3, MapPin, MousePointer2, RefreshCw, RotateCcw, ShieldCheck, X, Maximize2, Minimize2, FlaskConical, Users, ZoomIn, ZoomOut } from "lucide-react";
 import { MarketingSectionNav } from "./MarketingSectionNav";
 import { MarketingStateModal } from "./MarketingStateModal";
 import { MarketingClientsReport } from "./MarketingClientsReport";
@@ -86,6 +86,11 @@ function PiePanel({data,channel,onChannel,selectedUf,ready,reduce,demo}:{data:Sa
 export default function MarketingMappingSales(){
  const reduce=useReducedMotion();const [channel,setChannel]=useState<SalesChannel>("ambos");const [uf,setUf]=useState<string|null>(null);
  const [demo,setDemo]=useState(demoRequested);const [focus,setFocus]=useState(false);
+ const [zoom,setZoom]=useState(1);
+ const [pan,setPan]=useState({x:0,y:0});
+ const panRef=useRef<{x:number;y:number;startX:number;startY:number}|null>(null);
+ function changeZoom(direction:number){setZoom(v=>{const next=Math.min(3,Math.max(1,Math.round((v+direction)*100)/100));if(next===1)setPan({x:0,y:0});return next;});}
+ function toggleFocus(){setFocus(v=>{if(v){setZoom(1);setPan({x:0,y:0});}return !v;});}
  const presentYear=Number(hojeSaoPaulo().slice(0,4));const [year,setYear]=useState(presentYear);const [modalUf,setModalUf]=useState<string|null>(null);
  const [city,setCity]=useState<{municipioId:string;nome:string;uf:string}|null>(null);const [hovered,setHovered]=useState<string|null>(null);
  const [report,setReport]=useState(false);
@@ -152,17 +157,24 @@ export default function MarketingMappingSales(){
    <div className="mk-geo-layout">
     <motion.section className="mk-geo-map-card" initial={reduce?false:{opacity:0,scale:.985}} animate={{opacity:1,scale:1}} transition={{duration:.65}} aria-label="Mapa interativo de vendas por estado no Brasil">
       <div className="mk-geo-map-top"><div><span className="mk-geo-caption">DISTRIBUIÇÃO TERRITORIAL</span><h2>Mapa de calor <span>/ Brasil</span></h2></div><div className="mk-geo-map-top-right">
-      <button type="button" className="mk-geo-focus-btn" onClick={()=>setFocus(f=>!f)} aria-label={focus?"Sair do modo foco do mapa":"Ampliar mapa em modo foco"} title={focus?"Reduzir mapa":"Modo foco"}>{focus?<Minimize2 size={15}/>:<Maximize2 size={15}/>}<span>{focus?"Sair do foco":"Modo foco"}</span></button>
+      <button type="button" className="mk-geo-focus-btn" onClick={toggleFocus} aria-label={focus?"Sair do modo foco do mapa":"Ampliar mapa em modo foco"} title={focus?"Reduzir mapa":"Modo foco"}>{focus?<Minimize2 size={15}/>:<Maximize2 size={15}/>}<span>{focus?"Sair do foco":"Modo foco"}</span></button>
       <span className="mk-geo-map-mapnote"><MousePointer2 size={13}/> Toque em qualquer estado</span>{uf&&<button type="button" onClick={()=>{setUf(null);setCity(null);setModalUf(null);}}><RotateCcw size={13}/> Ver Brasil</button>}</div></div>
       {focus&&<div className="mk-geo-focus-tools">
        <span><b>{demo?"DEMONSTRAÇÃO":"MAPEAMENTO"}</b> · Contratos fechados em</span>
        <select aria-label="Ano no modo foco" value={year} onChange={e=>changeYear(Number(e.target.value))}>{Array.from({length:presentYear-2019},(_,i)=>presentYear-i).map(y=><option key={y} value={y}>{y}</option>)}</select>
        <div role="group" aria-label="Modalidade no modo foco">{CHANNELS.map(opt=><button key={opt.value} type="button" onClick={()=>chooseChannel(opt.value)} aria-pressed={channel===opt.value} className={channel===opt.value?"is-on":""}>{opt.label}</button>)}</div>
+       <div className="mk-geo-focus-zoom" role="group" aria-label="Controle de aproximação do mapa"><button type="button" aria-label="Reduzir zoom" title="Afastar" disabled={zoom<=1} onClick={()=>changeZoom(-.25)}><ZoomOut size={15}/></button><span>{Math.round(zoom*100)}%</span><button type="button" aria-label="Aumentar zoom" title="Aproximar" disabled={zoom>=3} onClick={()=>changeZoom(.25)}><ZoomIn size={15}/></button><button type="button" title="Restaurar" aria-label="Restaurar ampliação" onClick={()=>{setZoom(1);setPan({x:0,y:0});}}><RotateCcw size={13}/></button></div>
        {demo&&<a href="/admin/clientes?demo=1"><Users size={13}/> Clientes fictícias</a>}
       </div>}
       <div className="mk-geo-map-stage">
        <div className="mk-geo-map-fog mk-geo-map-fog-a" aria-hidden="true"/><div className="mk-geo-map-fog mk-geo-map-fog-b" aria-hidden="true"/>
-       <svg viewBox="0 0 700 650" className="mk-geo-map-svg" role="group" aria-label="Mapa vetorial dos 26 estados e Distrito Federal, cada estado selecionável">
+       <svg viewBox="0 0 700 650" className="mk-geo-map-svg" role="group" aria-label="Mapa vetorial dos 26 estados e Distrito Federal, cada estado selecionável"
+         style={focus?{transform:`translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,transition:reduce?"none":"transform .25s cubic-bezier(.2,.7,.2,1)",cursor:zoom>1?"grab":undefined}:undefined}
+         onWheel={e=>{if(focus){changeZoom(e.deltaY<0?.2:-.2);}}}
+         onPointerDown={e=>{if(focus&&zoom>1&&e.target===e.currentTarget&&e.button===0){panRef.current={x:pan.x,y:pan.y,startX:e.clientX,startY:e.clientY};e.currentTarget.setPointerCapture(e.pointerId);}}}
+         onPointerMove={e=>{if(panRef.current){setPan({x:panRef.current.x+e.clientX-panRef.current.startX,y:panRef.current.y+e.clientY-panRef.current.startY});}}}
+         onPointerUp={e=>{if(panRef.current){panRef.current=null;if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}}}
+         onDoubleClick={e=>{if(focus&&e.target===e.currentTarget)changeZoom(.35);}}>
         <defs>
           <radialGradient id="mk-heat-violet"><stop stopColor="#b46ff6" stopOpacity=".91"/><stop offset=".36" stopColor="#c192f8" stopOpacity=".68"/><stop offset="1" stopColor="#a47eea" stopOpacity="0"/></radialGradient>
           <radialGradient id="mk-heat-peach"><stop stopColor="#ff795b" stopOpacity=".94"/><stop offset=".4" stopColor="#ffab79" stopOpacity=".72"/><stop offset="1" stopColor="#ffa78c" stopOpacity="0"/></radialGradient>
