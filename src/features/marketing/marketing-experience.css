@@ -168,3 +168,44 @@
 @media(max-width:980px){.mk-month-report{grid-template-columns:minmax(0,1fr) 315px}.mk-receipts-list{padding:15px}.mk-receipts-donut{padding:15px}.mk-donut-graphic{width:min(100%,260px)}}
 @media(max-width:800px){.mk-month-report{grid-template-columns:1fr}.mk-receipts-donut{display:grid;grid-template-columns:minmax(180px,1fr) minmax(175px,1fr);gap:6px 17px;align-items:center}.mk-donut-heading{grid-column:1/-1}.mk-donut-graphic{grid-column:1;grid-row:2/4}.mk-donut-breakdown{grid-column:2;grid-row:2}.mk-donut-caption{grid-column:2;grid-row:3}.mk-scroll-list{max-height:360px}}
 @media(max-width:540px){.mk-month-report{gap:9px}.mk-receipts-list{padding:13px}.mk-receipts-donut{display:flex;padding:16px}.mk-donut-graphic{width:min(100%,270px)}.mk-donut-breakdown{width:100%}.mk-donut-breakdown-row{padding:9px 10px}.mk-scroll-list{max-height:315px}.mk-month-stats{margin-bottom:9px}.mk-compact-record-info strong{font-size:10px}.mk-compact-record-amount{min-width:76px}.mk-compact-record-amount b{font-size:10px}.mk-receipts-list .mk-category-buttons button{font-size:10px;padding:9px 4px;gap:3px}.mk-receipts-list .mk-category-buttons button span{font-size:8px;padding:2px 5px}}
+
+
+/* Marketing V4: executive cashflow, independently measured receivables and booked credit commitments. */
+.mk-v2{--mk-cash-in:#0eaa80;--mk-cash-out:#dc5360}
+.mk-v2 .mk-dot-incoming{background:var(--mk-cash-in)}
+.mk-v2 .mk-dot-release{background:var(--mk-cash-out)}
+.mk-v2 .mk-mini-fin.mk-mini-dual{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6px;margin:6px 0 7px}
+.mk-v2 .mk-mini-flow{min-width:0;display:flex;flex-direction:column;gap:2px;border-radius:8px;padding:4px 6px}
+.mk-v2 .mk-mini-flow strong{font-size:clamp(11px,1.05vw,15px);letter-spacing:-.055em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.mk-v2 .mk-mini-flow small{font-size:8px;font-weight:700;opacity:.84;letter-spacing:.005em}
+.mk-v2 .mk-mini-flow.mk-mini-in{color:#0b936f;background:#eafaf4}
+.mk-v2 .mk-mini-flow.mk-mini-outflow{color:#c64557;background:#fff0f1}
+.mk-v2 .mk-head-totals .mk-head-in{background:#ecfaf4;border-color:#ceeee0}
+.mk-v2 .mk-head-totals .mk-head-out{background:#fff0f2;border-color:#f4d9df}
+.mk-v2 .mk-head-totals .mk-head-in b{color:#0b986f}
+.mk-v2 .mk-head-totals .mk-head-out b{color:#c9485a}
+.mk-v2 .mk-cashflow-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:8px}
+.mk-v2 .mk-flow-hero{position:relative;min-width:0;display:flex;justify-content:space-between;align-items:center;gap:16px;border:1px solid #e4eee8;border-radius:17px;overflow:hidden;padding:19px 22px;background:#fff;box-shadow:0 9px 25px #364b5e0a}
+.mk-v2 .mk-flow-hero::before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:var(--mk-cash-in)}
+.mk-v2 .mk-flow-hero::after{content:"";position:absolute;width:210px;height:210px;right:-85px;top:-100px;border-radius:50%;filter:blur(22px);opacity:.58;background:#e5fff1;pointer-events:none}
+.mk-v2 .mk-flow-hero-out{border-color:#f4e2e5}
+.mk-v2 .mk-flow-hero-out::before{background:var(--mk-cash-out)}
+.mk-v2 .mk-flow-hero-out::after{background:#ffe4e9}
+.mk-v2 .mk-flow-intro,.mk-v2 .mk-flow-figure{min-width:0;z-index:1;position:relative}
+.mk-v2 .mk-flow-indicator{display:flex;align-items:center;gap:6px;font-size:9px;font-weight:850;letter-spacing:.125em;color:#778a96}
+.mk-v2 .mk-flow-intro>strong{display:block;font-size:clamp(17px,1.8vw,23px);font-weight:830;letter-spacing:-.055em;margin:6px 0 3px}
+.mk-v2 .mk-flow-intro p{font-size:10px;color:#91a2b0;margin:0;line-height:1.5;max-width:260px}
+.mk-v2 .mk-flow-figure{text-align:right;align-self:center}
+.mk-v2 .mk-flow-figure strong{display:block;white-space:nowrap;font-size:clamp(22px,2.45vw,35px);font-weight:850;letter-spacing:-.06em;color:var(--mk-cash-in);font-variant-numeric:tabular-nums}
+.mk-v2 .mk-flow-hero-out .mk-flow-figure strong{color:var(--mk-cash-out)}
+.mk-v2 .mk-flow-figure small{display:block;margin-top:4px;color:#94a3b1;font-size:9px}
+.mk-v2 .mk-secondary-projections{display:flex;align-items:center;gap:9px 18px;flex-wrap:wrap;padding:3px 3px 14px;font-size:10px;font-weight:700;color:#7e8ea1}
+.mk-v2 .mk-secondary-projections span{display:flex;align-items:center;gap:6px}
+.mk-v2 .mk-secondary-projections svg{color:var(--mk-cash-in)}
+.mk-v2 .mk-secondary-projections .mk-incomplete-credits{color:#aa653a}
+.mk-v2 .mk-secondary-projections .mk-incomplete-credits svg{color:#db9353}
+.mk-v2 .mk-compact-record .mk-compact-record-amount:has(small){max-width:140px}
+.mk-v2 .mk-compact-record .mk-compact-record-amount small{font-variant-numeric:tabular-nums}
+@media(max-width:1080px){.mk-v2 .mk-flow-hero{padding:14px 15px}.mk-v2 .mk-flow-figure strong{font-size:clamp(19px,2.1vw,27px)}.mk-v2 .mk-mini-flow{padding:4px}.mk-v2 .mk-mini-flow strong{font-size:12px}}
+@media(max-width:730px){.mk-v2 .mk-cashflow-row{grid-template-columns:1fr;gap:7px}.mk-v2 .mk-flow-hero{min-height:91px}.mk-v2 .mk-flow-figure strong{font-size:26px}.mk-v2 .mk-mini-flow strong{font-size:12px}}
+@media(max-width:460px){.mk-v2 .mk-flow-hero{padding:12px;gap:9px}.mk-v2 .mk-flow-intro>strong{font-size:18px}.mk-v2 .mk-flow-intro p{font-size:9px;max-width:170px}.mk-v2 .mk-flow-figure strong{font-size:clamp(18px,5vw,24px)}.mk-v2 .mk-head-totals{flex-wrap:wrap}.mk-v2 .mk-head-totals>span{flex:1 1 43%;min-width:95px}.mk-v2 .mk-mini-fin.mk-mini-dual{gap:3px}.mk-v2 .mk-mini-flow{padding:3px}.mk-v2 .mk-mini-flow strong{font-size:10px}.mk-v2 .mk-mini-flow small{font-size:7px}.mk-v2 .mk-secondary-projections{gap:7px 10px;font-size:9px}}
