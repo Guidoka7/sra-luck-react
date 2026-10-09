@@ -93,7 +93,7 @@ export async function montarMarketingAnual(db:Database,ano:number):Promise<Marke
   const date=iso(a.data_cirurgia);const month=date?lookup.get(date.slice(0,7)):undefined;
   if(!date||!month||String(a.status).toLowerCase()==="cancelado")continue;
   const key=id+"/"+date;if(scheduled.has(key))continue;scheduled.add(key);
-  month.cirurgias.push({clienteId:id,cliente:String(c.nome_completo??"Cliente"),data,status:"agendada"});
+  month.cirurgias.push({clienteId:id,cliente:String(c.nome_completo??"Cliente"),data:date,status:"agendada"});
   month.cirurgiasAgendadas++;
  }
  for(const m of months){
