@@ -18,6 +18,8 @@ with defs as (
  where path in ('/api/cron/integracoes','/api/cron/integracoes/crm')
 )
 select
+ (select pg_catalog.md5(def) from defs) as current_function_definition_md5,
+ (select pg_catalog.md5(def)='43edcbc71833bc1b7c473d43202d6fbd' from defs) as matches_audited_baseline,
  (select def like '%scheduler_dispatch(''/api/cron/integracoes'')%' from defs) as uses_generic_endpoint,
  (select def like '%scheduler_dispatch(''/api/cron/integracoes/crm'')%' from defs) as uses_dedicated_crm_endpoint,
  (select def like '%perform public.integracoes_disparar_fila_rd();%' from defs) as queue_guard_present,
