@@ -1,4 +1,5 @@
 import { dataBr } from "./api";
+import { diasUteisEntre } from "@/lib/diasUteis";
 import { prazoLiberacaoDiasUteis } from "@/lib/regrasOperacionais";
 import type { CartaoCliente } from "./types";
 
@@ -25,7 +26,7 @@ export function estadoLiberacao(c: CartaoCliente, hoje: string) {
   const liberada = Boolean(c.agendaCirurgicaLiberadaEm);
   const inicio = ambos ? maiorData(c.comparecimentoEm, c.quitacaoEm) : null;
   const totalDias = prazoLiberacaoDiasUteis() + Math.max(0, c.prazoAjusteDias || 0);
-  const decorridos = inicio ? Math.min(totalDias, diasUteis(inicio, hoje)) : 0;
+  const decorridos = inicio ? Math.min(totalDias, diasUteisEntre(inicio, hoje)) : 0;
   return { compareceu, quitada, ambos, liberada, inicio, totalDias, decorridos, previsao: c.prazoCirurgico ?? null };
 }
 
@@ -36,12 +37,6 @@ function maiorData(a: string | null, b: string | null): string | null {
   return da >= db ? da : db;
 }
 
-function diasUteis(inicio: string, fim: string): number {
-  const d = new Date(`${inicio}T12:00:00`), end = new Date(`${fim}T12:00:00`);
-  let n = 0;
-  while (d < end) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0 && d.getDay() !== 6 && d <= end) n++; }
-  return n;
-}
 
 export function rotuloLevantamento(c: CartaoCliente): { texto: string; tom: Tom } {
   if (c.statusRevisaoFinanceira === "aprovada") return { texto: "Levantamento concluído", tom: "success" };

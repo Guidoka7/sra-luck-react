@@ -334,6 +334,6 @@ no Console e no App pela Vercel.
 1. Conciliação no banco do App (recomendado) ou no Console.
 2. Baixa sempre confirmada por pessoa (recomendado nesta fase) ou automática para casos 100% seguros,
    ligada por owner com auditoria.
-3. Pagamento no primeiro dia útil após vencimento em fim de semana/feriado conta como "em dia"?
+3. ~~Pagamento no primeiro dia útil após vencimento em fim de semana/feriado conta como "em dia"?~~ Decidido em 09/10/2026: sim, sem multa nem juros (`docs/BUSINESS-RULES.md` §3).
 4. BI recalcula o mês quando há estorno (recomendado, com lista de ajustes) ou congela no fechamento.
 5. Quando desligar a coleta de RD pelo App e remover as credenciais dele.

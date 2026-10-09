@@ -1,3 +1,4 @@
+import { adicionarDiasUteis as adicionarDiasUteisCalendario, ehDiaUtil as ehDiaUtilCalendario } from "../src/lib/diasUteis";
 import { regrasOperacionais } from "./regras-operacionais";
 const TIME_ZONE = "America/Sao_Paulo";
 
@@ -69,21 +70,13 @@ export function adicionarDiasCorridos(dataIso: string, dias: number): string {
   return formatarDataIso(data);
 }
 
-/** Dia útil = segunda a sexta (não considera feriados). Espelha public.adicionar_dias_uteis (migration_028). */
+/** Dia útil = segunda a sexta, exceto feriados nacionais e bancários. Espelha public.adicionar_dias_uteis (migration_142). */
 export function ehDiaUtil(dataIso: string): boolean {
-  const diaSemana = parseDataIso(dataIso).getUTCDay();
-  return diaSemana !== 0 && diaSemana !== 6;
+  return ehDiaUtilCalendario(formatarDataIso(parseDataIso(dataIso)));
 }
 
 export function adicionarDiasUteis(dataIso: string, dias: number): string {
-  const data = parseDataIso(dataIso);
-  let adicionados = 0;
-  while (adicionados < Math.max(0, dias)) {
-    data.setUTCDate(data.getUTCDate() + 1);
-    const diaSemana = data.getUTCDay();
-    if (diaSemana !== 0 && diaSemana !== 6) adicionados++;
-  }
-  return formatarDataIso(data);
+  return adicionarDiasUteisCalendario(formatarDataIso(parseDataIso(dataIso)), dias);
 }
 
 export function proximoDiaUtil(dataIso: string): string {

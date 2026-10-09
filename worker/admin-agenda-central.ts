@@ -2,7 +2,7 @@ import { opcoesAcessoApp, regrasOperacionais } from "./regras-operacionais";
 import { publicError } from "./http-security";
 import { buscarColaboradorAdminAtivo, exigirAdmin, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { createServiceSupabaseClient, type Env } from "./supabase";
-import { agoraSaoPaulo } from "./surgery-release";
+import { adicionarDiasUteis, agoraSaoPaulo } from "./surgery-release";
 import { ADMIN_COOKIE_NAME, getCookie, verificarTokenAdmin } from "./session";
 import { percentualElegibilidade, requiredPaid } from "./agenda-elegibilidade";
 import { getAppAccessRequirements } from "./app-access";
@@ -153,17 +153,6 @@ async function carregarIntervaloMinimoCirurgia(db: ReturnType<typeof createServi
   const { data, error } = await db.from("configuracoes").select("cirurgia_intervalo_minimo_dias").eq("id", 1).maybeSingle();
   if (error) throw error;
   return intervaloMinimoCirurgia(data?.cirurgia_intervalo_minimo_dias);
-}
-function adicionarDiasUteis(dataIso: string, dias: number): string {
-  const [y, m, d] = dataIso.split("-").map(Number);
-  const data = new Date(Date.UTC(y, m - 1, d));
-  let adicionados = 0;
-  while (adicionados < dias) {
-    data.setUTCDate(data.getUTCDate() + 1);
-    const wd = data.getUTCDay();
-    if (wd !== 0 && wd !== 6) adicionados++;
-  }
-  return `${data.getUTCFullYear()}-${String(data.getUTCMonth() + 1).padStart(2, "0")}-${String(data.getUTCDate()).padStart(2, "0")}`;
 }
 
 // Campos somente leitura expostos para a Central V46 (já persistidos; nenhum

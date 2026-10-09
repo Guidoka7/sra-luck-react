@@ -60,7 +60,7 @@ Design, backend, fluxos e regras devem permanecer **maleáveis e fáceis de edit
 - Liberação da agenda cirúrgica (regra V46, vigente desde 23/09/2026 — `docs/BUSINESS-RULES.md` §12): a contagem só começa quando existem **termos assinados e quitação confirmada** (nenhum dos dois isoladamente). A agenda é liberada em até **5 dias úteis** a partir do marco mais recente — prazo configurável em `regras_operacionais`, com extensão manual de +1/+3/+5 dias úteis e liberação antecipada pela equipe.
 - Depois de liberada, a cliente só escolhe datas a partir da **data dos termos + 90 dias corridos** (`configuracoes.cirurgia_intervalo_minimo_dias`); antes disso, as datas aparecem como lotadas.
 - O levantamento financeiro (Etapa C) tem prazo próprio de até 5 dias úteis; é outra regra, não confundir com a liberação.
-- "Dia útil" hoje é segunda a sexta, sem feriados (pendência conhecida). A regra intermediária de "até 90 dias corridos" como prazo de liberação (14 a 21/09/2026) foi substituída e não deve ser usada.
+- "Dia útil" é segunda a sexta, exceto feriados nacionais e bancários (`src/lib/diasUteis.ts`). No banco, a mesma regra entra com a migration 142; até ela ser aplicada, o prazo calculado pelo banco ainda ignora feriados. A regra intermediária de "até 90 dias corridos" como prazo de liberação (14 a 21/09/2026) foi substituída e não deve ser usada.
 
 ## Comandos principais atuais
 

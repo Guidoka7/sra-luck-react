@@ -1,3 +1,4 @@
+import { diasUteisEntre, proximoDiaUtil as proximoDiaUtilCalendario } from "@/lib/diasUteis";
 import type { Cliente } from "@/types/database";
 import type { AgendaCirurgiaResponse, AgendaTermosResponse, CartaoCliente, EstagioDrawer, VisaoGeralResponse } from "./types";
 
@@ -107,17 +108,11 @@ export function diasEntre(a: string, b: string): number {
   return Math.round((toDate(b).getTime() - toDate(a).getTime()) / 86400000);
 }
 export function proximoDiaUtil(iso: string): string {
-  const d = toDate(iso);
-  do d.setDate(d.getDate() + 1); while (d.getDay() === 0 || d.getDay() === 6);
-  return isoDe(d);
+  return proximoDiaUtilCalendario(iso.slice(0, 10));
 }
 /** Dias úteis decorridos entre início (exclusivo) e fim (inclusivo) — só exibição. */
 export function diasUteisDecorridos(inicio: string | null, fim: string): number {
-  if (!inicio) return 0;
-  const d = toDate(inicio), end = toDate(fim);
-  let n = 0;
-  while (d < end) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0 && d.getDay() !== 6 && d <= end) n++; }
-  return n;
+  return inicio ? diasUteisEntre(inicio.slice(0, 10), fim.slice(0, 10)) : 0;
 }
 /** 42 células (6 semanas) do mês que contém `iso`. */
 export function celulasDoMes(iso: string): { iso: string; dia: number; outroMes: boolean }[] {
