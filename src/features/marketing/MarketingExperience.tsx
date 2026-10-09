@@ -132,11 +132,12 @@ export default function MarketingExperience(){
     data&&<><div className="mk-summary" aria-label="Resumo do ano">
       {SERIES.map(s=><article key={s.id} className={"mk-summary-item mk-summary-"+s.id}><div className="mk-summary-label"><i className={"mk-dot mk-"+s.id}/><span>{s.label}</span></div><strong>{s.id==="entrada"?money(totals.entrada):INT.format(totals[s.id])}</strong><p>{s.note}</p></article>)}
      </div>
-     <Chart months={months} onPick={pick} active={month}/>
+
      <section className="mk-calendar"><header><div><span className="mk-kicker">PREVISÃO ANUAL</span><h2>Explore cada mês.</h2><p>Selecione um cartão para conferir as clientes, vencimentos e datas que compõem os indicadores.</p></div><div className="mk-calendar-count">12 MESES <span>·</span> {year}</div></header>
       <div className="mk-month-grid">{months.map((m,i)=><MonthCard key={m.mes} m={m} i={i} active={month===i} maxes={maxes} onPick={()=>pick(i)}/>)}</div>
      </section>
      {months[month]&&<MonthDetails month={months[month]} index={month}/>}
+     <Chart months={months} onPick={pick} active={month}/>
      <footer className="mk-footer"><div><ShieldCheck size={18}/><span>Fonte: sistema operacional Sra. Luck · leitura protegida</span></div><span>Atualizado: {new Date(data.geradoEm).toLocaleString("pt-BR")}</span></footer>
      {(data.coverage.regraDiferente>0||data.coverage.semRegra>0)&&<div className="mk-caveat" role="note">Atenção: {data.coverage.regraDiferente} contrato(s) com percentual personalizado e {data.coverage.semRegra} sem regra não entram na projeção de elegibilidade até validação do cálculo aplicável.</div>}
     </>}
