@@ -5,11 +5,14 @@ import type { createServiceSupabaseClient } from "./supabase";
 type Entry=Record<string,unknown>;
 function mockDb(tables:Record<string,Entry[]>) {
  return {from:(name:string)=>({
-  select:()=>({
-   order:()=>({
-    range:async (from:number,to:number)=>({data:(tables[name]??[]).slice(from,to+1),error:null})
-   })
-  })
+  select:()=>{
+   let filtered=tables[name]??[];
+   const q={
+    eq:(col:string,val:unknown)=>{filtered=filtered.filter(row=>row[col]===val);return q;},
+    order:()=>({range:async (from:number,to:number)=>({data:filtered.slice(from,to+1),error:null})})
+   };
+   return q;
+  }
  })} as unknown as ReturnType<typeof createServiceSupabaseClient>;
 }
 function planRows(id:string) {
