@@ -92,8 +92,9 @@ begin
     raise exception 'PATCH_NAO_CONFIRMADO: condição de espelho pendente ausente';
   end if;
   if has_function_privilege('anon', 'public.integracoes_disparar_continuacao_crm()', 'EXECUTE')
-     or has_function_privilege('authenticated','public.integracoes_disparar_continuacao_crm()','EXECUTE') then
-    raise exception 'PERMISSAO_INSEGURA: função exposta às roles públicas';
+     or has_function_privilege('authenticated','public.integracoes_disparar_continuacao_crm()','EXECUTE')
+     or not has_function_privilege('service_role','public.integracoes_disparar_continuacao_crm()','EXECUTE') then
+    raise exception 'PERMISSAO_INSEGURA: perfil público exposto ou service_role bloqueado';
   end if;
 end;
 $postflight$;
