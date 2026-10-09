@@ -9,6 +9,9 @@ describe("marketing sales map: contract and auditable aggregation",()=>{
    expect(isSalesMapResponse({...EMPTY_SALES_MAP,status:"pronto",pontos:[{...city,latitude:-72}]})).toBe(false);
    expect(isSalesMapResponse({...EMPTY_SALES_MAP,status:"pronto",pontos:[{...city,online:-1}]})).toBe(false);
    expect(isSalesMapResponse({...EMPTY_SALES_MAP,status:"pronto",pontos:[{...city,municipioId:"abc"}]})).toBe(false);
+   expect(isSalesMapResponse({...EMPTY_SALES_MAP,status:"pronto",pontos:[city,city]})).toBe(false);
+   expect(isSalesMapResponse({...EMPTY_SALES_MAP,ano:2019})).toBe(false);
+   expect(isSalesMapResponse({...EMPTY_SALES_MAP,ano:2026})).toBe(true);
  });
  it("channel filtering counts only selected contract type",()=>{
   expect(vendasNoCanal(city,"online")).toBe(3);expect(vendasNoCanal(city,"presencial")).toBe(2);expect(vendasNoCanal(city,"ambos")).toBe(5);
