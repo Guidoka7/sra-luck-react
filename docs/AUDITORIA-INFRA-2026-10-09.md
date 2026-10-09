@@ -54,5 +54,12 @@ O README da `main` apresentava a liberação cirúrgica como `até 90 dias corri
 4. Conferir que apenas o projeto de produção correto divulga status final no commit e que `main` continua apontando ao último release homologado.
 5. Conservar rastreabilidade no PR; nenhuma tarefa ampla deve ser encerrada até o critério integral de aceite.
 
+## Triagem adicional — autenticação biométrica da cliente
+- Em `src/pages/client/MaisTab.tsx` (branch `main`), `ativarBiometria()` (aprox. linhas 109–146) usa **WebAuthn real para criar** uma credencial local: `navigator.credentials.create` com `userVerification: "required"`.
+- A ID da credencial e um sinalizador são armazenados no `localStorage` (linhas 133–138); desativar remove apenas essas chaves (aprox. linhas 148–155).
+- A pesquisa de código na `main` não encontrou chamada `navigator.credentials.get` ou fluxo de verificação de desafio/assinatura no servidor vinculado a essa funcionalidade.
+- **Conclusão delimitada:** não é um botão fictício no sentido de não acionar WebAuthn; porém, o registro local, por si só, **não acrescenta controle de autenticação** às rotas nem demonstra proteção de sessão. A promessa textual de camada extra de proteção está desalinhada à implementação observada.
+- **Tratamento recomendado:** implementar cadastro e autenticação WebAuthn de ponta a ponta (desafio gerado e validado no servidor, vinculação ao usuário e exigência de validação ao abrir acesso protegido), ou ocultar/desabilitar a opção com comunicação honesta até sua conclusão. A escolha exige decisão de produto. **Nenhuma alteração funcional foi feita nesta auditoria.**
+
 ## Estado do checklist
 **Nenhum item amplo do checklist de 22 tarefas foi marcado concluído.** Este documento é apenas evidência de inventário parcial.
