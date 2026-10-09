@@ -84,3 +84,19 @@ Depois da homologação do mapeamento de vendas, mudar `status` para `pronto` e 
 4. Verificar que filtros ano, estado e modalidade retornem resultados coerentes e que **cidades sem vendas** sigam disponíveis.
 5. Proteger relatório contendo clientes e dados pessoais por sessão/permissão, com filtros server-side/paginação se o volume exigir. Exportações deverão reproduzir somente os registros autorizados.
 6. Revalidar TypeScript, testes, build, Preview autenticado e desempenho em estados com centenas de cidades antes de declarar finalizado.
+
+
+## Modo foco e base de demonstração compartilhada — 09/10/2026
+
+A implementação da branch adiciona **Modo foco** (botão de expandir/reduzir) à cartografia, ampliando o mapa vetorial para ocupar a viewport e preservando a seleção de estados, ondas, filtro de ano e de modalidade. Fechar com o botão ou Escape (quando não houver outro modal aberto).
+
+Há uma **base estática de 162 clientes inteiramente fictícias**, com seis clientes por unidade federativa, distribuídas pelas 27 UFs e pelos anos de fechamento 2022 a 2026. Variam modalidade online/presencial, status `ativo`, `cancelado`, `suspenso`, `negativado` e `aguardando_financeiro`, valores de contrato e parcelas. Cidades e coordenadas municipais foram selecionadas do catálogo público de municípios IBGE; **nomes, contratos e situações são sintéticos**. Não são CPFs, telefones, endereços residenciais ou registros de pessoas reais.
+
+**Integração entre contextos de demonstração**:
+- `src/features/marketing/marketing-demo-clients.json` guarda as 162 fichas imutáveis; `marketing-demo-data.ts` fornece a mesma fonte para mapa, comparação de modalidades, anuários e relatório de clientes.
+- No Marketing, usar **“Testar com 162 clientes”** (e depois “Sair da demonstração”) para alternar explicitamente. Ativo somente no Vite local e nos domínios específicos de Preview da branch. O mapa real não passa a ter vendas fictícias automaticamente.
+- O relatório de clientes e a exportação CSV usam as mesmas fichas sintéticas e exibem rótulos de DEMONSTRAÇÃO.
+- A página **`/admin/clientes?demo=1`** abre a visão geral fictícia de Clientes & Contratos, com filtros por UF, modalidade, ano, situação, busca e cartões de indicadores. Os perfis fictícios são **somente leitura** e mostram resumo de financeiro (parcelas previstas/pagas), não usam o drawer operacional nem endpoints de escrita. `/admin/clientes` sem `demo=1` continua sendo o fluxo real sem mistura dos dados.
+- **Nenhum INSERT, UPDATE, DELETE, migration, importação de CRM ou alteração de dados reais foi feita.** O modo de demonstração existe somente no frontend em ambiente de desenvolvimento/Preview, sem persistência no Supabase.
+
+**Validação exigida**: testar Focus no desktop/mobile, overlays e Escape, alternar modo real↔demo, conferir 162 fichas/27 UFs, reconciliação das contagens com o filtro anual e com a tabela de clientes, além de TypeScript/build. As métricas reais continuam dependendo da integração de contratos com fechamento comprovado.
