@@ -44,6 +44,8 @@ describe("proposta isolada de continuação do CRM", () => {
 
   it("inclui pré-condições contra schema drift e mantém SECURITY DEFINER fechado", () => {
     expect(proposedPatch).toContain("DRIFT:");
+    expect(proposedPatch).toContain("DRIFT_DDL:");
+    expect(proposedPatch).toContain("pg_catalog.md5(old_def) <> '43edcbc71833bc1b7c473d43202d6fbd'");
     expect(proposedPatch).toContain("crm_importacao_progresso");
     expect(proposedPatch).toContain("v_progresso->>''concluidaEm'' is not null");
     expect(proposedPatch).toContain("raise exception 'PATCH_NAO_CONFIRMADO");
