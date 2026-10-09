@@ -14,7 +14,8 @@ function makeText(channel:SalesChannel) {
  return channel==="online"?"online":channel==="presencial"?"presencial":"online e presencial";
 }
 export function MarketingStateModal({uf,estado,ano,canal,pontos,pronto,onClose,onSelectCity,onOpenReport,selectedId}:Props){
- const reduce=useReducedMotion(), modal=useRef<HTMLDivElement>(null), lastFocus=useRef<HTMLElement|null>(null);
+ const reduce=useReducedMotion(), modal=useRef<HTMLDivElement>(null), lastFocus=useRef<HTMLElement|null>(null), closeRef=useRef(onClose);
+ useEffect(()=>{closeRef.current=onClose;},[onClose]);
  const [more,setMore]=useState(false),[query,setQuery]=useState("");
  const {comVendas,semVendas,total}=useMemo(()=>cidadesOrdenadas(uf,pontos,canal),[uf,pontos,canal]);
  const stats=useMemo(()=>resumoMapa(pontos,canal,uf),[pontos,canal,uf]);
@@ -28,7 +29,7 @@ export function MarketingStateModal({uf,estado,ano,canal,pontos,pronto,onClose,o
   const before=document.body.style.overflow;document.body.style.overflow="hidden";
   modal.current?.focus();
   function onKey(e:KeyboardEvent){
-   if(e.key==="Escape"){e.preventDefault();onClose();}
+   if(e.key==="Escape"){e.preventDefault();closeRef.current();}
    if(e.key!=="Tab"||!modal.current)return;
    const focusable=Array.from(modal.current.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), a[href], [tabindex="0"]')).filter(el=>el.getClientRects().length);
    if(!focusable.length){e.preventDefault();modal.current.focus();return;}
@@ -38,7 +39,7 @@ export function MarketingStateModal({uf,estado,ano,canal,pontos,pronto,onClose,o
   }
   document.addEventListener("keydown",onKey);
   return()=>{document.body.style.overflow=before;document.removeEventListener("keydown",onKey);lastFocus.current?.focus();};
- },[onClose]);
+ },[uf]);
  function item(r:CityWithSales){
   const volume=pronto?format(r.volume):"—";
   return <button key={r.municipioId} type="button"
