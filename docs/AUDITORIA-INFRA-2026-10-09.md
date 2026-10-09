@@ -30,5 +30,13 @@ O README também apresenta regra de liberação cirúrgica `até 90 dias corrido
 4. Reconciliar documentação com código e regra formalmente aprovada.
 5. Documentar rollout e rollback antes de mesclar branches.
 
+
+## Verificação complementar — mesma data
+- A API Vercel `get_git_deployment_context` confirma vínculo GitHub dos projetos `sra-luck-react` → `Guidoka7/sra-luck-react` e `sra-luck-dev-console` → `Guidoka7/sra-luck-dev-console`.
+- A equipe `juntoapp` consta no plano `hobby`. Avaliar adequação contratual antes de uso comercial continuado; nenhuma alteração de plano foi realizada.
+- Tentativas de acesso HTTP a `sra-luck-react-tan.vercel.app`, `sra-luck-dev-console-eight.vercel.app` e ao domínio histórico `sraluckapp.vercel.app` não produziram resposta de aplicação verificável nos ambientes disponíveis para auditoria. **Não** interpretar essa limitação como indisponibilidade dos sites.
+- Os deploys `READY` consultados têm metadados GitHub, mas origem `redeploy`. A existência do vínculo não demonstra que um novo `push` provoque publicação automaticamente; este teste permanece aberto.
+- Recomenda-se ensaio de publicação isolado em preview sem alterar `main`, seguido por teste explícito de pipeline com autorização e mecanismo de rollback, antes de concluir a tarefa.
+
 ## Estado do checklist
 **Nenhum item amplo do checklist de 22 tarefas foi marcado concluído.** Este documento é apenas evidência de inventário parcial.
