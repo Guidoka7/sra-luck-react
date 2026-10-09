@@ -444,13 +444,22 @@ async function cronContinuacaoCrm(request: Request, env: Env, ctx?: BackgroundCo
   const inicio = Date.now();
   // Antes de tudo, a carga única dos contatos do RD no espelho (100 por consulta): enquanto ela não
   // termina, a importação gastaria uma consulta por cliente nova. Termina em poucas rodadas e não volta.
-  const tarefa = carregarContatosDoEspelho(env, { orcamentoMs: ORCAMENTO_IMPORTACAO_MS }).catch(() => ({ executada: false, concluida: true, lidos: 0 })).then(async (carga) => {
+  const log = requestLogger(request).child({ actorType: "system", provider: "rd_station", action: "crm.continuacao" });
+  const tarefa = carregarContatosDoEspelho(env, { orcamentoMs: ORCAMENTO_IMPORTACAO_MS }).catch(() => {
+    // Não inventar "concluída" após erro. Continuar importação/contagens
+    // quando possível, mas registrar incidente com código fixo sem dados de clientes.
+    log.error("Falha na carga inicial de contatos do RD", { eventCode: "RD_CONTATOS_ESPELHO_CARGA_FALHOU", statusCode: 503 });
+    return { executada: false, concluida: false, lidos: 0, motivo: "falha_na_carga" };
+  }).then(async (carga) => {
     if (carga.executada && !carga.concluida) return { carga };
     return importacaoAgendadaSeDevida(env, { somenteContinuacao: true, orcamentoMs: ORCAMENTO_IMPORTACAO_MS }).then(async (crm) => {
       let restante = LIMITE_EXECUCAO_MS - (Date.now() - inicio);
       const contagens = restante < 20_000
         ? { executada: false, motivo: "sem_tempo_nesta_rodada" }
-        : await avancarContagens(env, { orcamentoMs: Math.min(40_000, restante) }).catch(() => ({ executada: false, motivo: "falha" }));
+        : await avancarContagens(env, { orcamentoMs: Math.min(40_000, restante) }).catch(() => {
+          log.error("Falha na varredura de contagens do RD", { eventCode: "RD_CONTAGENS_VARREDURA_FALHOU", statusCode: 503 });
+          return { executada: false, motivo: "falha" };
+        });
       // Por último, no tempo que sobra: fonte e campanha de todas as negociações (espelho do RD) e das vendas.
       restante = LIMITE_EXECUCAO_MS - (Date.now() - inicio);
       const origem = restante < 30_000
