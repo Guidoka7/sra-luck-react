@@ -147,7 +147,7 @@ export default function MarketingMappingSales(){
       </select></label>
       <button type="button" onClick={()=>changeYear(year+1)} disabled={year>=presentYear} aria-label="Próximo ano"><ChevronRight size={17}/></button>
      </div>
-    <div className="mk-geo-command-right"><span className={`mk-geo-data-status ${ready?"has-data":""}`}><span/>{state==="loading"?"Consultando dados":state==="error"?"Consulta indisponível":ready?"Dados disponíveis":"Integração pendente"}</span><button type="button" onClick={()=>setRev(n=>n+1)} aria-label="Atualizar indicadores" title="Atualizar indicadores"><RefreshCw size={16} className={state==="loading"?"mk-geo-spin":""}/></button></div>
+    <div className="mk-geo-command-right"><span className={`mk-geo-data-status ${ready?"has-data":""}`}><span/>{state==="loading"?"Consultando dados":state==="error"?"Consulta indisponível":demo?"Demonstração fictícia":ready?"Dados disponíveis":"Integração pendente"}</span><button type="button" onClick={()=>setRev(n=>n+1)} aria-label="Atualizar indicadores" title="Atualizar indicadores"><RefreshCw size={16} className={state==="loading"?"mk-geo-spin":""}/></button></div>
    </div>
    <div className="mk-geo-layout">
     <motion.section className="mk-geo-map-card" initial={reduce?false:{opacity:0,scale:.985}} animate={{opacity:1,scale:1}} transition={{duration:.65}} aria-label="Mapa interativo de vendas por estado no Brasil">
@@ -187,7 +187,7 @@ export default function MarketingMappingSales(){
        </motion.div></AnimatePresence>
        <AnimatePresence>{modalUf&&<MarketingStateModal key={modalUf} uf={modalUf}
         estado={geometry.find(x=>x.properties.sigla===modalUf)?.properties.nome??modalUf}
-        ano={year} canal={channel} pontos={data.pontos} pronto={ready} selectedId={city?.municipioId??null}
+        ano={year} canal={channel} pontos={data.pontos} pronto={ready} demo={demo} selectedId={city?.municipioId??null}
         onSelectCity={selectMunicipality} onOpenReport={openReport} onClose={closeState}/>}</AnimatePresence>
       </div>
       <div className="mk-geo-map-bottom"><div className="mk-geo-heat-key"><span>INTENSIDADE</span><i/><span>Baixa</span><span>Alta</span></div><div className="mk-geo-map-source">Malha geográfica derivada do IBGE · calor por município cadastrado</div></div>
