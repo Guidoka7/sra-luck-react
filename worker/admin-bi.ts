@@ -1,4 +1,5 @@
 import { biCollector } from './bi-collector';
+import { biRecords } from './bi-records';
 import { isDevConsoleSyntheticAdminId } from './dev-console-auth';
 import { createServiceSupabaseClient, type Env } from './supabase';
 import { getCookie, verificarTokenAdmin } from './session';
@@ -8,7 +9,7 @@ const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,
 
 export async function adminBi(request:Request,env:Env):Promise<Response|null>{
   const path=new URL(request.url).pathname;
-  if(path!=='/api/admin/bi/overview'&&!path.startsWith('/api/admin/bi/collector/'))return null;
+  if(path!=='/api/admin/bi/overview'&&path!=='/api/admin/bi/records'&&!path.startsWith('/api/admin/bi/collector/'))return null;
   if(!env.CLIENTE_SESSION_SECRET)return json({erro:'Serviço indisponível.'},503);
   const session=await verificarTokenAdmin(getCookie(request,'admin_session'),env.CLIENTE_SESSION_SECRET);
   if(!session)return json({erro:'Sua sessão expirou. Entre novamente.'},401);
@@ -19,6 +20,7 @@ export async function adminBi(request:Request,env:Env):Promise<Response|null>{
     return biCollector(request,env,session.adminId);
   }
   if(request.method!=='GET')return json({erro:'Método não permitido.'},405);
+  if(path==='/api/admin/bi/records')return biRecords(request,env);
   // Estado real da recepção. Nunca usar tabelas operacionais como fallback.
   try {
     const db=createServiceSupabaseClient(env);

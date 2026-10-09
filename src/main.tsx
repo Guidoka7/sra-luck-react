@@ -113,12 +113,11 @@ function App() {
   if (path === "/equipe" || path.startsWith("/equipe/")) return <SessionGate audience="equipe"><PwaRegister /><Suspense fallback={<CarregandoRota />}><StaffPwa /></Suspense></SessionGate>;
   if (path === "/admin/login") return <AdminLoginPage />;
   if (path === "/admin" || path === "/admin/" || path.startsWith("/admin/")) {
+    const biStandalone = path === "/admin/bi" || path.startsWith("/admin/bi/") || path === "/admin/power-bi" || path.startsWith("/admin/power-bi/");
     return (
       <SessionGate audience="admin">
         <AdminAppearanceBootstrap />
-        <AdminLayout>
-          <AdminRoute path={path} />
-        </AdminLayout>
+        {biStandalone ? <AdminRoute path={path} /> : <AdminLayout><AdminRoute path={path} /></AdminLayout>}
       </SessionGate>
     );
   }
