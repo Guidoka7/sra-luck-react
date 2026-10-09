@@ -101,6 +101,57 @@ function ReceiptDonut({m,filter,onPick,reduce}:DonutInput){
   <p className="mk-donut-caption"><Info size={13}/> Toque em uma categoria para filtrar a lista. Valores recebidos usam a data do pagamento; valores em aberto usam o vencimento.</p>
  </aside>;
 }
+
+function SurgeryCompare({m,reduce,selected,onSurgeryPick,onReceiptPick}:{m:MarketingMonth;reduce:boolean|null;selected:SurgeryFilter|null;onSurgeryPick:(filter:SurgeryFilter)=>void;onReceiptPick:()=>void}){
+ const summary=useMemo(()=>monthlySurgeryFinance(m),[m]);
+ const rows=[
+  {id:"received" as const,label:"Recebidos no mês",value:summary.received,detail:"Pagamentos de parcelas confirmados neste mês",color:"green",count:m.recebimentos.filter(x=>x.situacao==="confirmado").length},
+  {id:"pending" as const,label:"Liberações a programar",value:summary.pending,detail:"Cartas de cirurgias agendadas, ainda não pagas",color:"red",count:summary.pendingBookedCount},
+  {id:"paid" as const,label:"Cartas já pagas",value:summary.paid,detail:"Cirurgias deste mês com pagamento confirmado",color:"purple",count:summary.paidBookedCount}
+ ];
+ return <aside className="mk-comparison-panel" aria-label={"Comparação entre recebimentos e cirurgias de "+m.mes}>
+  <div className="mk-comparison-heading"><span className="mk-kicker">CENÁRIO CIRÚRGICO</span><h3>Entradas × liberações</h3><p>Compare o dinheiro recebido e o compromisso das cirurgias de {MONTHS[Number(m.mes.slice(5,7))-1].toLowerCase()}.</p></div>
+  <div className="mk-compare-chart" role="group" aria-label="Valores em reais, mesma escala para todas as barras">
+   {rows.map((r,i)=><button type="button" key={r.id} className={"mk-compare-row mk-compare-"+r.color+((r.id==="paid"&&selected==="paga")||(r.id==="pending"&&selected==="pendente")?" mk-compare-selected":"")} onClick={()=>r.id==="received"?onReceiptPick():onSurgeryPick(r.id==="paid"?"paga":"pendente")} title={r.detail}>
+      <span className="mk-compare-label"><span><i className={"mk-compare-indicator mk-c-"+r.color}/><b>{r.label}</b></span><strong>{money(r.value)}</strong></span>
+      <span className="mk-compare-track"><motion.span className={"mk-compare-fill mk-compare-fill-"+r.color}
+       initial={reduce?false:{scaleX:0,opacity:.65}}
+       animate={{scaleX:Math.min(1,r.value/summary.maxValue),opacity:1}}
+       transition={{duration:.86,delay:reduce?0:.09+i*.13,ease:[.2,.8,.2,1]}}
+       style={{transformOrigin:"left center"}}/></span>
+      <span className="mk-compare-detail">{r.count} {r.id==="received"?"parcelas":r.id==="pending"?"cirurgias aguardando repasse":"cirurgias já pagas"}<ChevronRight size={13}/></span>
+     </button>)}
+  </div>
+  <div className={"mk-net-projection"+(summary.coverageDifference<0?" mk-net-negative":"")}>
+   <span className="mk-net-kicker">DIFERENÇA PARCIAL PROJETADA</span>
+   <strong>{summary.coverageDifference<0?"−":"+"}{money(Math.abs(summary.coverageDifference))}</strong>
+   <small>Recebido ({shortMoney(summary.received)}) + a receber ({shortMoney(summary.incomingForecast)}) − liberações pendentes ({shortMoney(summary.pending)}).</small>
+  </div>
+  {summary.missingCredits>0&&<p className="mk-compare-alert"><Info size={14}/> {summary.missingCredits} cirurgia(s) sem valor confirmado da carta. Total previsto incompleto.</p>}
+  <p className="mk-compare-foot"><Info size={13}/> Comparativo de planejamento, não saldo bancário ou lucro. Recebidos seguem a data de pagamento; cartas seguem o mês da cirurgia. “Já pagas” não informa o mês em que ocorreu o repasse. Outros custos não estão incluídos.</p>
+ </aside>;
+}
+function EligibilityCompare({m,reduce,selected,onPick}:{m:MarketingMonth;reduce:boolean|null;selected:EligibilityFilter|null;onPick:(s:EligibilityFilter)=>void}){
+ const info=useMemo(()=>monthlyEligibility(m),[m]);
+ const choices=[
+  {id:"no_ritmo" as const,label:"No cronograma",value:info.onTrack,color:"violet",description:"Sem parcela em atraso sinalizada"},
+  {id:"em_risco" as const,label:"Em risco",value:info.atRisk,color:"amber",description:"Com parcela vencida no momento da projeção"}
+ ];
+ return <aside className="mk-comparison-panel mk-eligibility-panel" aria-label={"Previsão de elegibilidade de "+m.mes}>
+  <div className="mk-comparison-heading"><span className="mk-kicker">JORNADA DA CLIENTE</span><h3>Elegibilidade prevista</h3><p>Clientes que poderão atingir o mínimo de parcelas neste mês.</p></div>
+  <div className="mk-eligibility-hero"><strong>{info.total}</strong><span>{info.total===1?"cliente projetada":"clientes projetadas"}<small>Não equivale a solicitação de liberação</small></span></div>
+  <div className="mk-eligibility-track" role="img" aria-label={info.onTrack+" clientes no cronograma e "+info.atRisk+" em risco"}>
+   {choices.map((item,i)=><motion.span key={item.id} className={"mk-eligibility-segment mk-segment-"+item.color} initial={reduce?false:{scaleX:0}} animate={{scaleX:info.total?item.value/info.total:0}} style={{transformOrigin:"left center",width:info.total?item.value/info.total*100+"%":"0%"}} transition={{duration:.8,delay:i*.12,ease:[.22,.8,.22,1]}} />)}
+  </div>
+  <div className="mk-eligibility-breakdown">{choices.map(item=><button type="button" key={item.id} aria-pressed={selected===item.id} onClick={()=>onPick(item.id)} className={"mk-eligibility-choice"+(selected===item.id?" mk-eligibility-choice-active":"")}>
+    <span className={"mk-compare-indicator mk-c-"+item.color}/>
+    <span><b>{item.label}</b><small>{item.description}</small></span><strong>{item.value}</strong><ChevronRight size={14}/>
+  </button>)}</div>
+  <div className="mk-risk-note"><strong>{info.atRiskPct.toLocaleString("pt-BR",{maximumFractionDigits:1})}%</strong><span>das elegibilidades previstas apresentam risco por parcela vencida.</span></div>
+  <p className="mk-compare-foot"><Info size={13}/> Apenas projeção conforme parcelas cadastradas. Uma cliente elegível ainda precisa solicitar liberação e cumprir os requisitos operacionais.</p>
+ </aside>;
+}
+
 function MonthFocus({m,index,onBack,onMove,reduce}:{m:MarketingMonth;index:number;onBack:()=>void;onMove:(d:-1|1)=>void;reduce:boolean|null}){
  const [tab,setTab]=useState<Tab>("recebimentos");
  const [query,setQuery]=useState("");
