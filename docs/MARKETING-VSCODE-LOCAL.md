@@ -45,7 +45,21 @@ O VS Code mantém a branch de homologação do Marketing sincronizada com as mud
 - Só aceita merge --ff-only: se a branch divergir, para em vez de sobrescrever alterações.
 - npm ci é necessário inicialmente e quando novas dependências forem adicionadas à branch. Se o Vite reclamar de módulo ausente, pare a tarefa e rode npm ci.
 - A UI é local, mas APIs/autenticação precisam de **configuração DEV isolada**. Use somente credenciais do ambiente de teste conforme procedimento interno, nunca chaves de produção ou segredos no chat.
-- Segredos locais do Worker devem ficar em .dev.vars (ignorado no Git); variáveis públicas de frontend podem ficar em .env.local (também ignorado).
+- Os arquivos modelos sem credenciais agora estão em .dev.vars.example (Worker) e .env.example (frontend). As variáveis reais não vêm do GitHub.
+- Pare o Vite e prepare os arquivos locais no PowerShell:
+
+      Copy-Item .dev.vars.example .dev.vars
+      Copy-Item .env.example .env.local
+
+- Preencha SOMENTE credenciais do Supabase DEV. Use o mesmo projeto DEV nas URLs SUPABASE_URL e VITE_SUPABASE_URL.
+- Chave SUPABASE_SERVICE_ROLE_KEY só pode existir em .dev.vars, NUNCA em VITE_* ou no GitHub.
+- Para gerar CLIENTE_SESSION_SECRET localmente:
+
+      node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+
+- Cole o resultado somente em .dev.vars; não envie a chave pelo chat. Login do localhost requer um usuário administrativo existente no DEV e permissão RELATORIOS_VISUALIZAR.
+- Reinicie npm run dev:auto após alterar as variáveis. Os arquivos .dev.vars e .env.local são ignorados pelo Git.
+
 - Para interromper: Terminal: Terminate Task, Ctrl+C no terminal ou feche o processo do VS Code.
 - O preview local não substitui testes, autenticação e homologação antes de merge ou deploy de produção.
 
