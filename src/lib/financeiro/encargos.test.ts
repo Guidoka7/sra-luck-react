@@ -17,6 +17,21 @@ describe("calcularEncargosAtraso", () => {
   });
 
   it.each([
+    ["2026-10-10", "2026-10-13"], // sábado; segunda 12/10 é feriado, então vale a terça
+    ["2026-11-15", "2026-11-16"], // domingo e feriado
+    ["2026-11-20", "2026-11-23"], // sexta, Consciência Negra
+  ])("não cobra quem paga no primeiro dia útil depois do vencimento de %s", (vencimento, primeiroDiaUtil) => {
+    expect(calcularEncargosAtraso(1000, vencimento, primeiroDiaUtil).encargos).toBe(0);
+  });
+
+  it("depois do primeiro dia útil, cobra desde o vencimento original", () => {
+    const r = calcularEncargosAtraso(1000, "2026-10-10", "2026-10-14");
+    expect(r.diasEmAtraso).toBe(4);
+    expect(r.juros).toBeCloseTo(8);
+    expect(r.multa).toBeCloseTo(20);
+  });
+
+  it.each([
     ["2026-08-24", 30, 60, 20],
     ["2026-08-23", 31, 62, 20],
     ["2026-07-25", 60, 120, 20],

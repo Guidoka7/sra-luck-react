@@ -14,10 +14,6 @@
       "includeFiles": "dist/server/**"
     }
   },
-  "crons": [
-    { "path": "/api/cron/mensagem-do-dia", "schedule": "5 3 * * *" },
-    { "path": "/api/cron/notificacoes-financeiras", "schedule": "5 11 * * *" }
-  ],
   "routes": [
     {
       "src": "/(.*)",

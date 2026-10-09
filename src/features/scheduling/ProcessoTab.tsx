@@ -24,15 +24,17 @@ export type ModalDrawer =
   | { tipo: "divergencia" }
   | { tipo: "atendimento" };
 
+/** Usado só quando a API não informa o intervalo configurado (mesmo padrão do banco). */
 export const DIAS_PREVISAO_CIRURGICA = 90;
 
 /**
  * Sugestão operacional da previsão cirúrgica.
  * A fonte de verdade do intervalo da cliente continua protegida no banco;
- * aqui apenas pré-preenchemos o campo administrativo com 90 dias corridos
- * após a data escolhida para a assinatura dos termos.
+ * aqui apenas pré-preenchemos o campo administrativo com o intervalo
+ * configurado (configuracoes.cirurgia_intervalo_minimo_dias, padrão de 90
+ * dias corridos) após a data escolhida para a assinatura dos termos.
  */
-export function sugerirPrevisaoCirurgica(c: Pick<CartaoCliente, "previsaoCirurgia" | "dataTermos">): string {
+export function sugerirPrevisaoCirurgica(c: Pick<CartaoCliente, "previsaoCirurgia" | "dataTermos" | "intervaloMinimoCirurgiaDias">): string {
   if (c.previsaoCirurgia) return c.previsaoCirurgia.slice(0, 10);
   if (!c.dataTermos) return "";
 
@@ -42,7 +44,7 @@ export function sugerirPrevisaoCirurgica(c: Pick<CartaoCliente, "previsaoCirurgi
   const data = new Date(Date.UTC(ano, mes - 1, dia));
   if (Number.isNaN(data.getTime())) return "";
 
-  data.setUTCDate(data.getUTCDate() + DIAS_PREVISAO_CIRURGICA);
+  data.setUTCDate(data.getUTCDate() + (c.intervaloMinimoCirurgiaDias ?? DIAS_PREVISAO_CIRURGICA));
   return data.toISOString().slice(0, 10);
 }
 
@@ -333,7 +335,7 @@ function EditorLevantamento({ c, cad, form, ocupado, abrirModal, concluirLevanta
 // Etapa 3 -------------------------------------------------------------------
 function CorpoTermos({ c, hoje, ocupado, executar, abrirModal, irParaAgenda }: PropsProcesso) {
   const [previsao, setPrevisao] = useState(() => sugerirPrevisaoCirurgica(c));
-  useEffect(() => { setPrevisao(sugerirPrevisaoCirurgica(c)); }, [c.id, c.previsaoCirurgia, c.dataTermos]);
+  useEffect(() => { setPrevisao(sugerirPrevisaoCirurgica(c)); }, [c.id, c.previsaoCirurgia, c.dataTermos, c.intervaloMinimoCirurgiaDias]);
   const minimo = c.dataTermos && c.dataTermos > hoje ? c.dataTermos : hoje;
   return <Fatos itens={[
     ["Assinatura", dataHora(c.dataTermos, c.horarioTermos), <Link onClick={() => irParaAgenda("terms", c.dataTermos)}>Ver na agenda</Link>],

@@ -144,9 +144,9 @@ PARCELAS PAGAS / TOTAL DE PARCELAS
 
 NÃO usar valor financeiro pago / valor do contrato para elegibilidade.
 
-A regra histórica de 5 dias úteis para a liberação cirúrgica é legado quando conflitante.
+A regra intermediária de "até 90 dias corridos" como prazo de liberação (14 a 21/09/2026) é legado e não deve ser usada.
 
-Regra atual documentada:
+Regra atual documentada (V46, BUSINESS-RULES §12):
 
 termos assinados
 +

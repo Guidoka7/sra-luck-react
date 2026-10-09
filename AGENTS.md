@@ -8,7 +8,7 @@ A partir de 11/09/2026, `develop` é a base de desenvolvimento e testes aprovada
 
 ## 1. Missão do projeto
 
-`sra-luck-react` é o produto oficial em evolução da Sra. Luck. A arquitetura alvo é **React + Vite no frontend, Cloudflare Workers no backend e Supabase para dados/serviços persistentes**.
+`sra-luck-react` é o produto oficial em evolução da Sra. Luck. A arquitetura alvo é **React + Vite no frontend, Cloudflare Workers no backend e Supabase para dados/serviços persistentes**. Hoje, porém, a produção roda o backend como Vercel Function (`api/index.ts` → `server/vercel-handler.ts`, ver `docs/ARCHITECTURE.md`); toda regra continua em `worker/`.
 
 O repositório `Guidoka7/sra-luck-pwa` na branch `main` é a **baseline funcional histórica**: ele representa como o sistema anterior funciona, quais comportamentos foram aprovados, quais fluxos existem e quais problemas já foram resolvidos.
 
@@ -153,8 +153,9 @@ Se essas respostas não existirem, não construir a ação como se estivesse pro
 - Sra. Luck não é clínica; é facilitadora/intermediadora financeira.
 - A receita da empresa vem da **taxa administrativa** embutida nas parcelas.
 - O percentual de elegibilidade da cliente é baseado em **quantidade de parcelas pagas / total de parcelas**, não em valor financeiro pago.
-- O fluxo novo de cirurgia substitui regras históricas incompatíveis, inclusive a antiga regra de 5 dias úteis.
-- Após termos assinados **e** quitação confirmada (nenhum dos dois isoladamente inicia a janela), a agenda cirúrgica é liberada em até 5 dias úteis; a cliente só escolhe datas a partir da data dos termos + 90 dias (antes disso, aparecem como lotadas).
+- O fluxo V46 (23/09/2026) substitui regras históricas incompatíveis, inclusive o prazo máximo de "até 90 dias corridos" usado entre 14 e 21/09/2026.
+- Após termos assinados **e** quitação confirmada (nenhum dos dois isoladamente inicia a janela), a agenda cirúrgica é liberada em até 5 dias úteis (prazo configurável em `regras_operacionais`; extensão +1/+3/+5 e liberação antecipada pela equipe); a cliente só escolhe datas a partir da data dos termos + 90 dias corridos (antes disso, aparecem como lotadas).
+- O prazo de 5 dias úteis do levantamento financeiro (Etapa C) é uma regra separada.
 
 Detalhes completos: `docs/BUSINESS-RULES.md`.
 

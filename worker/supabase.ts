@@ -55,7 +55,7 @@ export interface Env {
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
   GEMINI_PROMPT?: string;
-  // Segredo do Vercel Cron (enviado como "Authorization: Bearer <CRON_SECRET>").
+  // Segredo opcional de agendador externo ("Authorization: Bearer <CRON_SECRET>"); o pg_cron usa o cofre.
   CRON_SECRET?: string;
 }
 

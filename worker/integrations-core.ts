@@ -1,3 +1,4 @@
+import { validacaoCrmApi } from "./crm-validacao-api";
 import { rotinaAgendadaAutorizada } from "./cron-auth";
 import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
@@ -375,7 +376,7 @@ async function alterarEstadoIntegracao(request: Request, env: Env) {
 }
 
 /**
- * Agendador (pg_cron 1x/dia desde a migration_126, ou Vercel Cron): importação do CRM na frequência
+ * Agendador (pg_cron 1x/dia desde a migration_126): importação do CRM na frequência
  * configurada e sincronização da Conta Azul, cada uma só se estiver ligada.
  */
 type BackgroundContext = { waitUntil?: (p: Promise<unknown>) => void };
@@ -555,6 +556,7 @@ export async function integrationsApi(request: Request, env: Env, ctx?: Backgrou
   if (path === "/api/admin/integrations/config" && request.method === "POST") return salvarConfigApi(request, env);
   if (path === "/api/admin/integrations/testar-conexao" && request.method === "POST") return testarConexao(request, env);
   if (path === "/api/admin/integrations/estado" && request.method === "POST") return alterarEstadoIntegracao(request, env);
+  if (path === "/api/cron/integracoes/crm/validar" && (request.method === "GET" || request.method === "POST")) return validacaoCrmApi(request, env);
   if (path === "/api/cron/integracoes" && (request.method === "GET" || request.method === "POST")) return cronIntegracoes(request, env, ctx);
   if (path === "/api/cron/integracoes/crm" && request.method === "POST") return cronContinuacaoCrm(request, env, ctx);
   if (path === "/api/cron/integracoes/rd-webhooks" && (request.method === "GET" || request.method === "POST")) return cronFilaWebhooksRd(request, env, ctx);

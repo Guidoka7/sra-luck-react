@@ -1,0 +1,5782 @@
+{
+  "fileName": "DashBoard Clínica Luck.pbix",
+  "sha256": "33abc2973af0c6b804ecc26e96b43bd1b4c35fba94e10d19a0b7d2b2df6a1ecb",
+  "pages": [
+    {
+      "id": "53d389fe5bb9853a0040",
+      "label": "Detalhe dos Pipelines",
+      "hidden": true,
+      "width": 1920,
+      "height": 1080,
+      "visuals": [
+        {
+          "id": "ac9accbf28b44e08c34e",
+          "type": "slicer",
+          "title": "Data",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Date",
+              "role": "Values",
+              "label": "Data"
+            }
+          ],
+          "position": {
+            "x": 1633.3333333333335,
+            "y": 8.333333333333334,
+            "z": 2000,
+            "height": 108.33333333333334,
+            "width": 280,
+            "tabOrder": 2000
+          }
+        },
+        {
+          "id": "eb1519873a25888ce9db",
+          "type": "slicer",
+          "title": "Vendedor",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "nome_usuario",
+              "role": "Values",
+              "label": "Vendedor"
+            }
+          ],
+          "position": {
+            "x": 943.3333333333334,
+            "y": 16.666666666666668,
+            "z": 3000,
+            "height": 81.66666666666667,
+            "width": 335,
+            "tabOrder": 3000
+          }
+        },
+        {
+          "id": "4de2e22494b325304857",
+          "type": "slicer",
+          "title": "Pipeline",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals_historico_etapas",
+              "name": "pipeline_name",
+              "role": "Values",
+              "label": "Pipeline"
+            }
+          ],
+          "position": {
+            "x": 1289.4444444444443,
+            "y": 16.666666666666668,
+            "z": 1000,
+            "height": 88.33333333333334,
+            "width": 335,
+            "tabOrder": 1000
+          }
+        },
+        {
+          "id": "dde7ae5e34a02531ba5a",
+          "type": "card",
+          "title": "Leads distintos que passaram pelo Funil",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Leads Qualificados Etapas",
+              "role": "Values",
+              "label": "Leads distintos que passaram pelo Funil"
+            }
+          ],
+          "position": {
+            "x": 792.2856794084822,
+            "y": 76.28572736467635,
+            "z": 6000,
+            "height": 187.14285714285717,
+            "width": 230.00000000000003,
+            "tabOrder": 6000
+          }
+        },
+        {
+          "id": "1ea1de53720087ebd0c1",
+          "type": "tableEx",
+          "title": "Data Entrada · Etapa · Deal · Vendedor · Status Negociação · Valor · Quantidade",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals_historico_etapas",
+              "name": "data_entrada",
+              "role": "Values",
+              "label": "Data Entrada"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals_historico_etapas",
+              "name": "stage_name",
+              "role": "Values",
+              "label": "Etapa"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "deal_name",
+              "role": "Values",
+              "label": "Deal"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "nome_usuario",
+              "role": "Values",
+              "label": "Vendedor"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "status_negociacao",
+              "role": "Values",
+              "label": "Status Negociação"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "amount_total",
+              "aggregation": 0,
+              "role": "Values",
+              "label": "Valor"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Leads Qualificados Etapas",
+              "role": "Values",
+              "label": "Quantidade"
+            }
+          ],
+          "position": {
+            "x": 1030,
+            "y": 125,
+            "z": 4000,
+            "height": 907.5,
+            "width": 850,
+            "tabOrder": 4000
+          }
+        },
+        {
+          "id": "92a174a7c857b7cbd23e",
+          "type": "funnel",
+          "title": "Etapa · Leads Qualificados Etapas",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals_historico_etapas",
+              "name": "Etapa",
+              "role": "Category",
+              "label": "Etapa"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Leads Qualificados Etapas",
+              "role": "Y",
+              "label": "Leads Qualificados Etapas"
+            }
+          ],
+          "position": {
+            "x": 344.28571428571433,
+            "y": 128.85716029575894,
+            "z": 0,
+            "height": 903.999982561384,
+            "width": 670,
+            "tabOrder": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "c9c419abf8b588c029e1",
+      "label": "detalhe venda",
+      "hidden": true,
+      "width": 1280,
+      "height": 720,
+      "visuals": [
+        {
+          "id": "ac01ad9850431cea11a4",
+          "type": "tableEx",
+          "title": "center",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "deal_name",
+              "role": "Values",
+              "label": "Nome"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Responsável",
+              "role": "Values",
+              "label": "Responsável"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "data_fechamento",
+              "role": "Values",
+              "label": "Data de fechamento"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "tipo_agendamento",
+              "role": "Values",
+              "label": "Tipo de agendamento"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Valor Venda",
+              "role": "Values",
+              "label": "Valor da venda"
+            }
+          ],
+          "position": {
+            "x": 171,
+            "y": 46,
+            "z": 2000,
+            "height": 615,
+            "width": 1063,
+            "tabOrder": 2000
+          }
+        },
+        {
+          "id": "4bafa29a1106a23ce6d6",
+          "type": "slicer",
+          "title": "Date",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Date",
+              "role": "Values",
+              "label": "Date"
+            }
+          ],
+          "position": {
+            "x": 7,
+            "y": 95,
+            "z": 8000,
+            "height": 116,
+            "width": 151,
+            "tabOrder": 8000
+          }
+        },
+        {
+          "id": "c267a201e131a6d7f31b",
+          "type": "slicer",
+          "title": "Responsável",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Responsável",
+              "role": "Values",
+              "label": "Responsável"
+            }
+          ],
+          "position": {
+            "x": 6,
+            "y": 211,
+            "z": 7000,
+            "height": 90,
+            "width": 152,
+            "tabOrder": 7000
+          }
+        },
+        {
+          "id": "558515ce7faabf9ba8c7",
+          "type": "slicer",
+          "title": "Pipeline",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals_historico_etapas",
+              "name": "pipeline_name",
+              "role": "Values",
+              "label": "Pipeline"
+            }
+          ],
+          "position": {
+            "x": 7,
+            "y": 301,
+            "z": 6000,
+            "height": 81,
+            "width": 151,
+            "tabOrder": 6000
+          }
+        },
+        {
+          "id": "d6565a62e4423c751ece",
+          "type": "slicer",
+          "title": "Date",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Date",
+              "role": "Values",
+              "label": "Date"
+            }
+          ],
+          "position": {
+            "x": 180.00000000000006,
+            "y": 717.1428571428569,
+            "z": 5000,
+            "height": 101.42857142857143,
+            "width": 185.71428571428572,
+            "tabOrder": 5000
+          }
+        },
+        {
+          "id": "548749802c0f21ce6a9d",
+          "type": "slicer",
+          "title": "Responsável",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Responsável",
+              "role": "Values",
+              "label": "Responsável"
+            }
+          ],
+          "position": {
+            "x": 183.33333333333337,
+            "y": 848.3333333333331,
+            "z": 4000,
+            "height": 90,
+            "width": 180,
+            "tabOrder": 4000
+          }
+        },
+        {
+          "id": "cca9c5b9e7a0f4c346ca",
+          "type": "slicer",
+          "title": "Pipeline",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals_historico_etapas",
+              "name": "pipeline_name",
+              "role": "Values",
+              "label": "Pipeline"
+            }
+          ],
+          "position": {
+            "x": 183.33333333333337,
+            "y": 956.6666666666667,
+            "z": 3000,
+            "height": 81.66666666666667,
+            "width": 180,
+            "tabOrder": 3000
+          }
+        }
+      ]
+    },
+    {
+      "id": "b654772e70095adb5379",
+      "label": "Dashboard",
+      "hidden": false,
+      "width": 1789,
+      "height": 2121,
+      "visuals": [
+        {
+          "id": "7e4bc86800c2001112c5",
+          "type": "cardVisual",
+          "title": "Oportunidade (Reunião Realizada)",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada)",
+              "role": "Data",
+              "label": "Oportunidade (Reunião Realizada)"
+            }
+          ],
+          "position": {
+            "x": 655,
+            "y": 182.25,
+            "z": 8000,
+            "height": 146.25,
+            "width": 305,
+            "tabOrder": 8000
+          }
+        },
+        {
+          "id": "0e92ee808a75230dde79",
+          "type": "cardVisual",
+          "title": "Quantidade de Vendas",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Quantidade de Vendas",
+              "role": "Data",
+              "label": "Quantidade de Vendas"
+            }
+          ],
+          "position": {
+            "x": 1041.25,
+            "y": 182.25,
+            "z": 6000,
+            "height": 146.25,
+            "width": 302.5,
+            "tabOrder": 6000
+          }
+        },
+        {
+          "id": "e769a4ce57218261b008",
+          "type": "cardVisual",
+          "title": "Valor Venda",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Valor Venda",
+              "role": "Data",
+              "label": "Valor Venda"
+            }
+          ],
+          "position": {
+            "x": 1448.75,
+            "y": 182.25,
+            "z": 7000,
+            "height": 136.25,
+            "width": 303.75,
+            "tabOrder": 7000
+          }
+        },
+        {
+          "id": "160e4dd6aaae294350d9",
+          "type": "cardVisual",
+          "title": "Leads Qualificados (Reunião Agendada)",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Leads Qualificados (Reunião de Vendas)",
+              "role": "Data",
+              "label": "Leads Qualificados (Reunião Agendada)"
+            }
+          ],
+          "position": {
+            "x": 248.57142857142858,
+            "y": 182.85714285714286,
+            "z": 5000,
+            "height": 145.71428571428572,
+            "width": 314.2857142857143,
+            "tabOrder": 5000
+          }
+        },
+        {
+          "id": "c13bed3cb64b5fe7753c",
+          "type": "tableEx",
+          "title": "Conversão por Vendedor",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Vendedor Atribuído",
+              "role": "Values",
+              "label": "Vendedor"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada)",
+              "role": "Values",
+              "label": "Oportunidade (Reunião Realizada)"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Quantidade de Vendas",
+              "role": "Values",
+              "label": "Quantidade de Vendas"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Conversão",
+              "role": "Values",
+              "label": "% Conversão"
+            }
+          ],
+          "position": {
+            "x": 256,
+            "y": 306,
+            "z": 14000,
+            "height": 388,
+            "width": 1488,
+            "tabOrder": 14000
+          }
+        },
+        {
+          "id": "c24109b0d4e515090359",
+          "type": "slicer",
+          "title": "Dia",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Day",
+              "role": "Values",
+              "label": "Dia"
+            }
+          ],
+          "position": {
+            "x": 27.42857142857143,
+            "y": 422.5714285714286,
+            "z": 18000,
+            "height": 78.57142857142857,
+            "width": 188.57142857142858,
+            "tabOrder": 18000
+          }
+        },
+        {
+          "id": "71343b665702173389ae",
+          "type": "slicer",
+          "title": "MonthName_PT",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "MonthName_PT",
+              "role": "Values",
+              "label": "MonthName_PT"
+            }
+          ],
+          "position": {
+            "x": 27.42857142857143,
+            "y": 515.4285714285716,
+            "z": 19000,
+            "height": 78.57142857142857,
+            "width": 188.57142857142858,
+            "tabOrder": 19000
+          }
+        },
+        {
+          "id": "49fdd042ded03035dc73",
+          "type": "slicer",
+          "title": "Year",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Year",
+              "role": "Values",
+              "label": "Year"
+            }
+          ],
+          "position": {
+            "x": 27.42857142857143,
+            "y": 612.5714285714287,
+            "z": 20000,
+            "height": 78.57142857142857,
+            "width": 188.57142857142858,
+            "tabOrder": 20000
+          }
+        },
+        {
+          "id": "261b502e9ec42645b210",
+          "type": "slicer",
+          "title": "Date",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Date",
+              "role": "Values",
+              "label": "Date"
+            }
+          ],
+          "position": {
+            "x": 27.42857142857143,
+            "y": 706.857142857143,
+            "z": 21000,
+            "height": 170,
+            "width": 188.57142857142858,
+            "tabOrder": 21000
+          }
+        },
+        {
+          "id": "35625f0d937243630bbe",
+          "type": "pivotTable",
+          "title": "PRÉ - VENDAS - PERFORMANCE DOS SDR 1",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "SDR (Tabela)",
+              "role": "Rows",
+              "label": "SDR"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "deal_link",
+              "role": "Rows",
+              "label": "deal_link"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Leads (Entradas no RD Marketing)",
+              "role": "Values",
+              "label": "Leads"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Leads Qualificados (Reunião de Vendas)",
+              "role": "Values",
+              "label": "Reunião Agendada"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Reunião de Vendas",
+              "role": "Values",
+              "label": "% Reunião Agendada"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada)",
+              "role": "Values",
+              "label": "Reunião realizada"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Reunião Realizada",
+              "role": "Values",
+              "label": "% Reunião Realizada"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Quantidade de Vendas",
+              "role": "Values",
+              "label": "Quantidade de Vendas"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Conversão",
+              "role": "Values",
+              "label": "% Vendas"
+            }
+          ],
+          "position": {
+            "x": 258,
+            "y": 732,
+            "z": 15000,
+            "height": 352,
+            "width": 1486,
+            "tabOrder": 15000
+          }
+        },
+        {
+          "id": "3693a970bd7d824d108e",
+          "type": "cardVisual",
+          "title": "Em Cobrança (Monest)",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Recebidos",
+              "role": "Data",
+              "label": "Recebidos"
+            }
+          ],
+          "position": {
+            "x": 240,
+            "y": 1142.5,
+            "z": 10000,
+            "height": 136.25,
+            "width": 337.5,
+            "tabOrder": 10000
+          }
+        },
+        {
+          "id": "81e2070e7c034a68b905",
+          "type": "cardVisual",
+          "title": "Em Cobrança (Monest)",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "A Receber",
+              "role": "Data",
+              "label": "A Receber"
+            }
+          ],
+          "position": {
+            "x": 638.75,
+            "y": 1142.5,
+            "z": 9000,
+            "height": 136.25,
+            "width": 337.5,
+            "tabOrder": 9000
+          }
+        },
+        {
+          "id": "45c43b5cd7cb350ad67e",
+          "type": "cardVisual",
+          "title": "Em Cobrança (Monest)",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Em Cobranca",
+              "role": "Data",
+              "label": "Em Cobrança"
+            }
+          ],
+          "position": {
+            "x": 1030,
+            "y": 1142.5,
+            "z": 0,
+            "height": 136.25,
+            "width": 337.5,
+            "tabOrder": 0
+          }
+        },
+        {
+          "id": "64ff20133b65b00e0201",
+          "type": "cardVisual",
+          "title": "Lista de Cirurgias a Pagar",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "pagamentos",
+              "name": "nao_pago",
+              "aggregation": 0,
+              "role": "Data",
+              "label": "Cirurgias a Pagar"
+            }
+          ],
+          "position": {
+            "x": 1442,
+            "y": 1144,
+            "z": 3000,
+            "height": 134,
+            "width": 310,
+            "tabOrder": 3000
+          }
+        },
+        {
+          "id": "f9475a37379977d0c6d2",
+          "type": "waterfallChart",
+          "title": "Leads por Origem",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "todos_deals",
+              "name": "Fonte Grupo",
+              "role": "Category",
+              "label": "Fonte Grupo"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Todos_Deals",
+              "role": "Y",
+              "label": "Todos_Deals"
+            }
+          ],
+          "position": {
+            "x": 255.71428571428572,
+            "y": 1312.857142857143,
+            "z": 2000,
+            "height": 388.5714285714286,
+            "width": 734.2857142857143,
+            "tabOrder": 2000
+          }
+        },
+        {
+          "id": "7ddff6d6a6741b04d7ae",
+          "type": "columnChart",
+          "title": "Entrada de Leads",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Date",
+              "role": "Category",
+              "label": "Date Ano"
+            },
+            {
+              "kind": "column",
+              "table": "todos_deals",
+              "name": "Fonte Grupo",
+              "role": "Series",
+              "label": "Fonte Grupo"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Todos_Deals",
+              "role": "Y",
+              "label": "Todos_Deals"
+            }
+          ],
+          "position": {
+            "x": 1012.8571428571429,
+            "y": 1322.857142857143,
+            "z": 1000,
+            "height": 360,
+            "width": 742.8571428571429,
+            "tabOrder": 1000
+          }
+        },
+        {
+          "id": "ff3530e233c2348c47b5",
+          "type": "pivotTable",
+          "title": "Conversão por Origem do Lead",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "todos_deals",
+              "name": "Fonte Grupo",
+              "role": "Rows",
+              "label": "Fonte Grupo"
+            },
+            {
+              "kind": "column",
+              "table": "todos_deals",
+              "name": "Fonte Detalhe",
+              "role": "Rows",
+              "label": "Fonte Detalhe"
+            },
+            {
+              "kind": "column",
+              "table": "todos_deals",
+              "name": "Nome da Influencer",
+              "role": "Rows",
+              "label": "Nome da Influencer"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Todos_Deals",
+              "role": "Values",
+              "label": "Leads"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Todos_Agendado",
+              "role": "Values",
+              "label": "Reuniões Agendadas"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Todos Reunião",
+              "role": "Values",
+              "label": "% Agendamento"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Todos_Realizado",
+              "role": "Values",
+              "label": "Reuniões Realizadas"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Todos Reunião Realizada",
+              "role": "Values",
+              "label": "% Reunião Realizada"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Todos_Vendas",
+              "role": "Values",
+              "label": "Vendas"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Todos Venda",
+              "role": "Values",
+              "label": "% Venda"
+            }
+          ],
+          "position": {
+            "x": 256,
+            "y": 1714,
+            "z": 4000,
+            "height": 350,
+            "width": 1492,
+            "tabOrder": 4000
+          }
+        }
+      ]
+    },
+    {
+      "id": "7588d83611b5d535b1b1",
+      "label": "Comercial",
+      "hidden": false,
+      "width": 2624,
+      "height": 5809,
+      "visuals": [
+        {
+          "id": "fcb766586b902b1ada3b",
+          "type": "multiRowCard",
+          "title": "Conversão por Vendedor",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "tipo_agendamento",
+              "role": "Values",
+              "label": "Tipo Agendamento"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Conversão",
+              "role": "Values",
+              "label": "% Conversão"
+            }
+          ],
+          "position": {
+            "x": 887.0327455919395,
+            "y": 0,
+            "z": 1000,
+            "height": 252,
+            "width": 188.65994962216624,
+            "tabOrder": 1000
+          }
+        },
+        {
+          "id": "e0a590317184d4aa1003",
+          "type": "clusteredColumnChart",
+          "title": "Conversão por Reunião",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "tipo_agendamento",
+              "role": "Category",
+              "label": "Tipo Agendamento"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada)",
+              "role": "Y",
+              "label": "Reuniões Realizadas"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Quantidade de Vendas",
+              "role": "Y",
+              "label": "Vendas"
+            }
+          ],
+          "position": {
+            "x": 0,
+            "y": 0.8571428571429216,
+            "z": 0,
+            "height": 290,
+            "width": 1095.551637279597,
+            "tabOrder": 0
+          }
+        },
+        {
+          "id": "5de8660c1e6304498287",
+          "type": "cardVisual",
+          "title": "Quantidade de Vendas",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Quantidade de Vendas",
+              "role": "Data",
+              "label": "Quantidade de Vendas"
+            }
+          ],
+          "position": {
+            "x": 1418.5714285714287,
+            "y": 72.85714285714286,
+            "z": 22000,
+            "height": 155.71428571428572,
+            "width": 321.42857142857144,
+            "tabOrder": 21000
+          }
+        },
+        {
+          "id": "34f076bfa6020a33c690",
+          "type": "cardVisual",
+          "title": "Leads",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Leads (Entradas no RD Marketing)",
+              "role": "Data",
+              "label": "Leads"
+            }
+          ],
+          "position": {
+            "x": 273.33333333333337,
+            "y": 73.33333333333334,
+            "z": 19000,
+            "height": 216.66666666666669,
+            "width": 305,
+            "tabOrder": 18000
+          }
+        },
+        {
+          "id": "a56300bc097a294c0846",
+          "type": "cardVisual",
+          "title": "Leads Qualificados (Reunião Agendada)",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Leads Qualificados (Reunião de Vendas)",
+              "role": "Data",
+              "label": "Leads Qualificados (Reunião Agendada)"
+            }
+          ],
+          "position": {
+            "x": 653.3333333333334,
+            "y": 73.33333333333334,
+            "z": 20000,
+            "height": 266.6666666666667,
+            "width": 313.33333333333337,
+            "tabOrder": 19000
+          }
+        },
+        {
+          "id": "b6e960ac1aa70079b757",
+          "type": "cardVisual",
+          "title": "Oportunidade (Reunião Realizada)",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada)",
+              "role": "Data",
+              "label": "Oportunidade (Reunião Realizada)"
+            }
+          ],
+          "position": {
+            "x": 1056.6666666666667,
+            "y": 73.33333333333334,
+            "z": 21000,
+            "height": 266.6666666666667,
+            "width": 303.33333333333337,
+            "tabOrder": 20000
+          }
+        },
+        {
+          "id": "b32cae564a2a18ece599",
+          "type": "cardVisual",
+          "title": "Valor Venda",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Valor Venda",
+              "role": "Data",
+              "label": "Valor Venda"
+            }
+          ],
+          "position": {
+            "x": 1836.6666666666667,
+            "y": 73.33333333333334,
+            "z": 23000,
+            "height": 216.66666666666669,
+            "width": 315,
+            "tabOrder": 22000
+          }
+        },
+        {
+          "id": "962bda036b99cfaf16cf",
+          "type": "cardVisual",
+          "title": "Contrato Online (7dias) - Em Aberto",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "bronze_deals",
+              "name": "Contrato Online (7dias) - Em Aberto",
+              "role": "Data",
+              "label": "Contrato Online (7dias) - Em Aberto"
+            }
+          ],
+          "position": {
+            "x": 2223.75,
+            "y": 77.5,
+            "z": 34000,
+            "height": 250,
+            "width": 312.5,
+            "tabOrder": 33000
+          }
+        },
+        {
+          "id": "e279826483aeab2c8a11",
+          "type": "cardVisual",
+          "title": "Online",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Quantidade de Vendas",
+              "role": "Data",
+              "label": "Online"
+            }
+          ],
+          "position": {
+            "x": 1615,
+            "y": 210,
+            "z": 24000,
+            "height": 130,
+            "width": 141.66666666666669,
+            "tabOrder": 23000
+          }
+        },
+        {
+          "id": "b306b98fdb4033573732",
+          "type": "cardVisual",
+          "title": "Presencial",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Quantidade de Vendas",
+              "role": "Data",
+              "label": "Presencial"
+            }
+          ],
+          "position": {
+            "x": 1456.6666666666667,
+            "y": 213.33333333333334,
+            "z": 25000,
+            "height": 126.66666666666667,
+            "width": 158.33333333333334,
+            "tabOrder": 24000
+          }
+        },
+        {
+          "id": "1c310b203001eaca7b87",
+          "type": "tableEx",
+          "title": "Conversão por Vendedor",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Vendedor Atribuído",
+              "role": "Values",
+              "label": "Responsável"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada)",
+              "role": "Values",
+              "label": "Oportunidade (Reunião Realizada)"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Quantidade de Vendas",
+              "role": "Values",
+              "label": "Quantidade de Vendas"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Conversão",
+              "role": "Values",
+              "label": "% Conversão"
+            }
+          ],
+          "position": {
+            "x": 254,
+            "y": 358,
+            "z": 65000,
+            "height": 256,
+            "width": 2264,
+            "tabOrder": 64000
+          }
+        },
+        {
+          "id": "c5a9333e05630d2016a2",
+          "type": "slicer",
+          "title": "Dia",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Day",
+              "role": "Values",
+              "label": "Dia"
+            }
+          ],
+          "position": {
+            "x": 16,
+            "y": 398.28571428571433,
+            "z": 67000,
+            "height": 78.57142857142857,
+            "width": 188.57142857142858,
+            "tabOrder": 66000
+          }
+        },
+        {
+          "id": "a6fc8e1e81b10000dee5",
+          "type": "slicer",
+          "title": "MonthName_PT",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "MonthName_PT",
+              "role": "Values",
+              "label": "MonthName_PT"
+            }
+          ],
+          "position": {
+            "x": 16,
+            "y": 491.1428571428572,
+            "z": 68000,
+            "height": 78.57142857142857,
+            "width": 188.57142857142858,
+            "tabOrder": 67000
+          }
+        },
+        {
+          "id": "01a2b291062be2355859",
+          "type": "slicer",
+          "title": "Year",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Year",
+              "role": "Values",
+              "label": "Year"
+            }
+          ],
+          "position": {
+            "x": 16,
+            "y": 588.2857142857143,
+            "z": 69000,
+            "height": 78.57142857142857,
+            "width": 188.57142857142858,
+            "tabOrder": 68000
+          }
+        },
+        {
+          "id": "7c34cb6c0a9b002945b5",
+          "type": "pivotTable",
+          "title": "Conversão por Vendedor - Online",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Vendedor Atribuído",
+              "role": "Rows",
+              "label": "Vendedor Atribuído"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada) - Online",
+              "role": "Values",
+              "label": "Reunião Realizada"
+            },
+            {
+              "kind": "measure",
+              "table": "Arquivos",
+              "name": "Qtd Vendas - Online",
+              "role": "Values",
+              "label": "Vendas"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Conversão Online",
+              "role": "Values",
+              "label": "% Conversão "
+            }
+          ],
+          "position": {
+            "x": 248.33333333333334,
+            "y": 650,
+            "z": 63000,
+            "height": 301.6666666666667,
+            "width": 1096.6666666666667,
+            "tabOrder": 62000
+          }
+        },
+        {
+          "id": "c4a98fb22aa6e3eadf1d",
+          "type": "pivotTable",
+          "title": "Conversão por Vendedor - Presencial",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Vendedor Atribuído",
+              "role": "Rows",
+              "label": "Vendedor Atribuído"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada) - Presencial",
+              "role": "Values",
+              "label": "Reunião Realizada"
+            },
+            {
+              "kind": "measure",
+              "table": "Arquivos",
+              "name": "Qtd Vendas - Presencial",
+              "role": "Values",
+              "label": "Vendas"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Conversão Presencial",
+              "role": "Values",
+              "label": "% Conversão"
+            }
+          ],
+          "position": {
+            "x": 1397.5,
+            "y": 650,
+            "z": 64000,
+            "height": 301.25,
+            "width": 1135,
+            "tabOrder": 63000
+          }
+        },
+        {
+          "id": "88f9baf6052b8d5c36b0",
+          "type": "slicer",
+          "title": "Date",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Date",
+              "role": "Values",
+              "label": "Date"
+            }
+          ],
+          "position": {
+            "x": 16,
+            "y": 682.5714285714287,
+            "z": 70000,
+            "height": 170,
+            "width": 188.57142857142858,
+            "tabOrder": 69000
+          }
+        },
+        {
+          "id": "36d85fa391ac2aaa000b",
+          "type": "slicer",
+          "title": "Responsável",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Responsável",
+              "role": "Values",
+              "label": "Responsável"
+            }
+          ],
+          "position": {
+            "x": 16,
+            "y": 793,
+            "z": 2000,
+            "height": 90,
+            "width": 190,
+            "tabOrder": 2000
+          }
+        },
+        {
+          "id": "123e330c7409c5269aec",
+          "type": "slicer",
+          "title": "Pipeline",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals_historico_etapas",
+              "name": "pipeline_name",
+              "role": "Values",
+              "label": "Pipeline"
+            }
+          ],
+          "position": {
+            "x": 16,
+            "y": 877,
+            "z": 0,
+            "height": 82,
+            "width": 190,
+            "tabOrder": 0
+          }
+        },
+        {
+          "id": "0372c6f6256cbde07409",
+          "type": "lineStackedColumnComboChart",
+          "title": "Date Ano · Date Mês · Date Dia · Tipo de Agendamento · Quantidade de Vendas · Valor Venda",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Ano",
+              "role": "Category",
+              "label": "Date Ano"
+            },
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Mês",
+              "role": "Category",
+              "label": "Date Mês"
+            },
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Dia",
+              "role": "Category",
+              "label": "Date Dia"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "tipo_agendamento",
+              "role": "Series",
+              "label": "Tipo de Agendamento"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Quantidade de Vendas",
+              "role": "Tooltips",
+              "label": "Quantidade de Vendas"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Valor Venda",
+              "role": "Y",
+              "label": "Valor Venda"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Quantidade de Vendas",
+              "role": "Y2",
+              "label": "Quantidade de Vendas"
+            }
+          ],
+          "position": {
+            "x": 258.33333333333337,
+            "y": 988.3333333333334,
+            "z": 1000,
+            "height": 325,
+            "width": 2266.666666666667,
+            "tabOrder": 1000
+          }
+        },
+        {
+          "id": "0932c942d1447d382466",
+          "type": "tableEx",
+          "title": "Detalhamento de vendas",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "deal_name",
+              "role": "Values",
+              "label": "Nome"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Vendedor Atribuído",
+              "role": "Values",
+              "label": "Vendedor Atribuído"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "data_fechamento",
+              "role": "Values",
+              "label": "Data de fechamento"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "tipo_agendamento",
+              "role": "Values",
+              "label": "Tipo de agendamento"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Valor Venda",
+              "role": "Values",
+              "label": "Valor da venda"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Origem Tratada",
+              "role": "Values",
+              "label": "Origem"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Nome_da_Influencer",
+              "role": "Values",
+              "label": "Nome da influencer"
+            }
+          ],
+          "position": {
+            "x": 271.42857142857144,
+            "y": 1350,
+            "z": 35000,
+            "height": 371.42857142857144,
+            "width": 2254.285714285714,
+            "tabOrder": 34000
+          }
+        },
+        {
+          "id": "f54684e2a9e67e03dd30",
+          "type": "pivotTable",
+          "title": "Nutrição do Lead",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "SDR (Tabela)",
+              "role": "Rows",
+              "label": "SDR"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Leads Qualificados (Reunião de Vendas)",
+              "role": "Values",
+              "label": "Reuniões Agendadas"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada)",
+              "role": "Values",
+              "label": "Compareceu"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Não Compareceu",
+              "role": "Values",
+              "label": "Não Compareceu"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Comparecimento",
+              "role": "Values",
+              "label": "% Comparecimento"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% No-Show",
+              "role": "Values",
+              "label": "% No-Show"
+            }
+          ],
+          "position": {
+            "x": 240,
+            "y": 1788.3333333333335,
+            "z": 3000,
+            "height": 291.6666666666667,
+            "width": 1160,
+            "tabOrder": 11000
+          }
+        },
+        {
+          "id": "612333d4e00e12610eb9",
+          "type": "pivotTable",
+          "title": "Motivos de Perda das Reuniões Realizadas",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "motivo_perda",
+              "role": "Columns",
+              "label": "motivo_perda"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Vendedor Atribuído",
+              "role": "Rows",
+              "label": "Vendedor Atribuído"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada)",
+              "role": "Values",
+              "label": "Oportunidade (Reunião Realizada)"
+            }
+          ],
+          "position": {
+            "x": 240,
+            "y": 2130,
+            "z": 13000,
+            "height": 306,
+            "width": 1156,
+            "tabOrder": 13000
+          }
+        },
+        {
+          "id": "65b28ef7687d8700de0c",
+          "type": "donutChart",
+          "title": "Motivo de Perda das Reuniões Realizadas",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "motivo_perda",
+              "role": "Category",
+              "label": "Motivo de Perda"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada)",
+              "role": "Y",
+              "label": "Oportunidade (Reunião Realizada)"
+            }
+          ],
+          "position": {
+            "x": 1423.75,
+            "y": 2130,
+            "z": 4000,
+            "height": 328.75,
+            "width": 1106.25,
+            "tabOrder": 12000
+          }
+        },
+        {
+          "id": "e50da6ba5d30c804a0a3",
+          "type": "slicer",
+          "title": "Atendente do Chat",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_conversas",
+              "name": "atendente",
+              "role": "Values",
+              "label": "Atendente do Chat"
+            }
+          ],
+          "position": {
+            "x": 1808,
+            "y": 2522,
+            "z": 11000,
+            "height": 92,
+            "width": 386,
+            "tabOrder": 9000
+          }
+        },
+        {
+          "id": "0e8a2a4f39a8889a9709",
+          "type": "slicer",
+          "title": "Date",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Date",
+              "role": "Values",
+              "label": "Date"
+            }
+          ],
+          "position": {
+            "x": 1418.3333333333335,
+            "y": 2526.666666666667,
+            "z": 18000,
+            "height": 100,
+            "width": 320,
+            "tabOrder": 17000
+          }
+        },
+        {
+          "id": "63982d09ad244698014c",
+          "type": "cardVisual",
+          "title": "Em Aberto · TMA Dias · TMA Horas · TME Horas · TME Minutos",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Atendimentos em Aberto",
+              "role": "Data",
+              "label": "Em Aberto"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "TMA Médio Dias",
+              "role": "Data",
+              "label": "TMA Dias"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "TMA Médio Horas",
+              "role": "Data",
+              "label": "TMA Horas"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "TME Médio Horas",
+              "role": "Data",
+              "label": "TME Horas"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "TME Médio Minutos",
+              "role": "Data",
+              "label": "TME Minutos"
+            }
+          ],
+          "position": {
+            "x": 1191.6666666666667,
+            "y": 2660,
+            "z": 8000,
+            "height": 100,
+            "width": 1333.3333333333335,
+            "tabOrder": 6000
+          }
+        },
+        {
+          "id": "df122a08490974bc950e",
+          "type": "lineChart",
+          "title": "center",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Ano",
+              "role": "Category",
+              "label": "Date Ano"
+            },
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Mês",
+              "role": "Category",
+              "label": "Date Mês"
+            },
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Dia",
+              "role": "Category",
+              "label": "Date Dia"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Atendimentos Iniciados",
+              "role": "Y",
+              "label": "Atendimentos Iniciados"
+            }
+          ],
+          "position": {
+            "x": 1191.6666666666667,
+            "y": 2805,
+            "z": 5000,
+            "height": 320,
+            "width": 1345,
+            "tabOrder": 3000
+          }
+        },
+        {
+          "id": "027410830de0dd4aae00",
+          "type": "pivotTable",
+          "title": "TOTAL - PRÉ VENDAS",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Responsável",
+              "role": "Columns",
+              "label": "Responsável"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "new_pipeline_name",
+              "role": "Rows",
+              "label": "Pipeline"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "new_stage_name",
+              "role": "Rows",
+              "label": "Etapa"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "deal_id",
+              "aggregation": 5,
+              "role": "Values",
+              "label": "Quantidade"
+            }
+          ],
+          "position": {
+            "x": 266,
+            "y": 2866,
+            "z": 14000,
+            "height": 700,
+            "width": 836,
+            "tabOrder": 10000
+          }
+        },
+        {
+          "id": "08dd38a16d5ed06009d2",
+          "type": "clusteredBarChart",
+          "title": "center",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_conversas",
+              "name": "atendente",
+              "role": "Category",
+              "label": "atendente"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Atendimentos Iniciados",
+              "role": "Y",
+              "label": "Atendimentos Iniciados"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "TME Médio Minutos",
+              "role": "Y",
+              "label": "TME Médio Minutos"
+            }
+          ],
+          "position": {
+            "x": 1191.6666666666667,
+            "y": 3146.666666666667,
+            "z": 6000,
+            "height": 325,
+            "width": 1333.3333333333335,
+            "tabOrder": 4000
+          }
+        },
+        {
+          "id": "4adc6f34c901c4e5e965",
+          "type": "slicer",
+          "title": "Tempo de Espera e Atendimento",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Tempo de Espera e Atendimento",
+              "name": "Tempo de Espera e Atendimento",
+              "role": "Values",
+              "label": "Tempo de Espera e Atendimento"
+            }
+          ],
+          "position": {
+            "x": 1866.6666666666667,
+            "y": 3503.3333333333335,
+            "z": 9000,
+            "height": 61.66666666666667,
+            "width": 371.6666666666667,
+            "tabOrder": 7000
+          }
+        },
+        {
+          "id": "6f4cf6cdb80630ba1ea0",
+          "type": "clusteredColumnChart",
+          "title": "Date Ano · Date Mês · Date Dia · TME Médio Minutos",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Ano",
+              "role": "Category",
+              "label": "Date Ano"
+            },
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Mês",
+              "role": "Category",
+              "label": "Date Mês"
+            },
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Dia",
+              "role": "Category",
+              "label": "Date Dia"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "TME Médio Minutos",
+              "role": "Y",
+              "label": "TME Médio Minutos"
+            }
+          ],
+          "position": {
+            "x": 1191.6666666666667,
+            "y": 3515,
+            "z": 7000,
+            "height": 301.6666666666667,
+            "width": 1315,
+            "tabOrder": 5000
+          }
+        },
+        {
+          "id": "48ee333ba61624e40153",
+          "type": "slicer",
+          "title": "SDR1",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "SDR1",
+              "role": "Values",
+              "label": "SDR1"
+            }
+          ],
+          "position": {
+            "x": 313.33333333333337,
+            "y": 3825,
+            "z": 61000,
+            "height": 76.66666666666667,
+            "width": 265,
+            "tabOrder": 60000
+          }
+        },
+        {
+          "id": "446ab1997c6440ea3ccc",
+          "type": "tableEx",
+          "title": "PRÉ - VENDAS - PERFORMANCE DOS SDR 1",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "SDR (Tabela)",
+              "role": "Values",
+              "label": "SDR"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Leads (Entradas no RD Marketing)",
+              "role": "Values",
+              "label": "Leads"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Leads Qualificados (Reunião de Vendas)",
+              "role": "Values",
+              "label": "Reunião Agendada"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Reunião de Vendas",
+              "role": "Values",
+              "label": "% Reunião Agendada"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada)",
+              "role": "Values",
+              "label": "Reunião realizada"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Reunião Realizada",
+              "role": "Values",
+              "label": "% Reunião Realizada"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Quantidade de Vendas",
+              "role": "Values",
+              "label": "Quantidade de Vendas"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Conversão",
+              "role": "Values",
+              "label": "% Vendas"
+            }
+          ],
+          "position": {
+            "x": 255,
+            "y": 3866.666666666667,
+            "z": 15000,
+            "height": 266.6666666666667,
+            "width": 2265,
+            "tabOrder": 14000
+          }
+        },
+        {
+          "id": "12feb2b859be94acbada",
+          "type": "tableEx",
+          "title": "PRÉ - VENDAS - PERFORMANCE DOS SDR 1 - ONLINE",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "SDR (Tabela)",
+              "role": "Values",
+              "label": "SDR"
+            },
+            {
+              "kind": "measure",
+              "table": "Arquivos",
+              "name": "Leads Qualificados (Reunião de Vendas) - Online",
+              "role": "Values",
+              "label": "Reunião Agendada - Online"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada) - Online",
+              "role": "Values",
+              "label": "Reunião Realizada - Online"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Reunião Realizada Online",
+              "role": "Values",
+              "label": "% Reunião Realizada Online"
+            },
+            {
+              "kind": "measure",
+              "table": "Arquivos",
+              "name": "Qtd Vendas - Online",
+              "role": "Values",
+              "label": "Qtd Vendas - Online"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Conversão Online",
+              "role": "Values",
+              "label": "% Conversão Online"
+            }
+          ],
+          "position": {
+            "x": 253.33333333333334,
+            "y": 4181.666666666667,
+            "z": 37000,
+            "height": 285,
+            "width": 1106.6666666666667,
+            "tabOrder": 36000
+          }
+        },
+        {
+          "id": "4d866ccc345c2f85f118",
+          "type": "tableEx",
+          "title": "PRÉ - VENDAS - PERFORMANCE DOS SDR 1 - PRESENCIAL",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "SDR (Tabela)",
+              "role": "Values",
+              "label": "SDR"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada) - Presencial",
+              "role": "Values",
+              "label": "Reunião Realizada - Presencial"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Reunião Realizada Presencial",
+              "role": "Values",
+              "label": "% Reunião Realizada Presencial"
+            },
+            {
+              "kind": "measure",
+              "table": "Arquivos",
+              "name": "Qtd Vendas - Presencial",
+              "role": "Values",
+              "label": "Qtd Vendas - Presencial"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Conversão Presencial",
+              "role": "Values",
+              "label": "% Conversão Presencial"
+            }
+          ],
+          "position": {
+            "x": 1417.5,
+            "y": 4182.5,
+            "z": 36000,
+            "height": 307.5,
+            "width": 1100,
+            "tabOrder": 35000
+          }
+        },
+        {
+          "id": "08346c5ff9eee7f85946",
+          "type": "cardVisual",
+          "title": "Leads (Entradas no RD Marketing)",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Leads (Entradas no RD Marketing)",
+              "role": "Data",
+              "label": "Leads (Entradas no RD Marketing)"
+            }
+          ],
+          "position": {
+            "x": 1252.5,
+            "y": 4690,
+            "z": 38000,
+            "height": 100,
+            "width": 315,
+            "tabOrder": 37000
+          }
+        },
+        {
+          "id": "c3906500589e0683d526",
+          "type": "cardVisual",
+          "title": "% Reunião de Vendas",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Reunião de Vendas",
+              "role": "Data",
+              "label": "% Reunião de Vendas"
+            }
+          ],
+          "position": {
+            "x": 1372.5,
+            "y": 4790,
+            "z": 48000,
+            "height": 100,
+            "width": 155,
+            "tabOrder": 47000
+          }
+        },
+        {
+          "id": "42ce02c04c8591b21303",
+          "type": "cardVisual",
+          "title": "%Share Reuniao Agendada Presencial",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "%Share Reuniao Agendada Presencial",
+              "role": "Data",
+              "label": "%Share Reuniao Agendada Presencial"
+            }
+          ],
+          "position": {
+            "x": 954,
+            "y": 4872,
+            "z": 55000,
+            "height": 100,
+            "width": 184,
+            "tabOrder": 54000
+          }
+        },
+        {
+          "id": "9cf004cacfc6ad6ddec9",
+          "type": "cardVisual",
+          "title": "%Share Reuniao Agendada Online",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "%Share Reuniao Agendada Online",
+              "role": "Data",
+              "label": "%Share Reuniao Agendada Online"
+            }
+          ],
+          "position": {
+            "x": 1642.5,
+            "y": 4872.5,
+            "z": 56000,
+            "height": 100,
+            "width": 182.5,
+            "tabOrder": 55000
+          }
+        },
+        {
+          "id": "9b37739b33654f0b7cd2",
+          "type": "cardVisual",
+          "title": "Leads Qualificados (Reunião de Vendas) - Presencial",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "Arquivos",
+              "name": "Leads Qualificados (Reunião de Vendas) - Presencial",
+              "role": "Data",
+              "label": "Leads Qualificados (Reunião de Vendas) - Presencial"
+            }
+          ],
+          "position": {
+            "x": 492.5,
+            "y": 4940,
+            "z": 42000,
+            "height": 100,
+            "width": 315,
+            "tabOrder": 41000
+          }
+        },
+        {
+          "id": "6b294c2a19ed5643c45a",
+          "type": "cardVisual",
+          "title": "Leads Qualificados (Reunião de Vendas)",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Leads Qualificados (Reunião de Vendas)",
+              "role": "Data",
+              "label": "Leads Qualificados (Reunião de Vendas)"
+            }
+          ],
+          "position": {
+            "x": 1252.5,
+            "y": 4940,
+            "z": 39000,
+            "height": 100,
+            "width": 317.5,
+            "tabOrder": 38000
+          }
+        },
+        {
+          "id": "08f2281ae3726740d13c",
+          "type": "cardVisual",
+          "title": "Leads Qualificados (Reunião de Vendas) - Online",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "Arquivos",
+              "name": "Leads Qualificados (Reunião de Vendas) - Online",
+              "role": "Data",
+              "label": "Leads Qualificados (Reunião de Vendas) - Online"
+            }
+          ],
+          "position": {
+            "x": 1990,
+            "y": 4940,
+            "z": 45000,
+            "height": 100,
+            "width": 316,
+            "tabOrder": 44000
+          }
+        },
+        {
+          "id": "a0d8e95901be09704e9a",
+          "type": "cardVisual",
+          "title": "% Reunião Realizada Online",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Reunião Realizada Online",
+              "role": "Data",
+              "label": "% Reunião Realizada Online"
+            }
+          ],
+          "position": {
+            "x": 2115,
+            "y": 5047.5,
+            "z": 53000,
+            "height": 100,
+            "width": 157.5,
+            "tabOrder": 52000
+          }
+        },
+        {
+          "id": "ed3636d3d80474bba7eb",
+          "type": "cardVisual",
+          "title": "% Reunião Realizada",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Reunião Realizada",
+              "role": "Data",
+              "label": "% Reunião Realizada"
+            }
+          ],
+          "position": {
+            "x": 1344,
+            "y": 5052,
+            "z": 49000,
+            "height": 100,
+            "width": 170,
+            "tabOrder": 48000
+          }
+        },
+        {
+          "id": "9114e4bf2ebcdbd99ae7",
+          "type": "cardVisual",
+          "title": "% Reunião Realizada Presencial",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Reunião Realizada Presencial",
+              "role": "Data",
+              "label": "% Reunião Realizada Presencial"
+            }
+          ],
+          "position": {
+            "x": 592.5,
+            "y": 5055,
+            "z": 51000,
+            "height": 92.5,
+            "width": 182.5,
+            "tabOrder": 50000
+          }
+        },
+        {
+          "id": "1ef8ce06cde3e2093562",
+          "type": "cardVisual",
+          "title": "%Share Reuniao Realizada Presencial",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "%Share Reuniao Realizada Presencial",
+              "role": "Data",
+              "label": "%Share Reuniao Realizada Presencial"
+            }
+          ],
+          "position": {
+            "x": 955,
+            "y": 5147.5,
+            "z": 57000,
+            "height": 100,
+            "width": 182.5,
+            "tabOrder": 56000
+          }
+        },
+        {
+          "id": "ebbf8a96ebcdcc2dbc54",
+          "type": "cardVisual",
+          "title": "%Share Reuniao Realizada Online",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "%Share Reuniao Realizada Online",
+              "role": "Data",
+              "label": "%Share Reuniao Realizada Online"
+            }
+          ],
+          "position": {
+            "x": 1717.5,
+            "y": 5147.5,
+            "z": 58000,
+            "height": 100,
+            "width": 182.5,
+            "tabOrder": 57000
+          }
+        },
+        {
+          "id": "17f66888252ff64ba8f3",
+          "type": "cardVisual",
+          "title": "Oportunidade (Reunião Realizada) - Presencial",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada) - Presencial",
+              "role": "Data",
+              "label": "Oportunidade (Reunião Realizada) - Presencial"
+            }
+          ],
+          "position": {
+            "x": 480,
+            "y": 5197.5,
+            "z": 43000,
+            "height": 100,
+            "width": 315,
+            "tabOrder": 42000
+          }
+        },
+        {
+          "id": "3f0f3b82eea6f30563b1",
+          "type": "cardVisual",
+          "title": "Oportunidade (Reunião Realizada)",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada)",
+              "role": "Data",
+              "label": "Oportunidade (Reunião Realizada)"
+            }
+          ],
+          "position": {
+            "x": 1240,
+            "y": 5197.5,
+            "z": 40000,
+            "height": 100,
+            "width": 315,
+            "tabOrder": 39000
+          }
+        },
+        {
+          "id": "efb7884ba9ff6cf2874c",
+          "type": "cardVisual",
+          "title": "Oportunidade (Reunião Realizada) - Online",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada) - Online",
+              "role": "Data",
+              "label": "Oportunidade (Reunião Realizada) - Online"
+            }
+          ],
+          "position": {
+            "x": 1995,
+            "y": 5217.5,
+            "z": 46000,
+            "height": 100,
+            "width": 315,
+            "tabOrder": 45000
+          }
+        },
+        {
+          "id": "abac020c1778a3143004",
+          "type": "cardVisual",
+          "title": "% Conversão Presencial",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Conversão Presencial",
+              "role": "Data",
+              "label": "% Conversão Presencial"
+            }
+          ],
+          "position": {
+            "x": 750,
+            "y": 5322.5,
+            "z": 52000,
+            "height": 100,
+            "width": 205,
+            "tabOrder": 51000
+          }
+        },
+        {
+          "id": "5560f5a143b1839defc3",
+          "type": "cardVisual",
+          "title": "% Conversão",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Conversão",
+              "role": "Data",
+              "label": "% Conversão"
+            }
+          ],
+          "position": {
+            "x": 1300,
+            "y": 5322.5,
+            "z": 50000,
+            "height": 100,
+            "width": 315,
+            "tabOrder": 49000
+          }
+        },
+        {
+          "id": "b533b051d36f49ea68cf",
+          "type": "cardVisual",
+          "title": "% Conversão Online",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Conversão Online",
+              "role": "Data",
+              "label": "% Conversão Online"
+            }
+          ],
+          "position": {
+            "x": 2092.5,
+            "y": 5322.5,
+            "z": 54000,
+            "height": 100,
+            "width": 202.5,
+            "tabOrder": 53000
+          }
+        },
+        {
+          "id": "37f76d8f4633edba075c",
+          "type": "cardVisual",
+          "title": "%Share Venda Presencial",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "%Share Venda Presencial",
+              "role": "Data",
+              "label": "%Share Venda Presencial"
+            }
+          ],
+          "position": {
+            "x": 955,
+            "y": 5422.5,
+            "z": 60000,
+            "height": 100,
+            "width": 182.5,
+            "tabOrder": 59000
+          }
+        },
+        {
+          "id": "495ff8d33055c95d7c49",
+          "type": "cardVisual",
+          "title": "%Share Venda Online",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "%Share Venda Online",
+              "role": "Data",
+              "label": "%Share Venda Online"
+            }
+          ],
+          "position": {
+            "x": 1645,
+            "y": 5422.5,
+            "z": 59000,
+            "height": 100,
+            "width": 182.5,
+            "tabOrder": 58000
+          }
+        },
+        {
+          "id": "1134413f1764acb57392",
+          "type": "cardVisual",
+          "title": "Qtd Vendas - Presencial",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "Arquivos",
+              "name": "Qtd Vendas - Presencial",
+              "role": "Data",
+              "label": "Qtd Vendas - Presencial"
+            }
+          ],
+          "position": {
+            "x": 480,
+            "y": 5472.5,
+            "z": 44000,
+            "height": 100,
+            "width": 315,
+            "tabOrder": 43000
+          }
+        },
+        {
+          "id": "8023b3f5ffc5ee073785",
+          "type": "cardVisual",
+          "title": "Quantidade de Vendas",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Quantidade de Vendas",
+              "role": "Data",
+              "label": "Quantidade de Vendas"
+            }
+          ],
+          "position": {
+            "x": 1230,
+            "y": 5472.5,
+            "z": 41000,
+            "height": 100,
+            "width": 315,
+            "tabOrder": 40000
+          }
+        },
+        {
+          "id": "e8f6c7118a19db5d3f09",
+          "type": "cardVisual",
+          "title": "Qtd Vendas - Online",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "Arquivos",
+              "name": "Qtd Vendas - Online",
+              "role": "Data",
+              "label": "Qtd Vendas - Online"
+            }
+          ],
+          "position": {
+            "x": 1990,
+            "y": 5472.5,
+            "z": 47000,
+            "height": 100,
+            "width": 315,
+            "tabOrder": 46000
+          }
+        },
+        {
+          "id": "f0db1fcdad39c2d0b7aa",
+          "type": "cardVisual",
+          "title": "%Total Vendas",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "%Total Vendas",
+              "role": "Data",
+              "label": "%Total Vendas"
+            }
+          ],
+          "position": {
+            "x": 1252.5,
+            "y": 5637.5,
+            "z": 62000,
+            "height": 100,
+            "width": 317.5,
+            "tabOrder": 61000
+          }
+        }
+      ]
+    },
+    {
+      "id": "8fe05cfaf38f45f50c98",
+      "label": "Financeiro",
+      "hidden": false,
+      "width": 1920,
+      "height": 6362,
+      "visuals": [
+        {
+          "id": "effcb411f4aae130293b",
+          "type": "card",
+          "title": "Pago",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Pago Original",
+              "role": "Values",
+              "label": "Pago Original"
+            }
+          ],
+          "position": {
+            "x": 11.111111111111097,
+            "y": 0,
+            "z": 1000,
+            "height": 103.33333333333334,
+            "width": 346.6666666666667,
+            "tabOrder": 1000
+          }
+        },
+        {
+          "id": "2fe8e51b5821cf2142ba",
+          "type": "card",
+          "title": "Em Cobrança",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Em Cobranca Total",
+              "role": "Values",
+              "label": "Em Cobranca Total"
+            }
+          ],
+          "position": {
+            "x": 443.0612244897959,
+            "y": 0,
+            "z": 0,
+            "height": 108.57142857142858,
+            "width": 334.28571428571433,
+            "tabOrder": 0
+          }
+        },
+        {
+          "id": "aa1d77592f009d8fbe5b",
+          "type": "lineStackedColumnComboChart",
+          "title": "center",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Ano",
+              "role": "Category",
+              "label": "Date Ano"
+            },
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Mês",
+              "role": "Category",
+              "label": "Date Mês"
+            },
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Dia",
+              "role": "Category",
+              "label": "Date Dia"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Em Cobranca",
+              "role": "Y",
+              "label": "Em Cobranca"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Dívidas em Cobrança",
+              "role": "Y2",
+              "label": "Dívidas em Cobrança"
+            }
+          ],
+          "position": {
+            "x": 834.0740740740741,
+            "y": 0,
+            "z": 4000,
+            "height": 525,
+            "width": 796.6666666666667,
+            "tabOrder": 0
+          }
+        },
+        {
+          "id": "8610fe8874400641d7de",
+          "type": "lineStackedColumnComboChart",
+          "title": "center",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Ano",
+              "role": "Category",
+              "label": "Date Ano"
+            },
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Mês",
+              "role": "Category",
+              "label": "Date Mês"
+            },
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Dia",
+              "role": "Category",
+              "label": "Date Dia"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Pago Original",
+              "role": "Y",
+              "label": "Pago"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Dívidas Pagas",
+              "role": "Y2",
+              "label": "Dívidas Pagas"
+            }
+          ],
+          "position": {
+            "x": 0,
+            "y": 2.9629629629622896,
+            "z": 3000,
+            "height": 525,
+            "width": 815,
+            "tabOrder": 1000
+          }
+        },
+        {
+          "id": "eb07869a83f7ef5a15c7",
+          "type": "cardVisual",
+          "title": "ROI Total",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "ROI Total",
+              "role": "Data",
+              "label": "ROI Total"
+            }
+          ],
+          "position": {
+            "x": 1588.5714285714287,
+            "y": 51.42857142857143,
+            "z": 49000,
+            "height": 197.14285714285717,
+            "width": 331.42857142857144,
+            "tabOrder": 49000
+          }
+        },
+        {
+          "id": "94484674bbd48693c6ae",
+          "type": "cardVisual",
+          "title": "Recebidos",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Recebidos",
+              "role": "Data",
+              "label": "Recebidos"
+            }
+          ],
+          "position": {
+            "x": 241.66666666666669,
+            "y": 73.33333333333334,
+            "z": 0,
+            "height": 293.33333333333337,
+            "width": 311.6666666666667,
+            "tabOrder": 0
+          }
+        },
+        {
+          "id": "cc94041bbea8e4706574",
+          "type": "cardVisual",
+          "title": "A Receber",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "A Receber",
+              "role": "Data",
+              "label": "A Receber"
+            }
+          ],
+          "position": {
+            "x": 565,
+            "y": 73.33333333333334,
+            "z": 1000,
+            "height": 291.6666666666667,
+            "width": 313.33333333333337,
+            "tabOrder": 1000
+          }
+        },
+        {
+          "id": "787d08f17f149c118244",
+          "type": "cardVisual",
+          "title": "Vencido",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Vencido",
+              "role": "Data",
+              "label": "Vencido"
+            }
+          ],
+          "position": {
+            "x": 921.6666666666667,
+            "y": 73.33333333333334,
+            "z": 2000,
+            "height": 291.6666666666667,
+            "width": 313.33333333333337,
+            "tabOrder": 2000
+          }
+        },
+        {
+          "id": "6d14dfe531e510ef3019",
+          "type": "cardVisual",
+          "title": "Em Cobrança",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Em Cobranca",
+              "role": "Data",
+              "label": "Em Cobrança"
+            }
+          ],
+          "position": {
+            "x": 1266.6666666666667,
+            "y": 73.33333333333334,
+            "z": 3000,
+            "height": 315,
+            "width": 331.6666666666667,
+            "tabOrder": 3000
+          }
+        },
+        {
+          "id": "a55a0d8b5f536ffc9abe",
+          "type": "PBI_CV_25997FEB_F466_44FA_B562_AC4063283C4C",
+          "title": "center",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "YearMonth_Text",
+              "role": "axis",
+              "label": "YearMonth_Text"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Em Cobranca",
+              "role": "measure",
+              "label": "Em Cobranca"
+            }
+          ],
+          "position": {
+            "x": 444.48979591836735,
+            "y": 105.97667638483992,
+            "z": 5000,
+            "height": 87.14285714285715,
+            "width": 347.14285714285717,
+            "tabOrder": 3000
+          }
+        },
+        {
+          "id": "49406f454a29d2486e54",
+          "type": "PBI_CV_25997FEB_F466_44FA_B562_AC4063283C4C",
+          "title": "center",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Pago Original",
+              "role": "measure",
+              "label": "Pago Original"
+            },
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "YearMonth_Text",
+              "role": "axis",
+              "label": "YearMonth_Text"
+            }
+          ],
+          "position": {
+            "x": 0,
+            "y": 107.27891156462644,
+            "z": 4000,
+            "height": 88.33333333333334,
+            "width": 346.6666666666667,
+            "tabOrder": 2000
+          }
+        },
+        {
+          "id": "95d19b6ef5d85a45b15c",
+          "type": "columnChart",
+          "title": "Recebimentos ao longo do Tempo",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Date",
+              "role": "Category",
+              "label": "Date"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_recebimentos",
+              "name": "NEW_STATUS_2",
+              "role": "Series",
+              "label": "Status Parcela"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Valor Líquido",
+              "role": "Y",
+              "label": "Valor Líquido"
+            }
+          ],
+          "position": {
+            "x": 255,
+            "y": 308.33333333333337,
+            "z": 4000,
+            "height": 310,
+            "width": 1050,
+            "tabOrder": 4000
+          }
+        },
+        {
+          "id": "a103e4309418f676529e",
+          "type": "clusteredBarChart",
+          "title": "Recebimentos Departamento Financeiro e Pós Venda",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_recebimentos",
+              "name": "Recebimento Pós Venda",
+              "role": "Category",
+              "label": "Recebimento Pós Venda"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Recebidos",
+              "role": "Y",
+              "label": "Recebidos"
+            }
+          ],
+          "position": {
+            "x": 1320,
+            "y": 315,
+            "z": 5000,
+            "height": 303.33333333333337,
+            "width": 556.6666666666667,
+            "tabOrder": 5000
+          }
+        },
+        {
+          "id": "ad6344b0507840462e6e",
+          "type": "slicer",
+          "title": "Dia",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Day",
+              "role": "Values",
+              "label": "Dia"
+            }
+          ],
+          "position": {
+            "x": 40,
+            "y": 464.28571428571433,
+            "z": 50000,
+            "height": 78.57142857142857,
+            "width": 188.57142857142858,
+            "tabOrder": 50000
+          }
+        },
+        {
+          "id": "28111c50a423328b70cb",
+          "type": "slicer",
+          "title": "MonthName_PT",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "MonthName_PT",
+              "role": "Values",
+              "label": "MonthName_PT"
+            }
+          ],
+          "position": {
+            "x": 40,
+            "y": 557.1428571428572,
+            "z": 51000,
+            "height": 78.57142857142857,
+            "width": 188.57142857142858,
+            "tabOrder": 51000
+          }
+        },
+        {
+          "id": "0b5f54106dd838772ec9",
+          "type": "tableEx",
+          "title": "Tabela de Recebimentos",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Date",
+              "role": "Values",
+              "label": "Data Pagamento"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_recebimentos",
+              "name": "cliente",
+              "role": "Values",
+              "label": "Cliente"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Qtde Clientes Recebidos",
+              "role": "Values",
+              "label": "Qtde"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Recebido Total",
+              "role": "Values",
+              "label": "Total"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_recebimentos",
+              "name": "NEW_STATUS",
+              "role": "Values",
+              "label": "Status"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_recebimentos",
+              "name": "data_pagamento",
+              "role": "Values",
+              "label": "Data Pagamento"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_recebimentos",
+              "name": "data_vencimento",
+              "role": "Values",
+              "label": "Data Vencimento"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_recebimentos",
+              "name": "descricao",
+              "role": "Values",
+              "label": "Descrição"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_recebimentos",
+              "name": "conta_financeira",
+              "role": "Values",
+              "label": "Conta Financeira"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Recebido Juros",
+              "role": "Values",
+              "label": "Recebido Juros"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Recebido Multa",
+              "role": "Values",
+              "label": "Recebido Multa"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Recebido Taxa",
+              "role": "Values",
+              "label": "Recebido Taxa"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Desconto Aplicado",
+              "role": "Values",
+              "label": "Desconto Aplicado"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_recebimentos",
+              "name": "Recebimento Pós Venda",
+              "role": "Values",
+              "label": "Recebimento Pós Venda"
+            }
+          ],
+          "position": {
+            "x": 243.33333333333334,
+            "y": 643.3333333333334,
+            "z": 6000,
+            "height": 321.6666666666667,
+            "width": 1633.3333333333335,
+            "tabOrder": 6000
+          }
+        },
+        {
+          "id": "76b6568936c0665e650e",
+          "type": "slicer",
+          "title": "Year",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Year",
+              "role": "Values",
+              "label": "Year"
+            }
+          ],
+          "position": {
+            "x": 40,
+            "y": 654.2857142857143,
+            "z": 52000,
+            "height": 78.57142857142857,
+            "width": 188.57142857142858,
+            "tabOrder": 52000
+          }
+        },
+        {
+          "id": "0daa822debcd88d8002e",
+          "type": "slicer",
+          "title": "Date",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Date",
+              "role": "Values",
+              "label": "Date"
+            }
+          ],
+          "position": {
+            "x": 40,
+            "y": 748.3333333333334,
+            "z": 53000,
+            "height": 170,
+            "width": 195,
+            "tabOrder": 53000
+          }
+        },
+        {
+          "id": "a9ab8bf5fd87d2e791bc",
+          "type": "slicer",
+          "title": "Empresa",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "d_empresas",
+              "name": "Empresa",
+              "role": "Values",
+              "label": "Empresa"
+            }
+          ],
+          "position": {
+            "x": 30.000000000000004,
+            "y": 857.7551020408206,
+            "z": 29000,
+            "height": 85.71428571428572,
+            "width": 198.57142857142858,
+            "tabOrder": 29000
+          }
+        },
+        {
+          "id": "7cef84a0784d57360b1d",
+          "type": "slicer",
+          "title": "Status Parcela",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_recebimentos",
+              "name": "NEW_STATUS_2",
+              "role": "Values",
+              "label": "Status Parcela"
+            }
+          ],
+          "position": {
+            "x": 32.85714285714286,
+            "y": 956.3265306122491,
+            "z": 30000,
+            "height": 87.14285714285715,
+            "width": 195.71428571428572,
+            "tabOrder": 30000
+          }
+        },
+        {
+          "id": "541eeba7791719990a20",
+          "type": "clusteredColumnChart",
+          "title": "center",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Ano",
+              "role": "Category",
+              "label": "Date Ano"
+            },
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Mês",
+              "role": "Category",
+              "label": "Date Mês"
+            },
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Dia",
+              "role": "Category",
+              "label": "Date Dia"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Recebido Multa",
+              "role": "Y",
+              "label": "Recebido Multa"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Recebido Taxa",
+              "role": "Y",
+              "label": "Recebido Taxa"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Recebido Juros",
+              "role": "Y",
+              "label": "Recebido Juros"
+            }
+          ],
+          "position": {
+            "x": 250.00000000000003,
+            "y": 998.5714285714287,
+            "z": 7000,
+            "height": 302.8571428571429,
+            "width": 1615.7142857142858,
+            "tabOrder": 7000
+          }
+        },
+        {
+          "id": "02a82d7116cc532a966e",
+          "type": "slicer",
+          "title": "Cliente",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_recebimentos",
+              "name": "cliente",
+              "role": "Values",
+              "label": "Cliente"
+            }
+          ],
+          "position": {
+            "x": 40,
+            "y": 1051.4285714285716,
+            "z": 31000,
+            "height": 71.42857142857143,
+            "width": 194.2857142857143,
+            "tabOrder": 31000
+          }
+        },
+        {
+          "id": "8af629e098c0919c0618",
+          "type": "slicer",
+          "title": "Descrição",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_recebimentos",
+              "name": "descricao",
+              "role": "Values",
+              "label": "Descrição"
+            }
+          ],
+          "position": {
+            "x": 40,
+            "y": 1150,
+            "z": 32000,
+            "height": 81.42857142857143,
+            "width": 188.57142857142858,
+            "tabOrder": 32000
+          }
+        },
+        {
+          "id": "4e5f88e73b4536c0348f",
+          "type": "slicer",
+          "title": "Estágio",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "stage_name",
+              "role": "Values",
+              "label": "Estágio"
+            }
+          ],
+          "position": {
+            "x": 40,
+            "y": 1242.857142857143,
+            "z": 33000,
+            "height": 81.42857142857143,
+            "width": 194.2857142857143,
+            "tabOrder": 33000
+          }
+        },
+        {
+          "id": "cd7847941d865daa7de6",
+          "type": "card",
+          "title": "Em Cobrança",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Dívidas Pagas",
+              "role": "Values",
+              "label": "Dívidas Pagas"
+            }
+          ],
+          "position": {
+            "x": 280,
+            "y": 1385,
+            "z": 8000,
+            "height": 86.66666666666667,
+            "width": 331.6666666666667,
+            "tabOrder": 8000
+          }
+        },
+        {
+          "id": "9a4b6d11be0d992a2bac",
+          "type": "clusteredBarChart",
+          "title": "Pago por Banco",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "df_Monest_Pagos",
+              "name": "product_name",
+              "role": "Category",
+              "label": "Banco"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Pago Original",
+              "role": "Y",
+              "label": "Pago Original"
+            }
+          ],
+          "position": {
+            "x": 1095,
+            "y": 1385,
+            "z": 11000,
+            "height": 346.6666666666667,
+            "width": 360,
+            "tabOrder": 11000
+          }
+        },
+        {
+          "id": "aedc3d5be55ebf563e94",
+          "type": "clusteredBarChart",
+          "title": "Em Cobrança por Banco",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "df_Monest_EmCobranca",
+              "name": "product_name",
+              "role": "Category",
+              "label": "product_name"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Em Cobranca",
+              "role": "Y",
+              "label": "Em Cobranca"
+            }
+          ],
+          "position": {
+            "x": 1496.6666666666667,
+            "y": 1385,
+            "z": 12000,
+            "height": 346.6666666666667,
+            "width": 380,
+            "tabOrder": 12000
+          }
+        },
+        {
+          "id": "313b3ff2b6ae9b515700",
+          "type": "card",
+          "title": "Em Cobrança",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Qtde Clientes em Cobrança",
+              "role": "Values",
+              "label": "Qtde Clientes em Cobrança"
+            }
+          ],
+          "position": {
+            "x": 664.2857142857143,
+            "y": 1385.7142857142858,
+            "z": 9000,
+            "height": 85.71428571428572,
+            "width": 374.28571428571433,
+            "tabOrder": 9000
+          }
+        },
+        {
+          "id": "2dd2eca1ae4d299199bc",
+          "type": "tableEx",
+          "title": "Tabela de Dívidas em Cobrança - Monest",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "df_Monest_EmCobranca",
+              "name": "created_at",
+              "role": "Values",
+              "label": "Data"
+            },
+            {
+              "kind": "column",
+              "table": "df_Monest_EmCobranca",
+              "name": "debtor_personalInformation_name",
+              "role": "Values",
+              "label": "Cliente"
+            },
+            {
+              "kind": "column",
+              "table": "df_Monest_EmCobranca",
+              "name": "product_name",
+              "role": "Values",
+              "label": "Banco"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Dívidas em Cobrança",
+              "role": "Values",
+              "label": "Clientes"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Em Cobranca",
+              "role": "Values",
+              "label": "Valor"
+            }
+          ],
+          "position": {
+            "x": 241.66666666666669,
+            "y": 2303.3333333333335,
+            "z": 14000,
+            "height": 463.33333333333337,
+            "width": 1635,
+            "tabOrder": 14000
+          }
+        },
+        {
+          "id": "cc5ec24582be4f127629",
+          "type": "tableEx",
+          "title": "Lista de Cirurgias a Pagar",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Date",
+              "role": "Values",
+              "label": "Data"
+            },
+            {
+              "kind": "column",
+              "table": "pagamentos",
+              "name": "descricao",
+              "role": "Values",
+              "label": "Descrição"
+            },
+            {
+              "kind": "column",
+              "table": "pagamentos",
+              "name": "nao_pago",
+              "aggregation": 0,
+              "role": "Values",
+              "label": "Valor"
+            }
+          ],
+          "position": {
+            "x": 245.71428571428572,
+            "y": 2851.4285714285716,
+            "z": 16000,
+            "height": 468.5714285714286,
+            "width": 787.1428571428572,
+            "tabOrder": 16000
+          }
+        },
+        {
+          "id": "76011ab1b6ca0b21ece4",
+          "type": "columnChart",
+          "title": "Contas a Pagar",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Ano",
+              "role": "Category",
+              "label": "Date Ano"
+            },
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Mês",
+              "role": "Category",
+              "label": "Date Mês"
+            },
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Dia",
+              "role": "Category",
+              "label": "Date Dia"
+            },
+            {
+              "kind": "column",
+              "table": "pagamentos",
+              "name": "nao_pago",
+              "aggregation": 0,
+              "role": "Y",
+              "label": "Valor"
+            }
+          ],
+          "position": {
+            "x": 1013.3333333333334,
+            "y": 2851.666666666667,
+            "z": 17000,
+            "height": 468.33333333333337,
+            "width": 863.3333333333334,
+            "tabOrder": 17000
+          }
+        },
+        {
+          "id": "859205f5bdfeecdfe79a",
+          "type": "cardVisual",
+          "title": "Valor Contratos Reativados",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Valor Contratos Reativados",
+              "role": "Data",
+              "label": "Valor Contratos Reativados"
+            }
+          ],
+          "position": {
+            "x": 721.6666666666667,
+            "y": 3403.3333333333335,
+            "z": 20000,
+            "height": 293.33333333333337,
+            "width": 275,
+            "tabOrder": 20000
+          }
+        },
+        {
+          "id": "80418fc2163d6c7b9944",
+          "type": "cardVisual",
+          "title": "Saldo Valor",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Saldo Valor",
+              "role": "Data",
+              "label": "Saldo Valor"
+            }
+          ],
+          "position": {
+            "x": 1583.3333333333335,
+            "y": 3403.3333333333335,
+            "z": 19000,
+            "height": 293.33333333333337,
+            "width": 311.6666666666667,
+            "tabOrder": 19000
+          }
+        },
+        {
+          "id": "dc52f362360f263931c8",
+          "type": "cardVisual",
+          "title": "Valor Venda",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Valor Venda",
+              "role": "Data",
+              "label": "Valor Venda"
+            }
+          ],
+          "position": {
+            "x": 245.33333333333334,
+            "y": 3403.3333333333367,
+            "z": 22000,
+            "height": 294,
+            "width": 312,
+            "tabOrder": 22000
+          }
+        },
+        {
+          "id": "d3f54542e3bf161eb684",
+          "type": "cardVisual",
+          "title": "Perdas no Período",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Perdas no Período",
+              "role": "Data",
+              "label": "Perdas no Período"
+            }
+          ],
+          "position": {
+            "x": 1129.3333333333333,
+            "y": 3403.3333333333367,
+            "z": 21000,
+            "height": 294,
+            "width": 314,
+            "tabOrder": 21000
+          }
+        },
+        {
+          "id": "8643b1c129e3e327d91c",
+          "type": "cardVisual",
+          "title": "Cancelados",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Funil - Perdas Cancelados (Qtd)",
+              "role": "Data",
+              "label": "Cancelados"
+            }
+          ],
+          "position": {
+            "x": 1248.5714285714287,
+            "y": 3795.714285714286,
+            "z": 27000,
+            "height": 94.28571428571429,
+            "width": 205.71428571428572,
+            "tabOrder": 27000
+          }
+        },
+        {
+          "id": "29a59aa7eb5d950342c1",
+          "type": "cardVisual",
+          "title": "Negativado",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Funil - Perdas Negativado (Qtd)",
+              "role": "Data",
+              "label": "Negativado"
+            }
+          ],
+          "position": {
+            "x": 1242,
+            "y": 3932,
+            "z": 25000,
+            "height": 86,
+            "width": 212,
+            "tabOrder": 25000
+          }
+        },
+        {
+          "id": "aa3f86502f53c6069a0c",
+          "type": "cardVisual",
+          "title": "Qtd Contratos Reativados",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Qtd Contratos Reativados",
+              "role": "Data",
+              "label": "Qtd Contratos Reativados"
+            }
+          ],
+          "position": {
+            "x": 670,
+            "y": 4002.857142857143,
+            "z": 38000,
+            "height": 111.42857142857143,
+            "width": 362.8571428571429,
+            "tabOrder": 38000
+          }
+        },
+        {
+          "id": "3666dbe391473294b5b6",
+          "type": "cardVisual",
+          "title": "Quantidade de Vendas",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Quantidade de Vendas",
+              "role": "Data",
+              "label": "Quantidade de Vendas"
+            }
+          ],
+          "position": {
+            "x": 262,
+            "y": 4004,
+            "z": 37000,
+            "height": 128,
+            "width": 278,
+            "tabOrder": 37000
+          }
+        },
+        {
+          "id": "5860c4212ee0355d2974",
+          "type": "cardVisual",
+          "title": "Saldo Quantidade",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Saldo Quantidade",
+              "role": "Data",
+              "label": "Saldo Quantidade"
+            }
+          ],
+          "position": {
+            "x": 1548,
+            "y": 4018,
+            "z": 28000,
+            "height": 80,
+            "width": 358,
+            "tabOrder": 28000
+          }
+        },
+        {
+          "id": "2ae39e1e3a63604f17db",
+          "type": "cardVisual",
+          "title": "DeValor",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Funil - Perdas DeValor (Qtd)",
+              "role": "Data",
+              "label": "DeValor"
+            }
+          ],
+          "position": {
+            "x": 1248,
+            "y": 4092,
+            "z": 26000,
+            "height": 80,
+            "width": 210,
+            "tabOrder": 26000
+          }
+        },
+        {
+          "id": "53ab8e4c0a3a62957f75",
+          "type": "cardVisual",
+          "title": "Suspensos",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Funil - Perdas Suspenso (Qtd)",
+              "role": "Data",
+              "label": "Suspensos"
+            }
+          ],
+          "position": {
+            "x": 1175.7142857142858,
+            "y": 4237.142857142858,
+            "z": 24000,
+            "height": 90,
+            "width": 354.28571428571433,
+            "tabOrder": 24000
+          }
+        },
+        {
+          "id": "dca90d427ad3a6b1b556",
+          "type": "cardVisual",
+          "title": "Base Ativa (Valor)",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Base Ativa (Valor)",
+              "role": "Data",
+              "label": "Base Ativa (Valor)"
+            }
+          ],
+          "position": {
+            "x": 930,
+            "y": 4542,
+            "z": 41000,
+            "height": 134,
+            "width": 356,
+            "tabOrder": 41000
+          }
+        },
+        {
+          "id": "36c444992cb7571431d2",
+          "type": "cardVisual",
+          "title": "Valor Venda",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Valor Venda",
+              "role": "Data",
+              "label": "Valor Venda"
+            }
+          ],
+          "position": {
+            "x": 926,
+            "y": 4814,
+            "z": 42000,
+            "height": 148,
+            "width": 354,
+            "tabOrder": 42000
+          }
+        },
+        {
+          "id": "d32b2054e0fad42bb941",
+          "type": "cardVisual",
+          "title": "Voucher Total (Valor)",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Voucher Total (Valor)",
+              "role": "Data",
+              "label": "Voucher Total (Valor)"
+            }
+          ],
+          "position": {
+            "x": 928,
+            "y": 5092,
+            "z": 43000,
+            "height": 148,
+            "width": 352,
+            "tabOrder": 43000
+          }
+        },
+        {
+          "id": "66c9a996f6a93e5f985f",
+          "type": "cardVisual",
+          "title": "Carteira Administrada Total (Valor)",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Carteira Administrada Total (Valor)",
+              "role": "Data",
+              "label": "Carteira Administrada Total (Valor)"
+            }
+          ],
+          "position": {
+            "x": 922,
+            "y": 5384,
+            "z": 44000,
+            "height": 116,
+            "width": 372,
+            "tabOrder": 44000
+          }
+        },
+        {
+          "id": "68d4e434b5f6eca33097",
+          "type": "slicer",
+          "title": "Date",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Date",
+              "role": "Values",
+              "label": "Date"
+            }
+          ],
+          "position": {
+            "x": 261.6666666666667,
+            "y": 5656.666666666667,
+            "z": 54000,
+            "height": 170,
+            "width": 323.33333333333337,
+            "tabOrder": 54000
+          }
+        },
+        {
+          "id": "11eb8b22597b33f44f98",
+          "type": "pivotTable",
+          "title": "Demonstrativo do Resultado do Exercício",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "YearMonth_Text",
+              "role": "Columns",
+              "label": " Ano/Mês"
+            },
+            {
+              "kind": "column",
+              "table": "_DRE",
+              "name": "Sub1",
+              "role": "Rows",
+              "label": "Categoria"
+            },
+            {
+              "kind": "column",
+              "table": "_DRE",
+              "name": "Sub2",
+              "role": "Rows",
+              "label": "Sub2"
+            },
+            {
+              "kind": "column",
+              "table": "_DRE",
+              "name": "Sub3",
+              "role": "Rows",
+              "label": "Sub3"
+            },
+            {
+              "kind": "measure",
+              "table": "_DRE",
+              "name": "Valor",
+              "role": "Values",
+              "label": "Valor"
+            },
+            {
+              "kind": "measure",
+              "table": "_DRE",
+              "name": "AV",
+              "role": "Values",
+              "label": "AV"
+            },
+            {
+              "kind": "measure",
+              "table": "_DRE",
+              "name": "AH",
+              "role": "Values",
+              "label": "AH"
+            }
+          ],
+          "position": {
+            "x": 248.33333333333334,
+            "y": 5785,
+            "z": 48000,
+            "height": 523.3333333333334,
+            "width": 1626.6666666666667,
+            "tabOrder": 48000
+          }
+        }
+      ]
+    },
+    {
+      "id": "906b960cc08b9da90121",
+      "label": "Marketing v2",
+      "hidden": false,
+      "width": 2025,
+      "height": 4121,
+      "visuals": [
+        {
+          "id": "6cffa465995c04607017",
+          "type": "cardVisual",
+          "title": "Vendas - Marketing",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Matriz - Vendas",
+              "role": "Data",
+              "label": "Vendas - Marketing"
+            }
+          ],
+          "position": {
+            "x": 1200,
+            "y": 62.85714285714286,
+            "z": 27000,
+            "height": 172.85714285714286,
+            "width": 185.71428571428572,
+            "tabOrder": 27000
+          }
+        },
+        {
+          "id": "443de5719531a723cc6a",
+          "type": "cardVisual",
+          "title": "Faturamento",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "MKT - Faturamento",
+              "role": "Data",
+              "label": "Faturamento"
+            }
+          ],
+          "position": {
+            "x": 1468.3333333333335,
+            "y": 63.333333333333336,
+            "z": 28000,
+            "height": 171.66666666666669,
+            "width": 251.66666666666669,
+            "tabOrder": 28000
+          }
+        },
+        {
+          "id": "940f23b89799104e27e0",
+          "type": "cardVisual",
+          "title": "Ticket Médio",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Matriz - Ticket Médio",
+              "role": "Data",
+              "label": "Ticket Médio"
+            }
+          ],
+          "position": {
+            "x": 1761.6666666666667,
+            "y": 65,
+            "z": 30000,
+            "height": 171.66666666666669,
+            "width": 251.66666666666669,
+            "tabOrder": 30000
+          }
+        },
+        {
+          "id": "30cd147d1bc815e7e796",
+          "type": "cardVisual",
+          "title": "Reuniões Agendadas",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Matriz - Reuniões Agendadas",
+              "role": "Data",
+              "label": "Reuniões Agendadas"
+            }
+          ],
+          "position": {
+            "x": 562.8571428571429,
+            "y": 75.71428571428572,
+            "z": 25000,
+            "height": 181.42857142857144,
+            "width": 215.71428571428572,
+            "tabOrder": 25000
+          }
+        },
+        {
+          "id": "ca79bbbd500bc7e0da86",
+          "type": "cardVisual",
+          "title": "Reuniões Realizadas",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Matriz - Reuniões Realizadas",
+              "role": "Data",
+              "label": "Reuniões Realizadas"
+            }
+          ],
+          "position": {
+            "x": 874.2857142857143,
+            "y": 75.71428571428572,
+            "z": 26000,
+            "height": 181.42857142857144,
+            "width": 215.71428571428572,
+            "tabOrder": 26000
+          }
+        },
+        {
+          "id": "aec37e5dc3d0a367a942",
+          "type": "cardVisual",
+          "title": "Leads",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Matriz - Leads",
+              "role": "Data",
+              "label": "Leads"
+            }
+          ],
+          "position": {
+            "x": 270,
+            "y": 98.57142857142858,
+            "z": 24000,
+            "height": 102.85714285714286,
+            "width": 185.71428571428572,
+            "tabOrder": 24000
+          }
+        },
+        {
+          "id": "7ad1414a19a10063ca21",
+          "type": "pivotTable",
+          "title": "Conversão por Origem do Lead",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Origem Grupo",
+              "role": "Rows",
+              "label": "Origem"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Origem Detalhe",
+              "role": "Rows",
+              "label": "Origem Detalhe"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Origem - Investimento",
+              "role": "Values",
+              "label": "Investimento"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Origem - Leads",
+              "role": "Values",
+              "label": "Leads"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Origem - Custo por Lead",
+              "role": "Values",
+              "label": "Custo por Lead"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Origem - Reuniões Agendadas",
+              "role": "Values",
+              "label": "Reuniões Agendadas"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Origem - % Agendamento",
+              "role": "Values",
+              "label": "% Agendamento"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Origem - Custo por Reunião Agendada",
+              "role": "Values",
+              "label": "Custo por Reunião Agendada"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Origem - Reuniões Realizadas",
+              "role": "Values",
+              "label": "Reuniões Realizadas"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Origem - Custo por Reunião Realizada",
+              "role": "Values",
+              "label": "Custo por Reunião Realizada"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Origem - % Reunião Realizada",
+              "role": "Values",
+              "label": "% Reunião Realizada"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Origem - Vendas",
+              "role": "Values",
+              "label": "Vendas"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Origem - Custo por Venda",
+              "role": "Values",
+              "label": "Custo por Venda"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Origem - % Venda",
+              "role": "Values",
+              "label": "% Venda"
+            }
+          ],
+          "position": {
+            "x": 260,
+            "y": 275,
+            "z": 29000,
+            "height": 441.6666666666667,
+            "width": 1740,
+            "tabOrder": 29000
+          }
+        },
+        {
+          "id": "9a92c4a3ec79a0093cb7",
+          "type": "slicer",
+          "title": "Dia",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Day",
+              "role": "Values",
+              "label": "Dia"
+            }
+          ],
+          "position": {
+            "x": 31.666666666666668,
+            "y": 468.33333333333337,
+            "z": 36000,
+            "height": 78.33333333333334,
+            "width": 190,
+            "tabOrder": 36000
+          }
+        },
+        {
+          "id": "9031cdf41896926676c1",
+          "type": "slicer",
+          "title": "MonthName_PT",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "MonthName_PT",
+              "role": "Values",
+              "label": "MonthName_PT"
+            }
+          ],
+          "position": {
+            "x": 31.666666666666668,
+            "y": 561.6666666666667,
+            "z": 37000,
+            "height": 78.33333333333334,
+            "width": 190,
+            "tabOrder": 37000
+          }
+        },
+        {
+          "id": "54068645131516e46aec",
+          "type": "slicer",
+          "title": "Year",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Year",
+              "role": "Values",
+              "label": "Year"
+            }
+          ],
+          "position": {
+            "x": 31.666666666666668,
+            "y": 658.3333333333334,
+            "z": 38000,
+            "height": 78.33333333333334,
+            "width": 190,
+            "tabOrder": 38000
+          }
+        },
+        {
+          "id": "332d20f7b5405b3bca03",
+          "type": "tableEx",
+          "title": "Vendas Detalhadas por Origem",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Origem Grupo",
+              "role": "Values",
+              "label": "Origem"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Origem Detalhe",
+              "role": "Values",
+              "label": "Origem Detalhe"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "deal_name",
+              "role": "Values",
+              "label": "Cliente"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "data_fechamento",
+              "role": "Values",
+              "label": "Data Venda"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "procedimento",
+              "role": "Values",
+              "label": "Procedimento"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "tipo_agendamento",
+              "role": "Values",
+              "label": "Tipo"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Valor Venda",
+              "role": "Values",
+              "label": "Valor Venda"
+            }
+          ],
+          "position": {
+            "x": 252,
+            "y": 746,
+            "z": 33000,
+            "height": 518,
+            "width": 1740,
+            "tabOrder": 33000
+          }
+        },
+        {
+          "id": "f7e973fa0549d2128682",
+          "type": "slicer",
+          "title": "Date",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Date",
+              "role": "Values",
+              "label": "Date"
+            }
+          ],
+          "position": {
+            "x": 31.666666666666668,
+            "y": 753.3333333333334,
+            "z": 39000,
+            "height": 170,
+            "width": 190,
+            "tabOrder": 39000
+          }
+        },
+        {
+          "id": "cba4b8e8014315033846",
+          "type": "lineChart",
+          "title": "Evolução de Leads por Origem",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Date",
+              "role": "Category",
+              "label": "Date"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Origem Grupo",
+              "role": "Series",
+              "label": "Origem Grupo"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Origem - Leads",
+              "role": "Y",
+              "label": "Origem - Leads"
+            }
+          ],
+          "position": {
+            "x": 252,
+            "y": 1292,
+            "z": 32000,
+            "height": 430,
+            "width": 1740,
+            "tabOrder": 32000
+          }
+        },
+        {
+          "id": "458feb60284163680611",
+          "type": "tableEx",
+          "title": "Ranking de Origens vs Meta",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Matriz - Status Semáforo",
+              "role": "Values",
+              "label": " "
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Origem Grupo",
+              "role": "Values",
+              "label": "Origem Grupo"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Matriz - % Venda",
+              "role": "Values",
+              "label": "% Conv."
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Matriz - Meta % Venda",
+              "role": "Values",
+              "label": "Meta"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Matriz - Δ % Venda MoM",
+              "role": "Values",
+              "label": "Δ MoM"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Matriz - Vendas",
+              "role": "Values",
+              "label": " Vendas"
+            }
+          ],
+          "position": {
+            "x": 275,
+            "y": 1768.3333333333335,
+            "z": 35000,
+            "height": 360,
+            "width": 1706.6666666666667,
+            "tabOrder": 35000
+          }
+        },
+        {
+          "id": "979060408562e5c5b17a",
+          "type": "pivotTable",
+          "title": "Conversão por Vendedor - Presencial",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Vendedor Atribuído",
+              "role": "Rows",
+              "label": "Vendedor"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Origem Tratada",
+              "role": "Rows",
+              "label": "Origem Tratada"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada) - Presencial",
+              "role": "Values",
+              "label": "Reunião Realizada"
+            },
+            {
+              "kind": "measure",
+              "table": "Arquivos",
+              "name": "Qtd Vendas - Presencial",
+              "role": "Values",
+              "label": "Vendas"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Conversão Presencial",
+              "role": "Values",
+              "label": "% Conversão"
+            }
+          ],
+          "position": {
+            "x": 260,
+            "y": 2238.571428571429,
+            "z": 45000,
+            "height": 438.5714285714286,
+            "width": 1731.4285714285716,
+            "tabOrder": 45000
+          }
+        },
+        {
+          "id": "b3955f143988c813daa0",
+          "type": "pivotTable",
+          "title": "PRÉ - VENDAS - PERFORMANCE DOS SDR 1",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "SDR (Tabela)",
+              "role": "Rows",
+              "label": "SDR"
+            },
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Origem Tratada",
+              "role": "Rows",
+              "label": "Origem"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Leads (Entradas no RD Marketing)",
+              "role": "Values",
+              "label": "Leads"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Leads Qualificados (Reunião de Vendas)",
+              "role": "Values",
+              "label": "Reunião Agendada"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Reunião de Vendas",
+              "role": "Values",
+              "label": "% Reunião Agendada"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada)",
+              "role": "Values",
+              "label": "Reunião realizada"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Reunião Realizada",
+              "role": "Values",
+              "label": "% Reunião Realizada"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Quantidade de Vendas",
+              "role": "Values",
+              "label": "Quantidade de Vendas"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Conversão",
+              "role": "Values",
+              "label": "% Vendas"
+            }
+          ],
+          "position": {
+            "x": 260,
+            "y": 2701.666666666667,
+            "z": 31000,
+            "height": 425,
+            "width": 1740,
+            "tabOrder": 31000
+          }
+        },
+        {
+          "id": "dd13d694a40e8d05bd5b",
+          "type": "cardVisual",
+          "title": "Matriz - Leads",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Matriz - Leads",
+              "role": "Data",
+              "label": "Matriz - Leads"
+            }
+          ],
+          "position": {
+            "x": 976.1904761904765,
+            "y": 3205.2380952380963,
+            "z": 0,
+            "height": 100,
+            "width": 316.6666666666667,
+            "tabOrder": 0
+          }
+        },
+        {
+          "id": "4d1182105ecc98543935",
+          "type": "slicer",
+          "title": "Origem Tratada",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "Origem Tratada",
+              "role": "Values",
+              "label": "Origem Tratada"
+            }
+          ],
+          "position": {
+            "x": 338.33333333333337,
+            "y": 3268.3333333333335,
+            "z": 34000,
+            "height": 78.33333333333334,
+            "width": 395,
+            "tabOrder": 34000
+          }
+        },
+        {
+          "id": "08a12387e88edc687916",
+          "type": "cardVisual",
+          "title": "% Reunião de Vendas",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Reunião de Vendas",
+              "role": "Data",
+              "label": "% Reunião de Vendas"
+            }
+          ],
+          "position": {
+            "x": 1089.523809523809,
+            "y": 3328.5714285714294,
+            "z": 10000,
+            "height": 100,
+            "width": 158.33333333333334,
+            "tabOrder": 10000
+          }
+        },
+        {
+          "id": "46548a4eb7b69d3ace2c",
+          "type": "cardVisual",
+          "title": "%Share Reuniao Agendada Presencial",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "%Share Reuniao Agendada Presencial",
+              "role": "Data",
+              "label": "%Share Reuniao Agendada Presencial"
+            }
+          ],
+          "position": {
+            "x": 732.8571428571431,
+            "y": 3413.5714285714294,
+            "z": 17000,
+            "height": 100,
+            "width": 135,
+            "tabOrder": 17000
+          }
+        },
+        {
+          "id": "d2a401d7004596c08938",
+          "type": "cardVisual",
+          "title": "Leads Qualificados (Reunião de Vendas)",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Leads Qualificados (Reunião de Vendas)",
+              "role": "Data",
+              "label": "Leads Qualificados (Reunião de Vendas)"
+            }
+          ],
+          "position": {
+            "x": 964.5238095238099,
+            "y": 3413.5714285714294,
+            "z": 1000,
+            "height": 100,
+            "width": 313.33333333333337,
+            "tabOrder": 1000
+          }
+        },
+        {
+          "id": "c9f5813c89234a962d44",
+          "type": "cardVisual",
+          "title": "%Share Reuniao Realizada Online",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "%Share Reuniao Realizada Online",
+              "role": "Data",
+              "label": "%Share Reuniao Realizada Online"
+            }
+          ],
+          "position": {
+            "x": 1377.8571428571422,
+            "y": 3413.5714285714294,
+            "z": 20000,
+            "height": 100,
+            "width": 181.66666666666669,
+            "tabOrder": 20000
+          }
+        },
+        {
+          "id": "fca0e82f71750bac00e6",
+          "type": "cardVisual",
+          "title": "Leads Qualificados (Reunião de Vendas) - Presencial",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "Arquivos",
+              "name": "Leads Qualificados (Reunião de Vendas) - Presencial",
+              "role": "Data",
+              "label": "Leads Qualificados (Reunião de Vendas) - Presencial"
+            }
+          ],
+          "position": {
+            "x": 341.19047619047626,
+            "y": 3421.904761904763,
+            "z": 4000,
+            "height": 100,
+            "width": 313.33333333333337,
+            "tabOrder": 4000
+          }
+        },
+        {
+          "id": "364f9d430aa15a29a281",
+          "type": "cardVisual",
+          "title": "Leads Qualificados (Reunião de Vendas) - Online",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "Arquivos",
+              "name": "Leads Qualificados (Reunião de Vendas) - Online",
+              "role": "Data",
+              "label": "Leads Qualificados (Reunião de Vendas) - Online"
+            }
+          ],
+          "position": {
+            "x": 1589.523809523809,
+            "y": 3428.5714285714294,
+            "z": 7000,
+            "height": 85,
+            "width": 316.6666666666667,
+            "tabOrder": 7000
+          }
+        },
+        {
+          "id": "a1313d7f4014544d5a30",
+          "type": "cardVisual",
+          "title": "% Reunião Realizada Presencial",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Reunião Realizada Presencial",
+              "role": "Data",
+              "label": "% Reunião Realizada Presencial"
+            }
+          ],
+          "position": {
+            "x": 455.7142857142857,
+            "y": 3532.857142857143,
+            "z": 13000,
+            "height": 100,
+            "width": 191.42857142857144,
+            "tabOrder": 13000
+          }
+        },
+        {
+          "id": "813e8e1769820d85ec0e",
+          "type": "cardVisual",
+          "title": "% Reunião Realizada Online",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Reunião Realizada Online",
+              "role": "Data",
+              "label": "% Reunião Realizada Online"
+            }
+          ],
+          "position": {
+            "x": 1710,
+            "y": 3535.714285714286,
+            "z": 15000,
+            "height": 100,
+            "width": 158.57142857142858,
+            "tabOrder": 15000
+          }
+        },
+        {
+          "id": "353b4195e052a0adb324",
+          "type": "cardVisual",
+          "title": "% Reunião Realizada",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Reunião Realizada",
+              "role": "Data",
+              "label": "% Reunião Realizada"
+            }
+          ],
+          "position": {
+            "x": 1082.857142857143,
+            "y": 3538.571428571429,
+            "z": 11000,
+            "height": 100,
+            "width": 170,
+            "tabOrder": 11000
+          }
+        },
+        {
+          "id": "500584d1b63cd98828ca",
+          "type": "cardVisual",
+          "title": "%Share Reuniao Realizada Presencial",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "%Share Reuniao Realizada Presencial",
+              "role": "Data",
+              "label": "%Share Reuniao Realizada Presencial"
+            }
+          ],
+          "position": {
+            "x": 707.8571428571431,
+            "y": 3621.904761904763,
+            "z": 19000,
+            "height": 100,
+            "width": 185,
+            "tabOrder": 19000
+          }
+        },
+        {
+          "id": "30284700520a1115078e",
+          "type": "cardVisual",
+          "title": "%Share Reuniao Agendada Online",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "%Share Reuniao Agendada Online",
+              "role": "Data",
+              "label": "%Share Reuniao Agendada Online"
+            }
+          ],
+          "position": {
+            "x": 1364.523809523809,
+            "y": 3621.904761904763,
+            "z": 18000,
+            "height": 100,
+            "width": 183.33333333333334,
+            "tabOrder": 18000
+          }
+        },
+        {
+          "id": "ba9aacf05cba0b0c3140",
+          "type": "cardVisual",
+          "title": "Oportunidade (Reunião Realizada) - Presencial",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada) - Presencial",
+              "role": "Data",
+              "label": "Oportunidade (Reunião Realizada) - Presencial"
+            }
+          ],
+          "position": {
+            "x": 341.19047619047626,
+            "y": 3638.5714285714294,
+            "z": 5000,
+            "height": 100,
+            "width": 313.33333333333337,
+            "tabOrder": 5000
+          }
+        },
+        {
+          "id": "695e35c3600c902c1392",
+          "type": "cardVisual",
+          "title": "Oportunidade (Reunião Realizada)",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada)",
+              "role": "Data",
+              "label": "Oportunidade (Reunião Realizada)"
+            }
+          ],
+          "position": {
+            "x": 971.1904761904765,
+            "y": 3638.5714285714294,
+            "z": 2000,
+            "height": 100,
+            "width": 318.33333333333337,
+            "tabOrder": 2000
+          }
+        },
+        {
+          "id": "79b4f7a586e51602a5c6",
+          "type": "cardVisual",
+          "title": "Oportunidade (Reunião Realizada) - Online",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Oportunidade (Reunião Realizada) - Online",
+              "role": "Data",
+              "label": "Oportunidade (Reunião Realizada) - Online"
+            }
+          ],
+          "position": {
+            "x": 1589.523809523809,
+            "y": 3638.5714285714294,
+            "z": 8000,
+            "height": 100,
+            "width": 316.6666666666667,
+            "tabOrder": 8000
+          }
+        },
+        {
+          "id": "6bfa0239838508001a7d",
+          "type": "cardVisual",
+          "title": "% Conversão Presencial",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Conversão Presencial",
+              "role": "Data",
+              "label": "% Conversão Presencial"
+            }
+          ],
+          "position": {
+            "x": 450.00000000000006,
+            "y": 3748.571428571429,
+            "z": 14000,
+            "height": 100,
+            "width": 204.2857142857143,
+            "tabOrder": 14000
+          }
+        },
+        {
+          "id": "fbc3012a1554150c0b08",
+          "type": "cardVisual",
+          "title": "% Conversão",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Conversão",
+              "role": "Data",
+              "label": "% Conversão"
+            }
+          ],
+          "position": {
+            "x": 1110,
+            "y": 3748.571428571429,
+            "z": 12000,
+            "height": 100,
+            "width": 135.71428571428572,
+            "tabOrder": 12000
+          }
+        },
+        {
+          "id": "d0723ed3709ed50234d1",
+          "type": "cardVisual",
+          "title": "% Conversão Online",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "% Conversão Online",
+              "role": "Data",
+              "label": "% Conversão Online"
+            }
+          ],
+          "position": {
+            "x": 1685.7142857142858,
+            "y": 3748.571428571429,
+            "z": 16000,
+            "height": 100,
+            "width": 201.42857142857144,
+            "tabOrder": 16000
+          }
+        },
+        {
+          "id": "355b562267081532d6ed",
+          "type": "cardVisual",
+          "title": "%Share Venda Online",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "%Share Venda Online",
+              "role": "Data",
+              "label": "%Share Venda Online"
+            }
+          ],
+          "position": {
+            "x": 1361.1904761904757,
+            "y": 3826.904761904763,
+            "z": 21000,
+            "height": 100,
+            "width": 185,
+            "tabOrder": 21000
+          }
+        },
+        {
+          "id": "c13327e99220281725d8",
+          "type": "cardVisual",
+          "title": "%Share Venda Presencial",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "%Share Venda Presencial",
+              "role": "Data",
+              "label": "%Share Venda Presencial"
+            }
+          ],
+          "position": {
+            "x": 712.8571428571429,
+            "y": 3827.1428571428573,
+            "z": 23000,
+            "height": 100,
+            "width": 181.42857142857144,
+            "tabOrder": 23000
+          }
+        },
+        {
+          "id": "3805256c62e8da1d07d6",
+          "type": "cardVisual",
+          "title": "Qtd Vendas - Presencial",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "Arquivos",
+              "name": "Qtd Vendas - Presencial",
+              "role": "Data",
+              "label": "Qtd Vendas - Presencial"
+            }
+          ],
+          "position": {
+            "x": 337.8571428571429,
+            "y": 3843.5714285714294,
+            "z": 6000,
+            "height": 100,
+            "width": 316.6666666666667,
+            "tabOrder": 6000
+          }
+        },
+        {
+          "id": "8a5c905e680a60a50a26",
+          "type": "cardVisual",
+          "title": "Quantidade de Vendas",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "Quantidade de Vendas",
+              "role": "Data",
+              "label": "Quantidade de Vendas"
+            }
+          ],
+          "position": {
+            "x": 962.8571428571431,
+            "y": 3843.5714285714294,
+            "z": 3000,
+            "height": 100,
+            "width": 315,
+            "tabOrder": 3000
+          }
+        },
+        {
+          "id": "3fe97d067602e70d1b16",
+          "type": "cardVisual",
+          "title": "Qtd Vendas - Online",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "Arquivos",
+              "name": "Qtd Vendas - Online",
+              "role": "Data",
+              "label": "Qtd Vendas - Online"
+            }
+          ],
+          "position": {
+            "x": 1576.1904761904757,
+            "y": 3843.5714285714294,
+            "z": 9000,
+            "height": 100,
+            "width": 311.6666666666667,
+            "tabOrder": 9000
+          }
+        },
+        {
+          "id": "bef4bccea04032cd97e5",
+          "type": "cardVisual",
+          "title": "%Total Vendas",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "%Total Vendas",
+              "role": "Data",
+              "label": "%Total Vendas"
+            }
+          ],
+          "position": {
+            "x": 971.4285714285714,
+            "y": 3967.1428571428573,
+            "z": 22000,
+            "height": 100,
+            "width": 314.2857142857143,
+            "tabOrder": 22000
+          }
+        }
+      ]
+    },
+    {
+      "id": "de822ce29dcd2fc3fad9",
+      "label": "Agenda",
+      "hidden": false,
+      "width": 2957,
+      "height": 1656,
+      "visuals": [
+        {
+          "id": "615d150e19e17d8f5762",
+          "type": "htmlContent443BE3AD55E043BF878BED274D3A6855",
+          "title": "Agenda HTML Calendar",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "Agenda",
+              "name": "Agenda HTML Calendar",
+              "role": "content",
+              "label": "Agenda HTML Calendar"
+            }
+          ],
+          "position": {
+            "x": 337.5,
+            "y": 80,
+            "z": 0,
+            "height": 1537.5,
+            "width": 2600,
+            "tabOrder": 0
+          }
+        },
+        {
+          "id": "91eb365e1aacc3037159",
+          "type": "slicer",
+          "title": "Dia",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Day",
+              "role": "Values",
+              "label": "Dia"
+            }
+          ],
+          "position": {
+            "x": 40,
+            "y": 457.80952380957393,
+            "z": 8000,
+            "height": 78.33333333333334,
+            "width": 280,
+            "tabOrder": 8000
+          }
+        },
+        {
+          "id": "24538e479aa026b8048a",
+          "type": "slicer",
+          "title": "MonthName_PT",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "MonthName_PT",
+              "role": "Values",
+              "label": "MonthName_PT"
+            }
+          ],
+          "position": {
+            "x": 40,
+            "y": 551.1428571429068,
+            "z": 9000,
+            "height": 78.33333333333334,
+            "width": 281.6666666666667,
+            "tabOrder": 9000
+          }
+        },
+        {
+          "id": "5ee73d8da6cba04b97ee",
+          "type": "slicer",
+          "title": "Year",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Year",
+              "role": "Values",
+              "label": "Year"
+            }
+          ],
+          "position": {
+            "x": 40,
+            "y": 647.8095238095735,
+            "z": 10000,
+            "height": 78.33333333333334,
+            "width": 281.6666666666667,
+            "tabOrder": 10000
+          }
+        },
+        {
+          "id": "0aed1a30b510411cccc0",
+          "type": "slicer",
+          "title": "Date",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Date",
+              "role": "Values",
+              "label": "Date"
+            }
+          ],
+          "position": {
+            "x": 40,
+            "y": 742.8095238095735,
+            "z": 11000,
+            "height": 170,
+            "width": 281.6666666666667,
+            "tabOrder": 11000
+          }
+        },
+        {
+          "id": "7a2f389e61602d6eac13",
+          "type": "slicer",
+          "title": "criador",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Agenda",
+              "name": "criador",
+              "role": "Values",
+              "label": "criador"
+            }
+          ],
+          "position": {
+            "x": 37.142857142857146,
+            "y": 880,
+            "z": 1000,
+            "height": 80,
+            "width": 284.2857142857143,
+            "tabOrder": 1000
+          }
+        },
+        {
+          "id": "000919780f0af9727b0f",
+          "type": "slicer",
+          "title": "Categoria",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "d_Categorias_Agenda",
+              "name": "Categoria",
+              "role": "Values",
+              "label": "Categoria"
+            }
+          ],
+          "position": {
+            "x": 40,
+            "y": 987.1428571428572,
+            "z": 2000,
+            "height": 80,
+            "width": 281.42857142857144,
+            "tabOrder": 2000
+          }
+        }
+      ]
+    },
+    {
+      "id": "de2a924e4b93350ee7a3",
+      "label": "Produtividade",
+      "hidden": false,
+      "width": 1789,
+      "height": 1585,
+      "visuals": [
+        {
+          "id": "27430d01e40710a70bae",
+          "type": "cardVisual",
+          "title": "Vendas Hoje",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "PROD - Vendas Hoje",
+              "role": "Data",
+              "label": "Vendas Hoje"
+            }
+          ],
+          "position": {
+            "x": 1452.5,
+            "y": 202.5,
+            "z": 3000,
+            "height": 73.75,
+            "width": 292.5,
+            "tabOrder": 3000
+          }
+        },
+        {
+          "id": "49281dd370ea667a8ed1",
+          "type": "cardVisual",
+          "title": "Leads Captados Hoje",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "PROD - Leads Hoje",
+              "role": "Data",
+              "label": "Leads Captados Hoje"
+            }
+          ],
+          "position": {
+            "x": 271.25,
+            "y": 212.5,
+            "z": 0,
+            "height": 73.75,
+            "width": 285,
+            "tabOrder": 0
+          }
+        },
+        {
+          "id": "2201f4536e0cc1087182",
+          "type": "cardVisual",
+          "title": "Reuniões Agendadas Hoje",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "PROD - Reuniões Agendadas Hoje",
+              "role": "Data",
+              "label": "Reuniões Agendadas Hoje"
+            }
+          ],
+          "position": {
+            "x": 637.5,
+            "y": 212.5,
+            "z": 1000,
+            "height": 73.75,
+            "width": 343.75,
+            "tabOrder": 1000
+          }
+        },
+        {
+          "id": "d0a5d92ee7703d72aa67",
+          "type": "cardVisual",
+          "title": "Reuniões Realizadas Hoje",
+          "fields": [
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "PROD - Reuniões Realizadas Hoje",
+              "role": "Data",
+              "label": "Reuniões Realizadas Hoje"
+            }
+          ],
+          "position": {
+            "x": 1021.25,
+            "y": 212.5,
+            "z": 2000,
+            "height": 73.75,
+            "width": 350,
+            "tabOrder": 2000
+          }
+        },
+        {
+          "id": "9ce8e367d875d0c38d72",
+          "type": "lineChart",
+          "title": "EVOLUÇÃO DIÁRIA",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Mês",
+              "role": "Category",
+              "label": "Date Mês"
+            },
+            {
+              "kind": "column",
+              "table": "",
+              "name": "Dia",
+              "role": "Category",
+              "label": "Date Dia"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "PROD - Leads Mês Atual (Calendar)",
+              "role": "Y",
+              "label": "Leads "
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "PROD - Agendados Mês Atual",
+              "role": "Y",
+              "label": "Reuniões Agendadas"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "PROD - Realizados Mês Atual",
+              "role": "Y",
+              "label": "Reuniões Realizadas"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "PROD - Vendas Mês Atual (Calendar)",
+              "role": "Y",
+              "label": "Vendas"
+            }
+          ],
+          "position": {
+            "x": 258.75,
+            "y": 311.25,
+            "z": 4000,
+            "height": 350,
+            "width": 1486.25,
+            "tabOrder": 4000
+          }
+        },
+        {
+          "id": "7a4623ec05d92a48dab7",
+          "type": "slicer",
+          "title": "Dia",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Day",
+              "role": "Values",
+              "label": "Dia"
+            }
+          ],
+          "position": {
+            "x": 31.666666666666668,
+            "y": 468.33333333333337,
+            "z": 12000,
+            "height": 78.33333333333334,
+            "width": 200,
+            "tabOrder": 12000
+          }
+        },
+        {
+          "id": "09b3c9c068e0cc79b9c9",
+          "type": "slicer",
+          "title": "MonthName_PT",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "MonthName_PT",
+              "role": "Values",
+              "label": "MonthName_PT"
+            }
+          ],
+          "position": {
+            "x": 31.666666666666668,
+            "y": 561.6666666666667,
+            "z": 13000,
+            "height": 78.33333333333334,
+            "width": 200,
+            "tabOrder": 13000
+          }
+        },
+        {
+          "id": "ad1156a25766d659a3cc",
+          "type": "slicer",
+          "title": "Year",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Year",
+              "role": "Values",
+              "label": "Year"
+            }
+          ],
+          "position": {
+            "x": 31.666666666666668,
+            "y": 658.3333333333334,
+            "z": 14000,
+            "height": 78.33333333333334,
+            "width": 200,
+            "tabOrder": 14000
+          }
+        },
+        {
+          "id": "0ff4437f1d2b23ce79e0",
+          "type": "tableEx",
+          "title": "PRODUTIVIDADE DIÁRIA SDR",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "todos_deals",
+              "name": "SDR1",
+              "role": "Values",
+              "label": "SDR1"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "PROD - Leads Hoje",
+              "role": "Values",
+              "label": "Leads Hoje"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "PROD - Reuniões Agendadas Hoje",
+              "role": "Values",
+              "label": "Reuniões Agendadas Hoje"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "PROD - Reuniões Realizadas Hoje",
+              "role": "Values",
+              "label": "Reuniões Realizadas Hoje"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "PROD - % Conversão SDR",
+              "role": "Values",
+              "label": "% Conversão"
+            }
+          ],
+          "position": {
+            "x": 250,
+            "y": 678.75,
+            "z": 5000,
+            "height": 343.75,
+            "width": 1495,
+            "tabOrder": 5000
+          }
+        },
+        {
+          "id": "39472e7658ca2ce079e2",
+          "type": "slicer",
+          "title": "Date",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "Calendar",
+              "name": "Date",
+              "role": "Values",
+              "label": "Date"
+            }
+          ],
+          "position": {
+            "x": 31.666666666666668,
+            "y": 753.3333333333334,
+            "z": 15000,
+            "height": 170,
+            "width": 200,
+            "tabOrder": 15000
+          }
+        },
+        {
+          "id": "263fcdd10606ce079097",
+          "type": "tableEx",
+          "title": "PRODUTIVIDADE DIÁRIA VENDEDORAS",
+          "fields": [
+            {
+              "kind": "column",
+              "table": "bronze_deals",
+              "name": "nome_vendedora",
+              "role": "Values",
+              "label": "Vendedora"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "PROD - Reuniões Realizadas Hoje (Vendedor)",
+              "role": "Values",
+              "label": "Reuniões Realizadas Hoje"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "PROD - Vendas Hoje",
+              "role": "Values",
+              "label": "Vendas Hoje"
+            },
+            {
+              "kind": "measure",
+              "table": "_Medidas",
+              "name": "PROD - Valor Vendido Hoje",
+              "role": "Values",
+              "label": " Valor Vendido Hoje"
+            }
+          ],
+          "position": {
+            "x": 250,
+            "y": 1048,
+            "z": 6000,
+            "height": 410,
+            "width": 1496,
+            "tabOrder": 6000
+          }
+        }
+      ]
+    }
+  ]
+}

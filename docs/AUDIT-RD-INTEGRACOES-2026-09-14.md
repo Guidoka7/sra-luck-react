@@ -1,5 +1,7 @@
 # Auditoria final — regras críticas e integração RD Station (2026-09-14)
 
+> **Documento histórico.** A §1 descreve a regra de liberação de 14/09/2026 ("até 90 dias corridos"), substituída em 23/09/2026 pela V46: liberação em até 5 dias úteis após termos + quitação, e escolha de datas pela cliente a partir dos termos + 90 dias corridos. A regra vigente está em `docs/BUSINESS-RULES.md` §12.
+
 ## Escopo
 
 Este registro consolida as regras que devem permanecer invariantes no Admin ZIP e documenta a integração RD Station CRM. O ZIP continua sendo a fonte de verdade visual; esta rodada não reintroduz telas do painel antigo.

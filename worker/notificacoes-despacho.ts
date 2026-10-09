@@ -11,7 +11,7 @@
  *   - o próprio banco, via pg_net, logo após gravar o aviso (quando o Vault
  *     tem sra_luck_app_url e sra_luck_cron_secret);
  *   - o Worker, em segundo plano, depois de ações do painel e do app;
- *   - as rotinas diárias do Vercel Cron.
+ *   - as rotinas diárias do pg_cron (migration_120).
  */
 import { classificarStatusPush } from "./admin-notificacoes";
 import { enviarPushParaClienteTodosCanais } from "./push-multicanal";

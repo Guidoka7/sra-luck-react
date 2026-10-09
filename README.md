@@ -12,6 +12,8 @@ A Sra. Luck atua como **facilitadora/intermediadora financeira** para clientes q
 - **Vercel Preview** — validação rápida de interface por branch/commit;
 - **GitHub Actions** — CI e validações.
 
+**Onde roda hoje (conferido em 09/10/2026):** a produção não usa a Cloudflare para o backend. O mesmo código de `worker/` é publicado como Vercel Function (`api/index.ts` → `server/vercel-handler.ts`), e os agendadores do banco chamam `https://sra-luck-react-tan.vercel.app`. O `wrangler.jsonc` continua no repositório, mas não é o caminho de produção. A escolha da plataforma definitiva está pendente com a empresa.
+
 O repositório `Guidoka7/sra-luck-pwa`, branch `main`, é a **baseline funcional histórica**. Ele deve ser consultado para preservar comportamentos aprovados enquanto o React reconstrói e evolui o produto.
 
 ## Documentação obrigatória para IA/engenharia
@@ -55,8 +57,10 @@ Design, backend, fluxos e regras devem permanecer **maleáveis e fáceis de edit
 - Percentual operacional = **parcelas pagas ÷ total de parcelas**, não valor pago ÷ contrato.
 - O app da cliente preserva como referência as experiências **Minha Agenda** e **Meus Boletos** do PWA.
 - Light/dark mode, configurações e notificações são capacidades permanentes, não descartáveis em redesign.
-- A regra antiga de 5 dias úteis para a liberação cirúrgica é legado quando conflitar com o fluxo novo.
-- Regra atual: após **termos assinados + quitação confirmada** (nenhum isoladamente inicia a janela), a agenda cirúrgica é liberada em até **90 dias corridos** (prazo máximo, não data automática — pode ocorrer antes), de acordo com a política vigente/configurável.
+- Liberação da agenda cirúrgica (regra V46, vigente desde 23/09/2026 — `docs/BUSINESS-RULES.md` §12): a contagem só começa quando existem **termos assinados e quitação confirmada** (nenhum dos dois isoladamente). A agenda é liberada em até **5 dias úteis** a partir do marco mais recente — prazo configurável em `regras_operacionais`, com extensão manual de +1/+3/+5 dias úteis e liberação antecipada pela equipe.
+- Depois de liberada, a cliente só escolhe datas a partir da **data dos termos + 90 dias corridos** (`configuracoes.cirurgia_intervalo_minimo_dias`); antes disso, as datas aparecem como lotadas.
+- O levantamento financeiro (Etapa C) tem prazo próprio de até 5 dias úteis; é outra regra, não confundir com a liberação.
+- "Dia útil" é segunda a sexta, exceto feriados nacionais e bancários (`src/lib/diasUteis.ts`). No banco, a mesma regra entra com a migration 142; até ela ser aplicada, o prazo calculado pelo banco ainda ignora feriados. A regra intermediária de "até 90 dias corridos" como prazo de liberação (14 a 21/09/2026) foi substituída e não deve ser usada.
 
 ## Comandos principais atuais
 
@@ -84,7 +88,9 @@ VITE_SUPABASE_ANON_KEY=
 VITE_GOOGLE_REVIEW_URL=
 ```
 
-Segredos como `SUPABASE_SERVICE_ROLE_KEY`, `CLIENTE_SESSION_SECRET`, tokens bancários, tokens de webhook e chaves privadas ficam exclusivamente no backend/Cloudflare Worker.
+Segredos como `SUPABASE_SERVICE_ROLE_KEY`, `CLIENTE_SESSION_SECRET`, tokens bancários, tokens de webhook e chaves privadas ficam exclusivamente nas variáveis de ambiente do backend (hoje, as da Vercel), nunca em variáveis `VITE_*`. O build recusa variáveis `VITE_*` fora da lista revisada em `scripts/public-env-guard.cjs`.
+
+`CLIENTE_SESSION_SECRET` é o segredo mestre do backend. Dele saem as chaves de sessão de cada público (cliente, admin e equipe, em `worker/session.ts`), a cifra das credenciais das integrações e das chaves do Web Push gravadas no banco (`worker/integrations-credenciais.ts`), o state do OAuth do RD e as chaves dos limites de tentativa. Trocar esse segredo encerra todas as sessões **e deixa ilegíveis as credenciais já gravadas**: antes da troca, planeje o recadastro (ou a recifra) delas. Para encerrar só as sessões de um público, suba a versão dele em `VERSAO_CHAVE_SESSAO` (`worker/session.ts`) e publique.
 
 ## Estrutura atual
 

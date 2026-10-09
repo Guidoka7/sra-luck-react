@@ -153,7 +153,7 @@ Cirurgia agendada
 Admin registra realização/conclusão
 ```
 
-A regra antiga de 5 dias úteis não deve governar o novo fluxo.
+A regra intermediária de "até 90 dias corridos" como prazo de liberação (14 a 21/09/2026) foi substituída pela V46 e não deve governar o fluxo: hoje os 90 dias corridos valem apenas como intervalo mínimo entre a data dos termos e a data que a cliente pode escolher. "Dia útil" é segunda a sexta, ainda sem feriados (pendência conhecida).
 
 ### 7.1 Fluxo real implementado (Agenda V46, conferido nas funções do banco em 27/09/2026)
 

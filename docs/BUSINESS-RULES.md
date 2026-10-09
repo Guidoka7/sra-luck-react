@@ -40,6 +40,10 @@ Exemplo: 7 de 12 parcelas = 58,3%. Se a regra exigir 60%, 7 parcelas ainda não 
 
 Valor pago, juros, multas, descontos e antecipações continuam relevantes para conciliação e saldo final, mas não mudam sozinhos a quantidade de parcelas pagas.
 
+**Encargos por atraso** (`src/lib/financeiro/encargos.ts`): multa única de 2% e mora de 0,20% ao dia. Decisão de 09/10/2026: parcela que vence em sábado, domingo ou feriado pode ser paga no primeiro dia útil seguinte sem encargos, como a Lei 7.089/1983 exige dos bancos. Paga depois disso, multa e juros contam do vencimento original. A taxa de 0,20% ao dia ainda precisa de validação jurídica.
+
+**Dia útil:** segunda a sexta, exceto os feriados nacionais e bancários (Carnaval, Sexta-feira Santa e Corpus Christi incluídos), decisão de 09/10/2026. Implementação única no app e no worker: `src/lib/diasUteis.ts`. No banco: `public.adicionar_dias_uteis` (migration_142).
+
 ## 4. Contrato e política
 
 Cada contrato deve permitir configuração/registro de:

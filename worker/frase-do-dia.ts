@@ -2,7 +2,7 @@
  * Mensagem do dia da Início (uma única mensagem por data, igual para todas as clientes).
  *
  * Fluxo:
- *   Vercel Cron (vercel.json, 00:05 de Brasília) → GET /api/cron/mensagem-do-dia
+ *   pg_cron do banco (migration_120, 00:05 de Brasília) → GET /api/cron/mensagem-do-dia
  *     → já existe mensagem pronta ou candidata de hoje? reutiliza;
  *     → não existe: reserva a data, chama o Gemini UMA vez e valida;
  *     → candidata válida fica em "aguardando_aprovacao" e NÃO vai para o app;
@@ -19,8 +19,8 @@
  *   GEMINI_API_KEY  chave do Google AI Studio (plano gratuito);
  *   GEMINI_MODEL    modelo (padrão gemini-3.5-flash-lite);
  *   GEMINI_PROMPT   substitui as instruções de estilo do prompt padrão;
- *   CRON_SECRET     se definido, a rotina exige "Authorization: Bearer <CRON_SECRET>"
- *                   (o Vercel Cron envia sozinho).
+ *   CRON_SECRET     opcional: agendador externo autorizado por
+ *                   "Authorization: Bearer <CRON_SECRET>". O pg_cron usa o cofre do banco.
  */
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { obterCredencial } from "./integrations-credenciais";
@@ -551,10 +551,11 @@ function iguais(a: string, b: string) {
 }
 
 /**
- * Quem pode disparar a rotina: Vercel Cron (Authorization: Bearer CRON_SECRET),
- * agendador externo (x-notificacoes-cron-secret) ou, sem CRON_SECRET definido,
- * o próprio Vercel Cron pelo user-agent. A rotina é idempotente: repetir no
- * mesmo dia nunca chama o Gemini de novo.
+ * Quem pode disparar a rotina por segredo da hospedagem: agendador externo com
+ * "Authorization: Bearer <CRON_SECRET>" ou com x-notificacoes-cron-secret. O pg_cron
+ * do banco é aceito em cron-auth.ts pelo segredo do cofre. O user-agent "vercel-cron"
+ * não autoriza mais nada: pode ser forjado e os crons da Vercel saíram do vercel.json.
+ * A rotina é idempotente: repetir no mesmo dia nunca chama o Gemini de novo.
  */
 export function rotinaAutorizada(request: Request, env: Env) {
   const cronSecret = env.CRON_SECRET?.trim();
@@ -562,8 +563,7 @@ export function rotinaAutorizada(request: Request, env: Env) {
   if (cronSecret && bearer && iguais(bearer, cronSecret)) return true;
   const interno = env.NOTIFICACOES_CRON_SECRET?.trim();
   const cabecalho = request.headers.get("x-notificacoes-cron-secret")?.trim() ?? "";
-  if (interno && cabecalho && iguais(cabecalho, interno)) return true;
-  return !cronSecret && /^vercel-cron\//i.test(request.headers.get("user-agent") ?? "");
+  return Boolean(interno && cabecalho && iguais(cabecalho, interno));
 }
 
 /** Teste de conexão do painel de Integrações: gera um exemplo sem gravar nada. */
@@ -714,7 +714,7 @@ export async function definirMensagem(env: Env, textoBruto: unknown, opcoes: { o
 export async function fraseDoDiaApi(request: Request, env: Env): Promise<Response | null> {
   const url = new URL(request.url);
 
-  // Rotina diária (Vercel Cron) e execução manual pelo admin — ambas idempotentes.
+  // Rotina diária (pg_cron do banco) e execução manual pelo admin — ambas idempotentes.
   const rotina = url.pathname === "/api/cron/mensagem-do-dia" && (request.method === "GET" || request.method === "POST");
   const manual = url.pathname === "/api/admin/integrations/gemini/mensagem-do-dia" && request.method === "POST";
   if (rotina || manual) {

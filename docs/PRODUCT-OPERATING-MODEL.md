@@ -20,8 +20,8 @@ A Sra. Luck atua como facilitadora de crédito/intermediadora financeira para cl
 8. A cliente escolhe a forma e se paga imediatamente ou no dia da assinatura.
 9. A agenda de assinatura é liberada com datas/horários publicados pelo admin.
 10. No dia da assinatura, o saldo restante precisa estar quitado; se não for possível, a cliente pode reagendar.
-11. Com saldo quitado e termos assinados, após 5 dias úteis a agenda cirúrgica é liberada.
-12. A cliente escolhe data da cirurgia e acompanha o processo pelo app.
+11. Com saldo quitado e termos assinados, a agenda cirúrgica é liberada em até 5 dias úteis (prazo configurável; a equipe pode estender ou antecipar).
+12. A cliente escolhe a data da cirurgia — somente a partir da data dos termos + 90 dias corridos — e acompanha o processo pelo app.
 
 ### Regra do percentual
 

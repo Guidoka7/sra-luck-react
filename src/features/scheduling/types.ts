@@ -25,6 +25,8 @@ export interface CartaoCliente {
   dataCirurgia: string | null;
   pagamentoCirurgiaConfirmadoEm: string | null;
   prazoCirurgico?: string | null;
+  /** Dias entre a data dos termos e a primeira data de cirurgia (configuracoes.cirurgia_intervalo_minimo_dias). */
+  intervaloMinimoCirurgiaDias?: number;
   liberacaoFinanceiraSolicitadaEm?: string | null;
   // Campos somente leitura (já persistidos) usados pela Central V46.
   parcelasNecessarias: number;

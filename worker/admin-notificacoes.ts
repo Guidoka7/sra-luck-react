@@ -473,7 +473,7 @@ export async function adminNotificacoes(request: Request, env: Env): Promise<Res
     return json(await despacharPushPendentes(env, { notificacaoId, limite: notificacaoId ? 1 : 50 }));
   }
 
-  // Rotina diária (pg_cron do banco, migration_120; ou Vercel Cron). Com a Central de lotes ligada,
+  // Rotina diária (pg_cron do banco, migration_120). Com a Central de lotes ligada,
   // libera a fila e prepara o lote do dia (aprovação conforme a Central). Com ela desligada, envia os
   // lembretes de atraso e de vencimento pela automação direta, que respeita as chaves
   // atraso_habilitado/parcela_habilitada e o intervalo entre avisos. Antes, com a Central desligada,

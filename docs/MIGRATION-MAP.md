@@ -64,7 +64,7 @@ Destino:
 - preservar UX/base visual;
 - Worker real;
 - jornada nova;
-- substituir regra incompatível de 90 dias.
+- aplicar a regra V46 (`BUSINESS-RULES.md` §12): liberação em até 5 dias úteis após termos + quitação; datas da cliente a partir dos termos + 90 dias corridos.
 
 Estado: **MIGRAÇÃO EM ANDAMENTO**.
 
@@ -161,9 +161,9 @@ Destino:
 
 - manter UX operacional;
 - separar agenda de termos e agenda cirúrgica;
-- aplicar regra vigente (2026-09-14): até 90 dias corridos após termos + quitação, como teto — sem piso mínimo de espera.
+- aplicar regra vigente (V46, 2026-09-23, `BUSINESS-RULES.md` §12): liberação em até 5 dias úteis após termos + quitação, com extensão manual e liberação antecipada; a cliente só escolhe datas a partir dos termos + 90 dias corridos. A regra de 14/09 ("até 90 dias corridos" como teto) foi substituída.
 
-Estado: **PORTADO / REGRA DE 90 DIAS CORRIDOS CONSOLIDADA EM `worker/surgery-release.ts`**.
+Estado: **PORTADO / REGRA V46 CONSOLIDADA EM `worker/surgery-release.ts` (prazo) E NA migration_076 (intervalo mínimo da cliente)**.
 
 ### Configurações
 
