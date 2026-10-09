@@ -8,11 +8,13 @@ Esta pasta guarda o SQL de migrations que **já foram aplicadas** no banco, mas 
 
 ## Resultado da conferência (117 migrations registradas no banco antigo)
 
-| Situação | Antes desta pasta | Com esta pasta |
-|---|---|---|
-| Texto idêntico a um arquivo do repositório | 18 | 33 |
-| Mesmo SQL, só comentários ou espaços diferentes | 57 | 66 |
-| Sem arquivo equivalente | 42 | 18 |
+| Situação | Só a `main` | Com esta pasta | Com esta pasta e o PR #117 |
+|---|---|---|---|
+| Texto idêntico a um arquivo do repositório | 18 | 33 | 33 |
+| Mesmo SQL, só comentários ou espaços diferentes | 57 | 66 | 67 |
+| Sem arquivo equivalente | 42 | 18 | 17 |
+
+O PR #117 traz `supabase/operations/pause_legacy_schedulers_20261008.sql`, o script que pausou os agendadores do banco antigo em 08/10/2026 (registrado lá como `20261008120141_pause_legacy_schedulers_after_production_migration`).
 
 ### Nesta pasta (24 arquivos)
 
@@ -50,9 +52,9 @@ Copiadas de branches que nunca chegaram à `main`:
 
 Exemplo do impacto: `clientes.acesso_app_liberado`, usada no login da cliente na `main`, só é criada por `20260918160818_clientes_acesso_app`. Antes desta pasta, um banco montado apenas com os arquivos da `main` não suportava o login. Por isso os PRs #47 e #48 não podem ser simplesmente descartados: as migrations deles estão em produção.
 
-### Ainda sem arquivo equivalente (18)
+### Ainda sem arquivo equivalente (17)
 
-Em 14 casos existe na `main` um arquivo com o mesmo nome, mas o **conteúdo** difere do que foi aplicado (não só a formatação). Em 3 o arquivo existe só numa branch, também com conteúdo diferente, e 1 é um script operacional. Não se sabe qual versão está na produção atual sem conferir lá: depende de como ela foi montada a partir do banco antigo.
+Em 14 casos existe na `main` um arquivo com o mesmo nome, mas o **conteúdo** difere do que foi aplicado (não só a formatação). Nos outros 3 o arquivo existe só numa branch, também com conteúdo diferente. Não se sabe qual versão está na produção atual sem conferir lá: depende de como ela foi montada a partir do banco antigo.
 
 | Versão aplicada | Nome no banco | Arquivo com conteúdo diferente |
 |---|---|---|
@@ -73,13 +75,12 @@ Em 14 casos existe na `main` um arquivo com o mesmo nome, mas o **conteúdo** di
 | 20260924104410 | migration_089_mensagem_do_dia_aprovacao | `supabase/migration_089_mensagem_do_dia_aprovacao.sql` |
 | 20260924162711 | migration_091_crm_conta_azul_sincronizacao | `supabase/migration_091_crm_conta_azul_sincronizacao.sql` |
 | 20260928184033 | migration_113_integracao_pendencias | `supabase/migration_113_integracao_pendencias.sql` |
-| 20261008120141 | pause_legacy_schedulers_after_production_migration | script operacional rodado só no banco antigo; versionado no PR #117 (`supabase/operations/pause_legacy_schedulers_20261008.sql`) |
 
 ### Outras divergências encontradas
 
 - `supabase/migrations/20260929172408_rd_vendedora_campos_comerciais.sql` tem o mesmo texto do que foi aplicado, mas está registrado no banco como `20260929172510` (`migration_118_rd_vendedora_campos_comerciais`). Um `supabase db push` acharia que ela não foi aplicada.
 - Numeração: há prefixos repetidos (010, 011, 016, 017, 018, 019, 022, 023, 025, 027, 043, ...), números 049–063 usados em paralelo por branches diferentes, salto de 127 para 140, a 141 reservada no PR #120 e a 140 sem rollback.
-- Depois de 07/10 a produção recebeu SQL que não existe no banco antigo: 124, 125, 126, 127, 140 e os scripts do PR #117 (guardas dos agendadores, reconciliação de catálogos, configuração do cofre e checkpoint), aplicados em 08/10 e versionados só na branch `fix/crm-producao-segura-20261008`. Conferir na produção.
+- Depois de 07/10 a produção recebeu SQL que não existe no banco antigo: 124, 125, 126, 127, 140 e os scripts do PR #117 (guardas dos agendadores, reconciliação de catálogos, configuração do cofre e checkpoint), aplicados em 08/10 e versionados pelo PR #117. Conferir na produção.
 - As funções de ensaio de carga `loadtest_*` (096–108) estão no banco de produção.
 
 ## Como conferir a produção (`xkoewdrblitvzxqpnvfk`)

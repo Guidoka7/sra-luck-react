@@ -26,9 +26,10 @@ Não renomear migrations antigas apenas para organizar. Elas podem ter sido exec
 
 O histórico registrado no banco (`supabase_migrations.schema_migrations`) **não é reproduzido apenas pelos arquivos da `main`**. Das 117 migrations do banco antigo `sbohknqapprimtspczio`, que serviu de base para a produção atual `xkoewdrblitvzxqpnvfk`:
 
-- 24 não tinham arquivo equivalente na `main`. Elas estavam em branches nunca integradas (PRs #47 e #48 e `security/lgpd-hardening*`) ou não existiam em nenhuma branch. O SQL aplicado foi recuperado em `supabase/historico-aplicado/` e conferido por MD5.
-- 18 continuam sem arquivo equivalente: 14 têm na `main` um arquivo com o mesmo nome e conteúdo diferente do aplicado, 3 existem só na branch `security/lgpd-hardening` e 1 é o script que pausou os agendadores do banco antigo em 08/10/2026. A lista está em `supabase/historico-aplicado/README.md`.
-- Os scripts aplicados em produção em 08/10/2026 pelo PR #117 ainda não estão na `main`.
+- 42 não tinham arquivo equivalente na `main`.
+- 24 delas estavam em branches nunca integradas (PRs #47 e #48 e `security/lgpd-hardening*`) ou não existiam em nenhuma branch. O SQL aplicado foi recuperado em `supabase/historico-aplicado/` e conferido por MD5.
+- 1 é o script que pausou os agendadores do banco antigo em 08/10/2026, trazido pelo PR #117 (seção abaixo).
+- 17 continuam sem arquivo equivalente: 14 têm na `main` um arquivo com o mesmo nome e conteúdo diferente do aplicado, e 3 existem só na branch `security/lgpd-hardening`. A lista está em `supabase/historico-aplicado/README.md`.
 
 `scripts/conferir-migrations.mjs` repete a conferência contra qualquer banco. Detalhes e passo a passo: `supabase/historico-aplicado/README.md`.
 
@@ -128,9 +129,9 @@ A numeração saltou de 127 para 140. Não reaproveitar esses números.
 
 `migration_141_ios_fcm_push.sql` existe só no PR #120 (branch `feat/capacitor-ios-foundation-20261008`) e **não está aplicada**. Só aplicar quando Bundle ID, APNs e backend iOS forem homologados.
 
-### SQL aplicado em 08/10/2026 que ainda não está na `main`
+### SQL aplicado em 08/10/2026 (PR #117)
 
-O PR #117 (branch `fix/crm-producao-segura-20261008`) versiona o que foi executado na produção nesse dia: `supabase/migrations/20261008120313_scheduler_crm_guardrails.sql` (esquema `sra_internal`, limites e pausas dos agendadores, monitoramento), `20261008122343_reconcile_migrated_crm_catalogs.sql`, os scripts `supabase/operations/*.sql` (cofre do cron, checkpoint e pausa dos agendadores do banco antigo) e os respectivos rollbacks e testes. Procedimento completo: `docs/CRM-PRODUCTION-20261008.md`, na mesma branch.
+O PR #117 (branch `fix/crm-producao-segura-20261008`, baseada na `develop`) versiona o que foi executado na produção nesse dia: `supabase/migrations/20261008120313_scheduler_crm_guardrails.sql` (esquema `sra_internal`, limites e pausas dos agendadores, monitoramento), `20261008122343_reconcile_migrated_crm_catalogs.sql`, os scripts `supabase/operations/*.sql` (cofre do cron, checkpoint e pausa dos agendadores do banco antigo) e os respectivos rollbacks e testes. Procedimento completo e o que não reaplicar: `docs/CRM-PRODUCTION-20261008.md`.
 
 ### Próxima numeração livre
 
