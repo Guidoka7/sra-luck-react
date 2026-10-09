@@ -21,7 +21,7 @@ Comparação `main...develop` do GitHub em 09/10: `develop` está 53 commits à 
 ## Documentação a reconciliar, sem alterar regra de negócio
 O README atual descreve backend `Cloudflare Workers` como arquitetura alvo e `Vercel Preview` para interface, enquanto os projetos de produção identificados estão na Vercel. Determinar por código/rotas quais responsabilidades estão efetivamente na Vercel e se há Cloudflare ativo antes de reescrever arquitetura.
 
-O README também apresenta regra de liberação cirúrgica `até 90 dias corridos` após termos e quitação e identifica 5 dias úteis como legado. O relatório de auditoria recebido aponta divergência em relação ao código e a `docs/BUSINESS-RULES.md`. Conferir fonte de verdade, decisão de negócio vigente e testes antes de editar a regra. Não assumir equivalência entre prazo de **levantamento financeiro** e **disponibilidade da cirurgia**.
+O README da `main` apresentava a liberação cirúrgica como `até 90 dias corridos`, confundindo prazo de liberação da agenda com intervalo mínimo para a data cirúrgica. A branch deste PR já propõe correção textual alinhada ao `docs/BUSINESS-RULES.md`: 5 dias úteis para liberação (com condições documentadas) e 90 dias corridos para a data elegível. **Somente documentação; ainda sem merge nem homologação da regra em execução.**
 
 ## Próximos testes exigidos
 1. Verificar HTTP dos domínios de produção, sem acessar dados de clientes.
@@ -37,6 +37,22 @@ O README também apresenta regra de liberação cirúrgica `até 90 dias corrido
 - Tentativas de acesso HTTP a `sra-luck-react-tan.vercel.app`, `sra-luck-dev-console-eight.vercel.app` e ao domínio histórico `sraluckapp.vercel.app` não produziram resposta de aplicação verificável nos ambientes disponíveis para auditoria. **Não** interpretar essa limitação como indisponibilidade dos sites.
 - Os deploys `READY` consultados têm metadados GitHub, mas origem `redeploy`. A existência do vínculo não demonstra que um novo `push` provoque publicação automaticamente; este teste permanece aberto.
 - Recomenda-se ensaio de publicação isolado em preview sem alterar `main`, seguido por teste explícito de pipeline com autorização e mecanismo de rollback, antes de concluir a tarefa.
+
+## Diagnóstico dos previews e do Git — 09/10/2026
+- Branch isolada de teste: `test/vercel-preview-20261009`. Commits documentais `09f0e42` e `83854be` enviados sem alterações na `main`. Nenhum deployment desses SHAs foi localizado no projeto novo `prj_MRNwqE9pbedtwPOvGUUDN2wVJbFx` nas consultas realizadas.
+- Logs de um deploy anterior cancelado (`dpl_DUTQfXXg7rZeG8Xcu9mB5dmx44H7`) comprovam: `if [ "$VERCEL_GIT_COMMIT_REF" = main ]; then exit 1; else exit 0; fi` e a mensagem `Ignored Build Step command returned exit code 0`. Portanto, previews daquele período foram **deliberadamente ignorados**, não falharam em compilação.
+- Em 09/10 a configuração `commandForIgnoringBuildStep` do projeto **novo** foi redefinida para `Automatic`; evento Vercel confirma o salvamento. Não há prova de novo deploy automático após essa mudança.
+- O GitHub atribuiu ao commit `83854be` dois status de falha (`Vercel – sraluckapp` e `Vercel – sra-luck-react`), ambos com URL da Vercel para `account deployment blocked`. O contexto `Vercel – sra-luck-react` é **ambíguo**, porque há projetos com esse nome em mais de uma equipe. Um deploy `READY` na equipe nova aparece como sucesso nesse mesmo contexto no commit `cd3fdc3`; não concluir que a equipe nova está bloqueada apenas pelo nome do status.
+- Três equipes Vercel ainda têm projetos vinculados ao repositório `Guidoka7/sra-luck-react`: `guidoka7` (legada), `guidoka7-s-projects` (legada) e `juntoapp` (atual). A equipe nova hospeda os projetos de produção identificados acima. **Não** apagar ou alterar projetos legados antes de auditar dados, acessos, histórico e dependências.
+- Uma tentativa explícita de deploy `preview` do commit de teste, pelo projeto correto na equipe `juntoapp`, retornou **HTTP 402 `payment_required`** da Vercel, com código `api-deployments-free-per-day` (limite diário superior a 100 deploys), `retryAfter=86400`. Nenhum deploy foi criado por essa tentativa. A ferramenta de linha de comando Vercel não estava instalada no ambiente de execução.
+- O teste HTTP de domínios pelo ambiente da auditoria falhou por indisponibilidade de resolução DNS (`Could not resolve host`), e não constitui evidência de indisponibilidade dos aplicativos.
+
+### Ações ainda necessárias
+1. Identificar e retirar, pelo procedimento autorizado de gestão de integrações, os vínculos GitHub dos **projetos legados bloqueados** que comprovadamente não são mais utilizados. Não excluir projetos nem dados como atalho.
+2. Resolver o limite/plano da equipe nova e validar política de utilização comercial, com ação do responsável pela conta.
+3. Após liberados os deploys, criar novo commit isolado e observar **automaticamente**: GitHub push → projeto correto da Vercel → preview `READY` → teste HTTP da URL. Teste manual via API não satisfaz sozinho o critério de automatização.
+4. Conferir que apenas o projeto de produção correto divulga status final no commit e que `main` continua apontando ao último release homologado.
+5. Conservar rastreabilidade no PR; nenhuma tarefa ampla deve ser encerrada até o critério integral de aceite.
 
 ## Estado do checklist
 **Nenhum item amplo do checklist de 22 tarefas foi marcado concluído.** Este documento é apenas evidência de inventário parcial.
