@@ -82,5 +82,10 @@ O README da `main` apresentava a liberação cirúrgica como `até 90 dias corri
 4. Executar em preview isolado, com backup verificável, antes de mudar produção.
 5. Verificar inexistência de regressão no React, Console, agendadores e alertas.
 
+## Verificação de histórico de migrations (09/10/2026)
+- Supabase exclusivo do Dev Console (`grjjatjnbcxksvftoqiv`): **5 migrations** registradas, incluindo `001_dev_console_base`, `002_infrastructure_observability`, `003_custom_apis`, `dev_connector_secrets` e `bi_console_oauth`.
+- Supabase Sra. Luck Production (`xkoewdrblitvzxqpnvfk`): **147 migrations** registradas, com versões recentes ligadas a CRM, jornadas e Android.
+- Essa contagem descreve o histórico de migrations e **não** demonstra equivalência de schemas, tabelas, conteúdo, funções ou políticas RLS. Os dois bancos possuem tabelas `dev_*` e divergência de quantidades. Não trocar `DEV_SUPABASE_URL` sem diff estrutural e plano de migração/backout, especialmente para autenticação e observabilidade.
+
 ## Estado do checklist
 **1/22 concluído:** identificação dos projetos de produção (IDs, contas, endpoints e vínculos verificados, com divergência de isolamento registrada). **21/22 abertos** para correção/homologação específica. O mapeamento não valida operações nem autoriza alterações.
