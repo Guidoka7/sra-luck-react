@@ -26,7 +26,7 @@ function customerFor(uf: keyof typeof locations,ui:number,entry:number):DemoClie
  const idx=ui*7+entry+1;
  const cities=locations[uf] as Location[];
  const city=cities[(entry+ui)%cities.length];
- const ano=2022+(entry+ui)%5;
+ const ano=entry<3?2026:2022+((entry+ui)%4);
  const month=1+((idx*7)%12);const day=1+((idx*13)%27);
  const status:DemoClient["statusContrato"]=idx%13===0?"cancelado":idx%11===0?"negativado":idx%9===0?"suspenso":"ativo";
  const etapa=ETAPAS[(idx+ui)%ETAPAS.length];
