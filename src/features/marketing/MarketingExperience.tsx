@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, CircleHelp, Download, Info, RefreshCw, Search, ShieldCheck, Sparkles } from "lucide-react";
 import type { MarketingAnnualData,MarketingMonth } from "../../../worker/marketing-annual";
+import type { CancellationCohort } from "../../../worker/marketing-cancellation";
+import { CancellationCompact,CancellationExpanded } from "./MarketingCancellations";
 import { calendarDays,localTodayBR,WEEKDAYS,type CalendarDay } from "./marketing-calendar";
 import { monthlyReceiptProjection, type ReceiptStatus } from "./marketing-projection";
 import { monthlyEligibility,monthlySurgeryFinance } from "./marketing-context-charts";
@@ -152,7 +154,7 @@ function EligibilityCompare({m,reduce,selected,onPick}:{m:MarketingMonth;reduce:
  </aside>;
 }
 
-function MonthFocus({m,index,onBack,onMove,reduce}:{m:MarketingMonth;index:number;onBack:()=>void;onMove:(d:-1|1)=>void;reduce:boolean|null}){
+function MonthFocus({m,index,onBack,onMove,reduce,cancelCohort,onCancelOpen}:{m:MarketingMonth;index:number;onBack:()=>void;onMove:(d:-1|1)=>void;reduce:boolean|null;cancelCohort:CancellationCohort;onCancelOpen:()=>void}){
  const [tab,setTab]=useState<Tab>("recebimentos");
  const [query,setQuery]=useState("");
  const [filter,setFilter]=useState<ReceiptStatus|null>(null);
@@ -170,6 +172,7 @@ function MonthFocus({m,index,onBack,onMove,reduce}:{m:MarketingMonth;index:numbe
    <article className="mk-flow-hero mk-flow-hero-out"><div className="mk-flow-intro"><span className="mk-flow-indicator"><i className="mk-dot mk-dot-release"/> SAÍDAS</span><strong>Liberações</strong><p>Cartas de crédito de cirurgias agendadas, ainda não pagas</p></div><div className="mk-flow-figure"><strong>{money(m.liberacoesPrevistas)}</strong><small>Previsão de liberação</small></div></article>
   </div>
   <div className="mk-secondary-projections"><span><i className="mk-dot mk-dot-eligible"/> {m.solicitacoesPrevistas} clientes com elegibilidade prevista</span><span><i className="mk-dot mk-dot-surgery"/> {m.cirurgiasAgendadas} cirurgias confirmadas</span><span><CheckCircle2 size={13}/> {shortMoney(m.liberacoesPagas)} em cartas já pagas</span>{m.cirurgiasSemCarta>0&&<span className="mk-incomplete-credits"><Info size={13}/> {m.cirurgiasSemCarta} cirurgia(s) sem carta registrada: valor não incluído na projeção</span>}</div>
+  <div className="mk-cancel-month-strip"><CancellationCompact cohort={cancelCohort} period={MONTHS[index].toLowerCase()+" / "+m.mes.slice(0,4)} onOpen={onCancelOpen}/></div>
   <div className="mk-month-report">
    <section className="mk-receipts-list" aria-label={"Detalhamento de "+MONTHS[index]}>
     <div className="mk-report-header"><span className="mk-kicker">DETALHAMENTO DO MÊS</span><h3>Clientes e movimentações</h3><p>Consulte os lançamentos e previsões vinculados a {MONTHS[index].toLowerCase()}.</p></div>
@@ -198,6 +201,9 @@ export default function MarketingExperience(){
  const [year,setYear]=useState(Number(today.slice(0,4)));
  const [index,setIndex]=useState(Number(today.slice(5,7))-1);
  const [view,setView]=useState<"year"|"month">("year");
+ const [cancelOpen,setCancelOpen]=useState(false);
+ const [cancelScope,setCancelScope]=useState<"ano"|"mes">("ano");
+ const [cancelInitialIndex,setCancelInitialIndex]=useState(0);
  const [data,setData]=useState<MarketingAnnualData|null>(null);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState("");
@@ -213,6 +219,7 @@ export default function MarketingExperience(){
   return()=>ctrl.abort();
  },[year,revision]);
  const months=data?.meses??[];
+ const openCancellation=(scope:"ano"|"mes",monthIndex:number)=>{setCancelScope(scope);setCancelInitialIndex(monthIndex);setCancelOpen(true);};
  const totals=useMemo(()=>months.reduce((a,m)=>({receipt:a.receipt+m.recebimentosPrevistos,release:a.release+m.liberacoesPrevistas,eligible:a.eligible+m.solicitacoesPrevistas,surgery:a.surgery+m.cirurgiasAgendadas}),{receipt:0,release:0,eligible:0,surgery:0}),[months]);
  function moveMonth(delta:-1|1){const next=index+delta;if(next<0){setIndex(11);setYear(y=>Math.max(2020,y-1));}else if(next>11){setIndex(0);setYear(y=>Math.min(2100,y+1));}else setIndex(next);}
  return <main className="mk mk-v2"><div className="mk-shell">
@@ -224,9 +231,11 @@ export default function MarketingExperience(){
    <AnimatePresence mode="wait" initial={false}>
     {view==="year"?<motion.section key={"year-"+year} className="mk-year-calendar" initial={reduce?false:{opacity:0,scale:.985,y:8}} animate={{opacity:1,scale:1,y:0}} exit={reduce?undefined:{opacity:0,scale:.98,y:-9}} transition={{duration:.24}} aria-label={"Calendário anual de "+year}>
      <div className="mk-year-hint"><span><CalendarDays size={14}/> Selecione um mês para consultar o resumo e a projeção</span><span className="mk-year-legend"><i className="mk-dot mk-dot-incoming"/> Entradas <i className="mk-dot mk-dot-release"/> Liberações <i className="mk-dot mk-dot-eligible"/> Elegibilidade <i className="mk-dot mk-dot-surgery"/> Cirurgias</span></div>
+     <div className="mk-cancel-year-strip"><CancellationCompact cohort={data.cancelamentos.ano} period={"cadastros de "+year} onOpen={()=>openCancellation("ano",index)}/></div>
      <div className="mk-new-year-grid">{months.map((m,i)=><MiniMonth key={m.mes} m={m} index={i} today={today} onOpen={()=>{setIndex(i);setView("month");}}/>)}</div>
-    </motion.section>:months[index]&&<motion.div key={"focus-"+months[index].mes} initial={reduce?false:{opacity:0,scale:.985,x:20}} animate={{opacity:1,scale:1,x:0}} exit={reduce?undefined:{opacity:0,scale:.985,x:-20}} transition={{duration:.29,ease:[.2,.8,.2,1]}}><MonthFocus key={months[index].mes} m={months[index]} index={index} onBack={()=>setView("year")} onMove={moveMonth} reduce={reduce}/></motion.div>}
+    </motion.section>:months[index]&&<motion.div key={"focus-"+months[index].mes} initial={reduce?false:{opacity:0,scale:.985,x:20}} animate={{opacity:1,scale:1,x:0}} exit={reduce?undefined:{opacity:0,scale:.985,x:-20}} transition={{duration:.29,ease:[.2,.8,.2,1]}}><MonthFocus key={months[index].mes} m={months[index]} index={index} onBack={()=>setView("year")} onMove={moveMonth} reduce={reduce} cancelCohort={data.cancelamentos.meses[index]} onCancelOpen={()=>openCancellation("mes",index)}/></motion.div>}
    </AnimatePresence>
+   <AnimatePresence>{cancelOpen&&<CancellationExpanded key="cancel-expanded" data={data.cancelamentos} initialScope={cancelScope} initialIndex={cancelInitialIndex} onClose={()=>setCancelOpen(false)}/>}</AnimatePresence>
    <footer className="mk-compact-footer"><span><ShieldCheck size={13}/> Carteira Sra. Luck: {data.coverage.clientes} clientes, {data.coverage.boletos} parcelas</span><span>Atualizado: {new Date(data.geradoEm).toLocaleString("pt-BR")}</span></footer><p className="mk-coverage-note">A projeção considera somente a carteira cadastrada no aplicativo, não todos os registros do CRM. Liberações exibem a carta comprometida no agendamento (menos valores já pagos), não um repasse final auditado. {data.coverage.regraDiferente>0?data.coverage.regraDiferente+" contrato(s) com percentual específico precisam de revisão.":""}</p>
   </>}
  </div></main>;
