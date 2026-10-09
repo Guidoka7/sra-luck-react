@@ -7,13 +7,13 @@ import { resumoMapa, type SalesChannel, type SalesMapPoint } from "./marketing-s
 type Props={
  uf:string; estado:string; ano:number; canal:SalesChannel; pontos:SalesMapPoint[];
  pronto:boolean; onClose:()=>void; onSelectCity:(city:CityWithSales)=>void; onOpenReport:()=>void;
- selectedId:string|null;
+ selectedId:string|null; demo?:boolean;
 };
 const format=(n:number)=>n.toLocaleString("pt-BR");
 function makeText(channel:SalesChannel) {
  return channel==="online"?"online":channel==="presencial"?"presencial":"online e presencial";
 }
-export function MarketingStateModal({uf,estado,ano,canal,pontos,pronto,onClose,onSelectCity,onOpenReport,selectedId}:Props){
+export function MarketingStateModal({uf,estado,ano,canal,pontos,pronto,onClose,onSelectCity,onOpenReport,selectedId,demo=false}:Props){
  const reduce=useReducedMotion(), modal=useRef<HTMLDivElement>(null), lastFocus=useRef<HTMLElement|null>(null), closeRef=useRef(onClose);
  useEffect(()=>{closeRef.current=onClose;},[onClose]);
  const [more,setMore]=useState(false),[query,setQuery]=useState("");
@@ -57,12 +57,12 @@ export function MarketingStateModal({uf,estado,ano,canal,pontos,pronto,onClose,o
    className="mk-state-dialog" initial={reduce?false:{opacity:0,x:22,scale:.985}} animate={{opacity:1,x:0,scale:1}}
    exit={reduce?undefined:{opacity:0,x:12}} transition={{duration:.32,ease:[.22,.7,.2,1]}}>
    <div className="mk-state-head">
-    <div><span className="mk-geo-caption"><Sparkles size={12}/> EXPLORAÇÃO TERRITORIAL · {uf}</span>
-     <h2 id="mk-state-name">{estado}</h2><p>Contratos fechados em {ano} · modalidade {makeText(canal)}</p></div>
+    <div><span className="mk-geo-caption"><Sparkles size={12}/> {demo?"DEMONSTRAÇÃO FICTÍCIA":"EXPLORAÇÃO TERRITORIAL"} · {uf}</span>
+     <h2 id="mk-state-name">{estado}</h2><p>{demo?"Contratos fictícios":"Contratos"} fechados em {ano} · modalidade {makeText(canal)}</p></div>
     <button type="button" className="mk-state-close" onClick={onClose} aria-label="Fechar resumo do estado"><X size={18}/></button>
    </div>
    <div className="mk-state-kpis" aria-label="Indicadores do estado">
-    <div><small>VENDAS MAPEADAS</small><strong>{pronto?format(stats.filtradas):"—"}</strong><span>No período selecionado</span></div>
+    <div><small>{demo?"VENDAS FICTÍCIAS":"VENDAS MAPEADAS"}</small><strong>{pronto?format(stats.filtradas):"—"}</strong><span>No período selecionado</span></div>
     <div><small>ONLINE</small><strong>{pronto?format(stats.online):"—"}</strong><span>Contratos digitais</span></div>
     <div><small>PRESENCIAL</small><strong>{pronto?format(stats.presencial):"—"}</strong><span>Na unidade</span></div>
    </div>
