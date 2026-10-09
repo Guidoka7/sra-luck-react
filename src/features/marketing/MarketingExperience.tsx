@@ -1,147 +1,133 @@
 import { useEffect, useMemo, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import {
-  ArrowDownRight, ArrowLeft, ArrowRight, CalendarDays, Check, ChevronLeft,
-  ChevronRight, CircleHelp, Download, Info, RefreshCw, Search,
-  ShieldCheck, Sparkles, TrendingUp, WalletCards
-} from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { ArrowLeft, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, CircleHelp, Download, Info, RefreshCw, Search, ShieldCheck, Sparkles } from "lucide-react";
 import type { MarketingAnnualData,MarketingMonth } from "../../../worker/marketing-annual";
+import { calendarDays,dailyEvents,firstRelevantDay,localTodayBR,WEEKDAYS,type CalendarDay } from "./marketing-calendar";
 import "./marketing-experience.css";
 
 const MONTHS=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
-const SHORT=["JAN","FEV","MAR","ABR","MAI","JUN","JUL","AGO","SET","OUT","NOV","DEZ"];
-const BRL=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL",maximumFractionDigits:2});
-const INT=new Intl.NumberFormat("pt-BR");
+const SHORT=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+const BRL=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"});
 const money=(n:number)=>BRL.format(n);
 const shortMoney=(n:number)=>n>=1000000?"R$ "+(n/1000000).toLocaleString("pt-BR",{maximumFractionDigits:1})+" mi":n>=1000?"R$ "+(n/1000).toLocaleString("pt-BR",{maximumFractionDigits:1})+" mil":money(n);
 const dateBr=(d:string)=>d.slice(8,10)+"/"+d.slice(5,7)+"/"+d.slice(0,4);
 type Tab="recebimentos"|"solicitacoes"|"cirurgias";
-type Metric="entrada"|"solicitacao"|"cirurgia";
-const SERIES=[
- {id:"entrada" as const,label:"Recebimentos previstos",short:"Entradas",unit:"R$",note:"Parcelas ainda a vencer"},
- {id:"solicitacao" as const,label:"Solicitações potenciais",short:"Elegibilidade",unit:"clientes",note:"Clientes que devem atingir o mínimo"},
- {id:"cirurgia" as const,label:"Cirurgias agendadas",short:"Cirurgias",unit:"clientes",note:"Datas cirúrgicas registradas"}
-];
-const metric=(m:MarketingMonth,id:Metric)=>id==="entrada"?m.recebimentosPrevistos:id==="solicitacao"?m.solicitacoesPrevistas:m.cirurgiasAgendadas;
-function CsvButton({month,tab}:{month:MarketingMonth;tab:Tab}){
- function download(){
-  const headers=tab==="recebimentos"?["Cliente","Parcela","Data","Situação","Valor"]:tab==="solicitacoes"?["Cliente","Plano","Pagas","Mínimo","Data prevista","Risco"]:["Cliente","Data cirúrgica","Status"];
-  const data=tab==="recebimentos"?month.recebimentos.map(x=>[x.cliente,x.parcela,x.data,x.situacao,x.valor]):
-   tab==="solicitacoes"?month.solicitacoes.map(x=>[x.cliente,x.plano,x.parcelasPagas,x.parcelasNecessarias,x.data,x.situacao]):
-    month.cirurgias.map(x=>[x.cliente,x.data,x.status]);
-  const escape=(v:unknown)=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,"'$&").replaceAll('"','""')+'"';
-  const csv="\uFEFF"+[headers,...data].map(row=>row.map(escape).join(";")).join("\r\n");
-  const href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
-  const a=document.createElement("a");a.href=href;a.download="marketing-"+month.mes+"-"+tab+".csv";a.click();URL.revokeObjectURL(href);
- }
- return <button type="button" className="mk-export" onClick={download} title="Exportar os registros apresentados"><Download size={15}/> Exportar CSV</button>;
+type Scope="mes"|"dia";
+const tabs:{id:Tab;name:string}[]=[{id:"recebimentos",name:"Entradas"},{id:"solicitacoes",name:"Elegibilidade"},{id:"cirurgias",name:"Cirurgias"}];
+const active=(d:CalendarDay)=>d.receiptCount+d.confirmedCount+d.overdueCount+d.eligibleCount+d.surgeriesCount>0;
+function exportCsv(month:MarketingMonth,tab:Tab,scope:Scope,day:string){
+ const headers=tab==="recebimentos"?["Cliente","Parcela","Data","Situação","Valor"]:tab==="solicitacoes"?["Cliente","Plano","Pagas","Mínimo","Data prevista","Risco"]:["Cliente","Data cirúrgica","Status"];
+ const list=tab==="recebimentos"?month.recebimentos.map(x=>[x.cliente,x.parcela,x.data,x.situacao,x.valor]):tab==="solicitacoes"?month.solicitacoes.map(x=>[x.cliente,x.plano,x.parcelasPagas,x.parcelasNecessarias,x.data,x.situacao]):month.cirurgias.map(x=>[x.cliente,x.data,x.status]);
+ const rows=scope==="dia"?list.filter(x=>x[tab==="recebimentos"?2:tab==="solicitacoes"?4:1]===day):list;
+ const safe=(v:unknown)=>'"'+String(v??"").replace(/^\s*[=+\-@]/,m=>"'"+m).replaceAll('"','""')+'"';
+ const csv="\uFEFF"+[headers,...rows].map(row=>row.map(safe).join(";")).join("\r\n");
+ const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+ const a=document.createElement("a");a.href=url;a.download="marketing-"+(scope==="dia"?day:month.mes)+"-"+tab+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-function Legend(){return <div className="mk-legend">{SERIES.map(x=><div key={x.id}><span className={"mk-dot mk-"+x.id}/><strong>{x.short}</strong><small>{x.unit}</small></div>)}</div>;}
-function Chart({months,onPick,active}:{months:MarketingMonth[];onPick:(i:number)=>void;active:number}){
- const maxima=SERIES.map(s=>Math.max(1,...months.map(m=>metric(m,s.id))));
- return <section className="mk-chart-area" aria-label="Tendências da previsão anual">
-  <header><div><span className="mk-kicker">CENÁRIO DO ANO</span><h2>O ano em perspectiva.</h2><p>Três movimentos para planejar o próximo passo.</p></div><span className="mk-chart-asterisk"><Info size={14}/> Escala independente por indicador</span></header>
-  <Legend/>
-  <div className="mk-chart">
-   {months.map((m,i)=><button key={m.mes} type="button" className={"mk-chart-col"+(i===active?" mk-chart-selected":"")} onClick={()=>onPick(i)} title={MONTHS[i]+": "+shortMoney(m.recebimentosPrevistos)+"; "+m.solicitacoesPrevistas+" elegíveis; "+m.cirurgiasAgendadas+" cirurgias"}>
-    <span className="mk-chart-bars">{SERIES.map((s,j)=><i key={s.id} className={"mk-chart-bar mk-"+s.id} style={{height:Math.max(metric(m,s.id)>0?5:1,metric(m,s.id)/maxima[j]*100)+"%"}} />)}</span>
-    <span className="mk-chart-month">{SHORT[i]}</span>
-   </button>)}
-  </div>
- </section>;
+function Markers({d}:{d:CalendarDay}){
+ return <span className="mk-cal-markers" aria-hidden="true">
+  {d.receiptCount>0&&<i className="mk-mark-in" title="Recebimento previsto"/>}
+  {d.confirmedCount>0&&<i className="mk-mark-paid" title="Recebimento confirmado"/>}
+  {d.overdueCount>0&&<i className="mk-mark-late" title="Recebimento vencido"/>}
+  {d.eligibleCount>0&&<i className="mk-mark-eligible" title="Elegibilidade prevista"/>}
+  {d.surgeriesCount>0&&<i className="mk-mark-surgery" title="Cirurgia agendada"/>}
+ </span>;
 }
-function MonthCard({m,i,active,onPick,maxes}:{m:MarketingMonth;i:number;active:boolean;onPick:()=>void;maxes:number[]}){
- return <motion.button type="button" layout initial={{opacity:0,y:13}} animate={{opacity:1,y:0}} transition={{duration:.36,delay:i*.025}}
-  className={"mk-month"+(active?" mk-month-active":"")} onClick={onPick} aria-pressed={active} aria-label={"Abrir detalhes de "+MONTHS[i]+" de "+m.mes.slice(0,4)}>
-  <span className="mk-month-top"><span><i>{String(i+1).padStart(2,"0")}</i><strong>{MONTHS[i]}</strong></span><ChevronRight size={17}/></span>
-  <span className="mk-month-money">{shortMoney(m.recebimentosPrevistos)}</span>
-  <span className="mk-month-money-label">Entradas previstas</span>
-  <span className="mk-month-bars">
-   {SERIES.map((s,j)=><span key={s.id} className="mk-month-series"><i className={"mk-tiny-bar mk-"+s.id} style={{width:Math.max(metric(m,s.id)>0?3:0,metric(m,s.id)/maxes[j]*100)+"%"}}/><span>{s.id==="entrada"?"R$":INT.format(metric(m,s.id))}</span></span>)}
-  </span>
-  <span className="mk-month-footer"><span><i className="mk-dot mk-solicitacao"/>{m.solicitacoesPrevistas} elegíveis</span><span><i className="mk-dot mk-cirurgia"/>{m.cirurgiasAgendadas} cirurgias</span></span>
+function MiniMonth({m,index,onOpen,today}:{m:MarketingMonth;index:number;onOpen:()=>void;today:string}){
+ const days=useMemo(()=>calendarDays(m),[m]);
+ const events=days.filter(x=>x.inMonth&&active(x)).length;
+ return <motion.button type="button" layoutId={"mk-month-"+m.mes} className="mk-mini" onClick={onOpen} aria-label={"Abrir "+MONTHS[index]+" de "+m.mes.slice(0,4)} title={"Abrir "+MONTHS[index]}>
+  <span className="mk-mini-heading"><strong>{MONTHS[index]}</strong><ChevronRight size={14}/></span>
+  <span className="mk-mini-fin"><strong>{shortMoney(m.recebimentosPrevistos)}</strong><span>a receber</span><span className="mk-mini-counts"><i className="mk-dot mk-dot-eligible"/>{m.solicitacoesPrevistas}<i className="mk-dot mk-dot-surgery"/>{m.cirurgiasAgendadas}</span></span>
+  <span className="mk-mini-week">{WEEKDAYS.map((w,i)=><span key={i}>{w.slice(0,1)}</span>)}</span>
+  <span className="mk-mini-days">{days.map(d=><span key={d.iso} className={"mk-mini-day"+(!d.inMonth?" mk-mini-out":"")+(d.iso===today?" mk-mini-today":"")} title={d.inMonth?dateBr(d.iso)+": "+d.receiptCount+" a receber, "+d.confirmedCount+" recebidos, "+d.eligibleCount+" elegíveis, "+d.surgeriesCount+" cirurgias":""}>
+    {d.inMonth&&<><span className="mk-mini-number">{d.day}</span><Markers d={d}/></>}
+   </span>)}</span>
+  <span className="mk-mini-bottom">{events} {events===1?"dia com movimento":"dias com movimento"} <ChevronRight size={13}/></span>
  </motion.button>;
 }
-function MonthDetails({month,index}:{month:MarketingMonth;index:number}){
- const [tab,setTab]=useState<Tab>("recebimentos");
- const [q,setQ]=useState("");
- useEffect(()=>{setTab("recebimentos");setQ("");},[month.mes]);
- const rows=tab==="recebimentos"?month.recebimentos:tab==="solicitacoes"?month.solicitacoes:month.cirurgias;
- const found=rows.filter(x=>x.cliente.toLocaleLowerCase("pt-BR").includes(q.toLocaleLowerCase("pt-BR")));
- const selection=[{id:"recebimentos" as const,label:"Recebimentos",count:month.recebimentos.length},{id:"solicitacoes" as const,label:"Elegibilidade",count:month.solicitacoesPrevistas},{id:"cirurgias" as const,label:"Cirurgias",count:month.cirurgiasAgendadas}];
- return <section className="mk-detail" id="mk-detalhes" aria-label={"Detalhes de "+MONTHS[index]}>
-  <div className="mk-detail-head"><div><span className="mk-kicker">DENTRO DO MÊS</span><h2>{MONTHS[index]} <span>{month.mes.slice(0,4)}</span></h2><p>Abra cada indicador para conferir os registros que formam a previsão.</p></div><span className="mk-detail-stamp"><CalendarDays size={20}/></span></div>
-  <div className="mk-detail-metrics">
-   <div><span>Entradas previstas</span><strong>{money(month.recebimentosPrevistos)}</strong></div>
-   <div><span>Elegibilidade</span><strong>{month.solicitacoesPrevistas} <small>clientes</small></strong></div>
-   <div><span>Cirurgias marcadas</span><strong>{month.cirurgiasAgendadas} <small>clientes</small></strong></div>
-  </div>
-  <div className="mk-detail-extra"><span><Check size={13}/> Confirmados: {money(month.recebimentosConfirmados)}</span><span><ArrowDownRight size={13}/> Vencidos: {money(month.vencidos)}</span></div>
-  <div className="mk-tabs" role="tablist" aria-label="Detalhamento do mês">
-   {selection.map(t=><button key={t.id} type="button" role="tab" aria-selected={tab===t.id} onClick={()=>setTab(t.id)} className={tab===t.id?"mk-tab-active":""}>{t.label}<span>{t.count}</span></button>)}
-  </div>
-  <div className="mk-detail-actions"><label className="mk-search"><Search size={14}/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Buscar cliente" aria-label="Buscar cliente no detalhamento"/></label><CsvButton month={month} tab={tab}/></div>
-  <AnimatePresence mode="wait"><motion.div key={tab} initial={{opacity:0,y:7}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-7}} transition={{duration:.18}} className="mk-detail-rows" role="tabpanel">
-   {found.length===0?<div className="mk-empty"><CircleHelp size={24}/><strong>Nenhum registro neste recorte.</strong><p>{q?"Tente outro termo de busca.":"Não há registros desta categoria no mês selecionado."}</p></div>:
-   found.map((row,i)=><div className="mk-record" key={tab==="recebimentos"?(row as MarketingAnnualData["meses"][number]["recebimentos"][number]).id:row.cliente+row.data+String(i)}>
-    <span className={"mk-record-icon mk-rec-"+tab}>{tab==="recebimentos"?<WalletCards size={16}/>:tab==="solicitacoes"?<TrendingUp size={16}/>:<CalendarDays size={16}/>}</span>
-    <div className="mk-record-body"><strong>{row.cliente}</strong>
-     {tab==="recebimentos"?<small>Parcela {(row as MarketingMonth["recebimentos"][number]).parcela} · {dateBr(row.data)} · {(row as MarketingMonth["recebimentos"][number]).situacao}</small>:
-      tab==="solicitacoes"?<small>Plano {(row as MarketingMonth["solicitacoes"][number]).plano}x · {(row as MarketingMonth["solicitacoes"][number]).parcelasPagas}/{(row as MarketingMonth["solicitacoes"][number]).parcelasNecessarias} pagas · {dateBr(row.data)}</small>:
-      <small>Cirurgia registrada para {dateBr(row.data)} · agendada</small>}
-    </div>
-    <div className="mk-record-right">{tab==="recebimentos"?<strong>{money((row as MarketingMonth["recebimentos"][number]).valor)}</strong>:
-      tab==="solicitacoes"?<span className={"mk-risk "+((row as MarketingMonth["solicitacoes"][number]).situacao==="em_risco"?"mk-risk-alert":"")}>{(row as MarketingMonth["solicitacoes"][number]).situacao==="em_risco"?"Em risco":"No cronograma"}</span>:
-      <span className="mk-risk">Confirmada</span>}
-    </div>
-   </div>)}
-  </motion.div></AnimatePresence>
-  <p className="mk-detail-foot"><ShieldCheck size={14}/> As previsões mudam com pagamentos, suspensão de parcelas e alterações de agenda. Uma cliente elegível ainda precisa efetivamente solicitar a liberação.</p>
- </section>;
+function EventPills({d}:{d:CalendarDay}){
+ return <span className="mk-event-pills">
+  {d.receiptCount>0&&<span className="mk-pill mk-pill-in"><i/>{shortMoney(d.receiptValue)} <b>· {d.receiptCount}</b></span>}
+  {d.confirmedCount>0&&<span className="mk-pill mk-pill-paid"><i/>Recebido {shortMoney(d.confirmedValue)}</span>}
+  {d.overdueCount>0&&<span className="mk-pill mk-pill-late"><i/>Vencido {shortMoney(d.overdueValue)}</span>}
+  {d.eligibleCount>0&&<span className="mk-pill mk-pill-eligible"><i/>{d.eligibleCount} {d.eligibleCount===1?"elegível":"elegíveis"}</span>}
+  {d.surgeriesCount>0&&<span className="mk-pill mk-pill-surgery"><i/>{d.surgeriesCount} {d.surgeriesCount===1?"cirurgia":"cirurgias"}</span>}
+ </span>;
 }
-
+function DayCell({d,selected,today,onPick}:{d:CalendarDay;selected:boolean;today:string;onPick:()=>void}){
+ return <button type="button" disabled={!d.inMonth} onClick={onPick} aria-pressed={selected} aria-label={dateBr(d.iso)+": "+d.receiptCount+" recebimentos previstos, "+d.confirmedCount+" confirmados, "+d.eligibleCount+" elegibilidades, "+d.surgeriesCount+" cirurgias"} className={"mk-big-day"+(!d.inMonth?" mk-big-out":"")+(selected?" mk-big-selected":"")+(today===d.iso?" mk-big-today":"")}>
+  <span className="mk-big-number">{d.day}</span>{d.inMonth&&<EventPills d={d}/>}
+ </button>;
+}
+function MonthRecords({m,tab,scope,day,query}:{m:MarketingMonth;tab:Tab;scope:Scope;day:string;query:string}){
+ const rows=(tab==="recebimentos"?m.recebimentos:tab==="solicitacoes"?m.solicitacoes:m.cirurgias).filter(r=>(scope==="mes"||r.data===day)&&r.cliente.toLocaleLowerCase("pt-BR").includes(query.toLocaleLowerCase("pt-BR")));
+ return <div className="mk-list-records" role="tabpanel" aria-label="Registros do período">
+  {rows.length===0?<div className="mk-list-empty"><CircleHelp size={22}/><strong>Sem registros neste período.</strong><small>{query?"Tente outro nome.":"Escolha outra categoria ou data."}</small></div>:
+   rows.map((r,i)=><div key={tab==="recebimentos"?(r as MarketingMonth["recebimentos"][number]).id:r.cliente+r.data+i} className="mk-list-row"><span className={"mk-row-bar mk-rb-"+tab}/><div><strong>{r.cliente}</strong><small>{dateBr(r.data)} · {tab==="recebimentos"?"Parcela "+(r as MarketingMonth["recebimentos"][number]).parcela:tab==="solicitacoes"?"Plano "+(r as MarketingMonth["solicitacoes"][number]).plano+"x · "+(r as MarketingMonth["solicitacoes"][number]).parcelasPagas+"/"+(r as MarketingMonth["solicitacoes"][number]).parcelasNecessarias+" pagas":"Cirurgia agendada"}</small></div><span className="mk-list-value">{tab==="recebimentos"?<><b>{shortMoney((r as MarketingMonth["recebimentos"][number]).valor)}</b><small>{(r as MarketingMonth["recebimentos"][number]).situacao}</small></>:tab==="solicitacoes"?(r as MarketingMonth["solicitacoes"][number]).situacao==="em_risco"?"Em risco":"Prevista":<CheckCircle2 size={17}/>}</span></div>)
+  }
+ </div>;
+}
+function MonthFocus({m,index,today,onBack,onMove,reduce}:{m:MarketingMonth;index:number;today:string;onBack:()=>void;onMove:(d:-1|1)=>void;reduce:boolean|null}){
+ const days=useMemo(()=>calendarDays(m),[m]);
+ const [day,setDay]=useState(()=>firstRelevantDay(days,today));
+ const [scope,setScope]=useState<Scope>("mes");
+ const [tab,setTab]=useState<Tab>("recebimentos");
+ const [query,setQuery]=useState("");
+ const n=days.find(x=>x.iso===day&&x.inMonth)?.day??1;
+ const ev=dailyEvents(m,day);
+ return <motion.section layoutId={"mk-month-"+m.mes} className="mk-month-focus">
+  <div className="mk-focus-top"><div className="mk-focus-left"><button type="button" className="mk-back-year" onClick={onBack}><ArrowLeft size={17}/> Ano completo</button><span className="mk-focus-line"/><h2>{MONTHS[index]} <small>{m.mes.slice(0,4)}</small></h2></div><div className="mk-switch-month"><button type="button" onClick={()=>onMove(-1)} aria-label="Mês anterior"><ChevronLeft size={19}/></button><span>{SHORT[index]} {m.mes.slice(0,4)}</span><button type="button" onClick={()=>onMove(1)} aria-label="Próximo mês"><ChevronRight size={19}/></button></div></div>
+  <div className="mk-month-stats"><article><span><i className="mk-dot mk-dot-receipt"/> Recebimentos previstos</span><strong>{money(m.recebimentosPrevistos)}</strong><small>Parcelas ainda a vencer</small></article><article><span><i className="mk-dot mk-dot-eligible"/> Elegibilidade prevista</span><strong>{m.solicitacoesPrevistas} <em>clientes</em></strong><small>Podem atingir o mínimo</small></article><article><span><i className="mk-dot mk-dot-surgery"/> Cirurgias agendadas</span><strong>{m.cirurgiasAgendadas} <em>clientes</em></strong><small>Datas registradas</small></article><article className="mk-month-extra"><span>Já recebido</span><strong>{shortMoney(m.recebimentosConfirmados)}</strong><small>Vencidos: {shortMoney(m.vencidos)}</small></article></div>
+  <div className="mk-month-workspace"><div className="mk-big-calendar">
+    <div className="mk-big-week">{WEEKDAYS.map((w,i)=><span key={i}>{w}</span>)}</div>
+    <div className="mk-big-grid">{days.map(d=><DayCell key={d.iso} d={d} today={today} selected={scope==="dia"&&d.iso===day} onPick={()=>{setDay(d.iso);setScope("dia");}}/>)}</div>
+    <div className="mk-big-legend"><span><i className="mk-dot mk-dot-receipt"/>A receber</span><span><i className="mk-dot mk-dot-confirmed"/>Recebido</span><span><i className="mk-dot mk-dot-overdue"/>Vencido</span><span><i className="mk-dot mk-dot-eligible"/>Elegibilidade</span><span><i className="mk-dot mk-dot-surgery"/>Cirurgias</span></div>
+   </div><aside className="mk-focus-panel">
+    <div className="mk-panel-title"><span className="mk-kicker">DETALHAMENTO</span><h3>{scope==="mes"?MONTHS[index]+" completo":String(n).padStart(2,"0")+" de "+MONTHS[index]}</h3><small>{scope==="mes"?"Registros previstos e confirmados do mês":ev.receipts.length+ev.eligibilities.length+ev.surgeries.length+" registros nesse dia"}</small></div>
+    <div className="mk-scope-buttons"><button type="button" aria-pressed={scope==="mes"} className={scope==="mes"?"mk-active":""} onClick={()=>setScope("mes")}>Mês completo</button><button type="button" aria-pressed={scope==="dia"} className={scope==="dia"?"mk-active":""} onClick={()=>setScope("dia")}>Dia {n}</button></div>
+    <div className="mk-category-buttons" role="tablist" aria-label="Categoria dos registros">{tabs.map(t=><button type="button" role="tab" key={t.id} aria-selected={tab===t.id} className={tab===t.id?"mk-active":""} onClick={()=>setTab(t.id)}>{t.name}</button>)}</div>
+    <div className="mk-search-export"><label><Search size={14}/><input placeholder="Buscar cliente" aria-label="Buscar cliente" value={query} onChange={e=>setQuery(e.target.value)}/></label><button type="button" aria-label="Exportar CSV" title="Exportar CSV" onClick={()=>exportCsv(m,tab,scope,day)}><Download size={15}/></button></div>
+    <AnimatePresence mode="wait" initial={false}><motion.div key={tab+scope+day} initial={reduce?false:{opacity:0,x:6}} animate={{opacity:1,x:0}} exit={reduce?undefined:{opacity:0,x:-6}} transition={{duration:.16}}><MonthRecords m={m} tab={tab} scope={scope} day={day} query={query}/></motion.div></AnimatePresence>
+    <p className="mk-panel-disclaimer"><Info size={13}/> Elegibilidade não significa solicitação ou liberação financeira efetiva.</p>
+   </aside></div>
+ </motion.section>;
+}
 export default function MarketingExperience(){
- const [year,setYear]=useState(new Date().getFullYear());
- const [month,setMonth]=useState(new Date().getMonth());
+ const today=useMemo(()=>localTodayBR(),[]);
+ const [year,setYear]=useState(Number(today.slice(0,4)));
+ const [index,setIndex]=useState(Number(today.slice(5,7))-1);
+ const [view,setView]=useState<"year"|"month">("year");
  const [data,setData]=useState<MarketingAnnualData|null>(null);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState("");
  const [revision,setRevision]=useState(0);
+ const reduce=useReducedMotion();
  useEffect(()=>{
-  const ctrl=new AbortController();
-  setLoading(true);setError("");setData(null);
+  const ctrl=new AbortController();setLoading(true);setError("");setData(null);
   fetch("/api/admin/marketing/anual?ano="+year,{credentials:"same-origin",cache:"no-store",signal:ctrl.signal})
-   .then(async r=>{const x=await r.json();if(!r.ok)throw new Error(x.erro||"Não foi possível consultar os dados.");if(x.source!=="sra_luck_operacional"||!Array.isArray(x.meses)||x.meses.length!==12)throw Error("Formato inesperado da previsão.");return x as MarketingAnnualData;})
-   .then(v=>{if(!ctrl.signal.aborted)setData(v);})
-   .catch(e=>{if(!ctrl.signal.aborted&&e?.name!=="AbortError")setError(e instanceof Error?e.message:"Erro de conexão.");})
+   .then(async r=>{const j=await r.json();if(!r.ok)throw new Error(j.erro||"Não foi possível carregar o calendário.");if(j.source!=="sra_luck_operacional"||!Array.isArray(j.meses)||j.meses.length!==12)throw Error("Resposta inesperada do servidor.");return j as MarketingAnnualData;})
+   .then(j=>{if(!ctrl.signal.aborted)setData(j);})
+   .catch(e=>{if(!ctrl.signal.aborted&&e?.name!=="AbortError")setError(e instanceof Error?e.message:"Falha na conexão.");})
    .finally(()=>{if(!ctrl.signal.aborted)setLoading(false);});
-  return ()=>ctrl.abort();
+  return()=>ctrl.abort();
  },[year,revision]);
  const months=data?.meses??[];
- const totals=useMemo(()=>months.reduce((a,m)=>({entrada:a.entrada+m.recebimentosPrevistos,solicitacao:a.solicitacao+m.solicitacoesPrevistas,cirurgia:a.cirurgia+m.cirurgiasAgendadas}),{entrada:0,solicitacao:0,cirurgia:0}),[months]);
- const maxes=SERIES.map(s=>Math.max(1,...months.map(m=>metric(m,s.id))));
- function pick(i:number){setMonth(i);requestAnimationFrame(()=>document.getElementById("mk-detalhes")?.scrollIntoView({behavior:"smooth",block:"start"}));}
- return <main className="mk">
-  <div className="mk-shell">
-   <header className="mk-nav"><div className="mk-brand"><span className="mk-brand-crest">S.</span><span><b>SRA. LUCK</b><small>INTELIGÊNCIA DE NEGÓCIOS</small></span></div><div className="mk-nav-actions"><a href="/admin/visao-geral"><ArrowLeft size={15}/> Voltar ao painel</a><span className="mk-live"><i/> Visão de planejamento</span></div></header>
-   <div className="mk-subnav"><span className="mk-active-section"><CalendarDays size={15}/> Previsão anual</span><span className="mk-section-hint">Planejamento executivo</span></div>
-   <div className="mk-header"><div><span className="mk-kicker"><Sparkles size={15}/> MARKETING / PLANEJAMENTO</span><h1>O futuro, mês a mês<span>.</span></h1><p>Antecipe os recebimentos, visualize quando as clientes poderão solicitar liberação e acompanhe as cirurgias já agendadas.</p></div><div className="mk-year"><span>ANO DE ANÁLISE</span><div><button type="button" onClick={()=>setYear(y=>Math.max(2020,y-1))} disabled={year<=2020} aria-label="Ano anterior"><ChevronLeft size={20}/></button><strong>{year}</strong><button type="button" onClick={()=>setYear(y=>Math.min(2100,y+1))} disabled={year>=2100} aria-label="Próximo ano"><ChevronRight size={20}/></button></div><button type="button" className="mk-refresh" onClick={()=>setRevision(v=>v+1)}><RefreshCw size={14}/> Atualizar dados</button></div></div>
-   <div className="mk-explainer"><Info size={17}/><span><strong>Três informações diferentes.</strong> Entradas são valores em reais; elegibilidade é a previsão de quem atingirá o mínimo de parcelas; cirurgias são datas registradas. Não tratamos essas quantidades como dinheiro efetivamente liberado.</span></div>
-   {loading?<div className="mk-fetch-state" role="status"><RefreshCw className="mk-spin" size={24}/><strong>Construindo o calendário de {year}…</strong><p>Consultando a carteira e as datas registradas.</p></div>:
-    error?<div className="mk-fetch-state mk-error" role="alert"><CircleHelp size={27}/><strong>Não foi possível carregar o Marketing</strong><p>{error}</p><button type="button" onClick={()=>setRevision(x=>x+1)}>Tentar novamente <ArrowRight size={16}/></button></div>:
-    data&&<><div className="mk-summary" aria-label="Resumo do ano">
-      {SERIES.map(s=><article key={s.id} className={"mk-summary-item mk-summary-"+s.id}><div className="mk-summary-label"><i className={"mk-dot mk-"+s.id}/><span>{s.label}</span></div><strong>{s.id==="entrada"?money(totals.entrada):INT.format(totals[s.id])}</strong><p>{s.note}</p></article>)}
-     </div>
-
-     <section className="mk-calendar"><header><div><span className="mk-kicker">PREVISÃO ANUAL</span><h2>Explore cada mês.</h2><p>Selecione um cartão para conferir as clientes, vencimentos e datas que compõem os indicadores.</p></div><div className="mk-calendar-count">12 MESES <span>·</span> {year}</div></header>
-      <div className="mk-month-grid">{months.map((m,i)=><MonthCard key={m.mes} m={m} i={i} active={month===i} maxes={maxes} onPick={()=>pick(i)}/>)}</div>
-     </section>
-     <AnimatePresence mode="wait">{months[month]&&<motion.div key={months[month].mes} initial={{opacity:0,y:14}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-8}} transition={{duration:.28}}><MonthDetails month={months[month]} index={month}/></motion.div>}</AnimatePresence>
-     <div className="mk-coverage"><Info size={14}/> Esta visão usa a carteira cadastrada no aplicativo ({data.coverage.clientes} clientes e {data.coverage.boletos} parcelas). Clientes que estão somente no RD Station ainda não entram nesta previsão.</div>
-     <Chart months={months} onPick={pick} active={month}/>
-     <footer className="mk-footer"><div><ShieldCheck size={18}/><span>Fonte: sistema operacional Sra. Luck · leitura protegida</span></div><span>Atualizado: {new Date(data.geradoEm).toLocaleString("pt-BR")}</span></footer>
-     {(data.coverage.regraDiferente>0||data.coverage.semRegra>0)&&<div className="mk-caveat" role="note">Atenção: {data.coverage.regraDiferente} contrato(s) com percentual personalizado e {data.coverage.semRegra} sem regra não entram na projeção de elegibilidade até validação do cálculo aplicável.</div>}
-    </>}
-  </div>
- </main>;
+ const totals=useMemo(()=>months.reduce((a,m)=>({receipt:a.receipt+m.recebimentosPrevistos,eligible:a.eligible+m.solicitacoesPrevistas,surgery:a.surgery+m.cirurgiasAgendadas}),{receipt:0,eligible:0,surgery:0}),[months]);
+ function moveMonth(delta:-1|1){const next=index+delta;if(next<0){setIndex(11);setYear(y=>Math.max(2020,y-1));}else if(next>11){setIndex(0);setYear(y=>Math.min(2100,y+1));}else setIndex(next);}
+ return <main className="mk mk-v2"><div className="mk-shell">
+  <header className="mk-compact-nav"><div className="mk-brand"><span className="mk-brand-crest">S.</span><span><b>SRA. LUCK</b><small>MARKETING · INTELIGÊNCIA</small></span></div><span className="mk-compact-nav-middle">Planejamento executivo</span><div className="mk-compact-nav-actions"><button type="button" title="Atualizar" aria-label="Atualizar dados" onClick={()=>setRevision(n=>n+1)}><RefreshCw size={17}/></button><a href="/admin/visao-geral"><ArrowLeft size={15}/> Painel</a></div></header>
+  <div className="mk-compact-head"><div><span className="mk-kicker"><Sparkles size={13}/> VISÃO ESTRATÉGICA</span><h1>Previsão anual <span>/ {year}</span></h1></div><div className="mk-compact-head-right">
+   {view==="year"&&<div className="mk-year-controls"><button type="button" aria-label="Ano anterior" disabled={year<=2020} onClick={()=>setYear(y=>y-1)}><ChevronLeft size={18}/></button><strong>{year}</strong><button type="button" aria-label="Próximo ano" disabled={year>=2100} onClick={()=>setYear(y=>y+1)}><ChevronRight size={18}/></button></div>}
+   <div className="mk-head-totals"><span><i className="mk-dot mk-dot-receipt"/><b>{shortMoney(totals.receipt)}</b><small>a receber</small></span><span><i className="mk-dot mk-dot-eligible"/><b>{totals.eligible}</b><small>elegíveis</small></span><span><i className="mk-dot mk-dot-surgery"/><b>{totals.surgery}</b><small>cirurgias</small></span></div></div></div>
+  {loading?<div className="mk-fetch-state" role="status"><RefreshCw size={21} className="mk-spin"/><strong>Carregando {year}…</strong></div>:error?<div className="mk-fetch-state" role="alert"><CircleHelp size={22}/><strong>Falha ao carregar o calendário</strong><p>{error}</p><button type="button" onClick={()=>setRevision(n=>n+1)}>Tentar novamente</button></div>:data&&<>
+   <AnimatePresence mode="wait" initial={false}>
+    {view==="year"?<motion.section key={"year-"+year} className="mk-year-calendar" initial={reduce?false:{opacity:0,scale:.985,y:8}} animate={{opacity:1,scale:1,y:0}} exit={reduce?undefined:{opacity:0,scale:.98,y:-9}} transition={{duration:.24}} aria-label={"Calendário anual de "+year}>
+     <div className="mk-year-hint"><span><CalendarDays size={14}/> Selecione um mês para ampliar</span><span className="mk-year-legend"><i className="mk-dot mk-dot-receipt"/> Recebimentos <i className="mk-dot mk-dot-eligible"/> Elegibilidade <i className="mk-dot mk-dot-surgery"/> Cirurgias</span></div>
+     <div className="mk-new-year-grid">{months.map((m,i)=><MiniMonth key={m.mes} m={m} index={i} today={today} onOpen={()=>{setIndex(i);setView("month");}}/>)}</div>
+    </motion.section>:months[index]&&<motion.div key={"focus-"+months[index].mes} initial={reduce?false:{opacity:0,scale:.985,x:20}} animate={{opacity:1,scale:1,x:0}} exit={reduce?undefined:{opacity:0,scale:.985,x:-20}} transition={{duration:.29,ease:[.2,.8,.2,1]}}><MonthFocus key={months[index].mes} m={months[index]} index={index} today={today} onBack={()=>setView("year")} onMove={moveMonth} reduce={reduce}/></motion.div>}
+   </AnimatePresence>
+   <footer className="mk-compact-footer"><span><ShieldCheck size={13}/> Carteira Sra. Luck: {data.coverage.clientes} clientes, {data.coverage.boletos} parcelas</span><span>Atualizado: {new Date(data.geradoEm).toLocaleString("pt-BR")}</span></footer><p className="mk-coverage-note">A projeção considera somente a carteira cadastrada no aplicativo, não todos os registros do CRM. Cirurgias são quantidades, não valores de repasse. {data.coverage.regraDiferente>0?data.coverage.regraDiferente+" contrato(s) com percentual específico precisam de revisão.":""}</p>
+  </>}
+ </div></main>;
 }
