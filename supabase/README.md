@@ -22,6 +22,16 @@ O repositório herdou migrations do PWA e possui numerações repetidas em parte
 
 Não renomear migrations antigas apenas para organizar. Elas podem ter sido executadas em ambientes existentes.
 
+### Banco aplicado × repositório (conferência de 09/10/2026)
+
+O histórico registrado no banco (`supabase_migrations.schema_migrations`) **não é reproduzido apenas pelos arquivos da `main`**. Das 117 migrations do banco antigo `sbohknqapprimtspczio`, que serviu de base para a produção atual `xkoewdrblitvzxqpnvfk`:
+
+- 24 não tinham arquivo equivalente na `main`. Elas estavam em branches nunca integradas (PRs #47 e #48 e `security/lgpd-hardening*`) ou não existiam em nenhuma branch. O SQL aplicado foi recuperado em `supabase/historico-aplicado/` e conferido por MD5.
+- 18 continuam sem arquivo equivalente: 14 têm na `main` um arquivo com o mesmo nome e conteúdo diferente do aplicado, 3 existem só na branch `security/lgpd-hardening` e 1 é o script que pausou os agendadores do banco antigo em 08/10/2026. A lista está em `supabase/historico-aplicado/README.md`.
+- Os scripts aplicados em produção em 08/10/2026 pelo PR #117 ainda não estão na `main`.
+
+`scripts/conferir-migrations.mjs` repete a conferência contra qualquer banco. Detalhes e passo a passo: `supabase/historico-aplicado/README.md`.
+
 Para migrations novas:
 
 - usar nome/ordem inequívocos;
@@ -76,7 +86,7 @@ Opcional para o App funcionar: sem ela o catálogo fica em memória de cada inst
 
 ### 120: rotinas diárias pelo pg_cron
 
-`migration_120_rotinas_diarias_pg_cron.sql` cria `rotinas_disparar(rotina)` e os jobs `notificacoes-financeiras-diaria` (11:05 UTC) e `mensagem-do-dia-diaria` (03:05 UTC), que chamam o App com o segredo do cofre. Os crons da Vercel pararam em 23–24/09/2026 (sem mensagem do dia nem lembrete automático de parcela). Pré-requisito: 117. Rollback: `supabase/rollback/migration_120_rollback.sql`.
+`migration_120_rotinas_diarias_pg_cron.sql` cria `rotinas_disparar(rotina)` e os jobs `notificacoes-financeiras-diaria` (11:05 UTC) e `mensagem-do-dia-diaria` (03:05 UTC), que chamam o App com o segredo do cofre. Os crons da Vercel pararam em 23–24/09/2026 (sem mensagem do dia nem lembrete automático de parcela). Em 09/10/2026 eles saíram do `vercel.json`, que disparava as mesmas rotinas nos mesmos horários: o pg_cron é o único agendador. Pré-requisito: 117. Rollback: `supabase/rollback/migration_120_rollback.sql`.
 
 ### 121: entidade_id do log como texto
 
@@ -96,7 +106,35 @@ Opcional para o App funcionar: sem ela o catálogo fica em memória de cada inst
 
 `migration_125_rd_webhook_fila.sql` transforma `integracao_fila` (migration_091, não usada até então) na fila durável do webhook do RD: adiciona `grupo` (id da negociação), dois índices parciais, a RPC `integracao_fila_rd_reivindicar(limite, lease)` (um job por negociação, o evento mais novo, `FOR UPDATE SKIP LOCKED` + advisory lock, lease vencido volta contando a tentativa) e o job `integracoes-rd-webhook-fila` (a cada minuto), que só chama `/api/cron/integracoes/rd-webhooks` quando há job devido. Corrige os ~16 mil timeouts de 300 s de 29/09–01/10/2026 (`docs/RD-WEBHOOK-FILA.md`). **Aplicar antes de publicar o App** desta versão: sem ela o webhook responde 503 (o RD reenvia; nada se perde) e a fila não anda. Pré-requisitos: 091, 117. Teste: `supabase/tests/rd_webhook_fila_125.sql`. Rollback: `supabase/rollback/migration_125_rollback.sql`.
 
-- A `114` continua reservada ao modelo de lotes/conciliação do Console (`docs/INTEGRACOES-CONSOLE-CONCILIACAO.md`); a `124` implementa a parte de vínculos daquele desenho (`cliente_vinculos_externos`, `origem_vinculo`, `confirmado_por`). A próxima livre é a `126`.
+- A `114` continua reservada ao modelo de lotes/conciliação do Console (`docs/INTEGRACOES-CONSOLE-CONCILIACAO.md`); a `124` implementa a parte de vínculos daquele desenho (`cliente_vinculos_externos`, `origem_vinculo`, `confirmado_por`).
+
+### 126: agendadores sob demanda (aplicada em produção em 08/10/2026)
+
+`migration_126_reduzir_carga_agendadores.sql` troca jobs de minuto em minuto por gatilhos nas alterações relevantes, com uma execução diária de segurança. Em 07/10/2026 a organização no plano Free estourou a cota e o Supabase respondeu 402 em tudo: os agendadores somavam ~2.700 disparos/dia e a varredura do RD relia 25 mil negociações e 36 mil contatos a cada 6 h. Rollback: `supabase/rollback/migration_126_rollback.sql`. Segundo o PR #117, ela foi aplicada na produção junto com as guardas dos agendadores.
+
+### 127: linha do tempo da cliente
+
+`migration_127_eventos_jornada.sql` grava eventos legíveis de login, ações da cliente e liberações para a aba "Atividade" do Dev Console. Não grava CPF, data de nascimento, senha, token nem arquivo, e faz limpeza automática após 90 dias. Rollback: `supabase/rollback/migration_127_rollback.sql`.
+
+### 128–139: não usadas
+
+A numeração saltou de 127 para 140. Não reaproveitar esses números.
+
+### 140: tokens FCM do Android
+
+`migration_140_android_fcm_push.sql` cria `android_push_tokens` (RLS ligado, acesso só por `service_role`). Um token representa uma instalação, não uma identidade de cliente. Segundo o relatório de 08/10/2026, está aplicada na produção e ainda não tinha nenhum token registrado. **Não tem rollback.**
+
+### 141: tokens FCM do iOS (reservada)
+
+`migration_141_ios_fcm_push.sql` existe só no PR #120 (branch `feat/capacitor-ios-foundation-20261008`) e **não está aplicada**. Só aplicar quando Bundle ID, APNs e backend iOS forem homologados.
+
+### SQL aplicado em 08/10/2026 que ainda não está na `main`
+
+O PR #117 (branch `fix/crm-producao-segura-20261008`) versiona o que foi executado na produção nesse dia: `supabase/migrations/20261008120313_scheduler_crm_guardrails.sql` (esquema `sra_internal`, limites e pausas dos agendadores, monitoramento), `20261008122343_reconcile_migrated_crm_catalogs.sql`, os scripts `supabase/operations/*.sql` (cofre do cron, checkpoint e pausa dos agendadores do banco antigo) e os respectivos rollbacks e testes. Procedimento completo: `docs/CRM-PRODUCTION-20261008.md`, na mesma branch.
+
+### Próxima numeração livre
+
+A próxima livre é a `142` (a `141` está reservada no PR #120). Para migrations novas, preferir o formato `supabase/migrations/<timestamp>_<nome>.sql`, com o mesmo `version` que ficará registrado no banco.
 
 ## Campos históricos importantes
 
