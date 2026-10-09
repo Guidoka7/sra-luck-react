@@ -34,6 +34,13 @@ select
   where provedor='rd_station' and chave='crm_contagens') as mirror_last_completed_at,
  (select not has_function_privilege('anon','public.integracoes_disparar_continuacao_crm()','EXECUTE')) as anon_cannot_call_function,
  (select not has_function_privilege('authenticated','public.integracoes_disparar_continuacao_crm()','EXECUTE')) as authenticated_cannot_call_function,
+ (select exists(
+    select 1 from sra_internal.scheduler_policy
+    where path='/api/cron/integracoes/crm'
+      and manual_pause is true
+      and daily_limit between 1 and 24
+      and min_interval_seconds >= 3600
+  )) as rollout_ready,
  (select enabled from cfg) as import_enabled,
  (select provider_active from cfg) as provider_active,
  (select import_complete is null from cfg) as import_in_progress,
