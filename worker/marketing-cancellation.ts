@@ -16,8 +16,8 @@ export type CancellationSummary = {
 };
 type Row=Record<string,unknown>;
 const civilBR=(v:unknown):string|null=>{
- if(typeof v!=="string"||!/^\\d{4}-\\d{2}-\\d{2}/.test(v))return null;
- if(/^\\d{4}-\\d{2}-\\d{2}$/.test(v))return v;
+ if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}/.test(v))return null;
+ if(/^\d{4}-\d{2}-\d{2}$/.test(v))return v;
  const date=new Date(v);
  if(!Number.isFinite(date.getTime()))return null;
  const parts=new Intl.DateTimeFormat("en-US",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(date);
