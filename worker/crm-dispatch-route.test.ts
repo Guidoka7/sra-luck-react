@@ -53,7 +53,7 @@ describe("proposta isolada de continuação do CRM", () => {
     expect(proposedPatch).toContain("manual_pause is true");
     expect(proposedPatch).toContain("min_interval_seconds >= 3600");
     expect(proposedPatch).toContain("daily_limit between 1 and 24");
-    expect(proposedPatch).not.toMatch(/update\\s+sra_internal\\.scheduler_policy|insert\\s+into\\s+sra_internal\\.scheduler_policy/i);
+    expect(proposedPatch).not.toMatch(/update\s+sra_internal\.scheduler_policy|insert\s+into\s+sra_internal\.scheduler_policy/i);
     expect(proposedPatch).toContain("pg_catalog.md5(old_def) <> '43edcbc71833bc1b7c473d43202d6fbd'");
     expect(proposedPatch).toContain("crm_importacao_progresso");
     expect(proposedPatch).toContain("v_progresso->>''concluidaEm'' is not null");
