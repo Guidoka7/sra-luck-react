@@ -38,6 +38,7 @@ const ClientesPage = lazy(() => moduloDaRota(() => import("./app/admin/(painel)/
 const FinanceiroPage = lazy(() => moduloDaRota(() => import("./app/admin/(painel)/financeiro/page")));
 const FinanceiroAvancado = lazy(() => moduloDaRota(() => import("./features/financeiro/AdminFinanceiro")));
 const MarketingExperience = lazy(() => moduloDaRota(() => import("./features/marketing/MarketingExperience")));
+const MarketingMappingSales = lazy(() => moduloDaRota(() => import("./features/marketing/MarketingMappingSales")));
 const RelatoriosPage = lazy(() => moduloDaRota(() => import("./app/admin/(painel)/relatorios/page")));
 const ClubeAdminPage = lazy(() => moduloDaRota(() => import("./app/admin/(painel)/clube/page")));
 
@@ -67,7 +68,8 @@ function AdminRoute({ path }: { path: string }) {
   else if (path.startsWith("/admin/financeiro/avancado")) conteudo = <FinanceiroAvancado />;
   else if (path.startsWith("/admin/financeiro")) conteudo = <FinanceiroPage />;
   else if (path === "/admin/bi" || path === "/admin/power-bi") conteudo = <RedirectTo to="/admin/marketing" />;
-  else if (path === "/admin/marketing" || path.startsWith("/admin/marketing/")) conteudo = <MarketingExperience />;
+  else if (path === "/admin/marketing/mapeamento-vendas" || path === "/admin/marketing/mapeamento-vendas/") conteudo = <MarketingMappingSales />;
+  else if (path === "/admin/marketing" || path === "/admin/marketing/" || path === "/admin/marketing/previsao-anual") conteudo = <MarketingExperience />;
   else if (path.startsWith("/admin/relatorios")) conteudo = <RelatoriosPage />;
   else if (path.startsWith("/admin/clube")) conteudo = <ClubeAdminPage />;
   else if (path.startsWith("/admin/equipe")) conteudo = <AdminWorkspace />;
