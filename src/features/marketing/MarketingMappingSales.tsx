@@ -136,7 +136,7 @@ export default function MarketingMappingSales(){
          {sales.map(point=><HeatSpot key={point.municipioId} point={point} channel={channel} max={max} selected={Boolean(isSelectedCity&&city?.municipioId===point.municipioId)} onPick={()=>selectCity(point)} reduce={reduce}/>)}
         </g>
         <g className="mk-geo-labels" pointerEvents="none">
-         {geometry.map(f=>{const [lon,lat]=UF_CENTER[f.properties.sigla]??[-50,-14];const [x,y]=project(lon,lat);return <g key={f.properties.sigla} opacity={uf&&uf!==f.properties.sigla?.46:1}><text x={x} y={y} textAnchor="middle" dominantBaseline="middle" className={`mk-geo-uf ${uf===f.properties.sigla?"selected":""} ${["DF","RJ","SE","AL","PB","RN","PE","ES"].includes(f.properties.sigla)?"small":""}`}>{f.properties.sigla}</text></g>;})}
+         {geometry.map(f=>{const [lon,lat]=UF_CENTER[f.properties.sigla]??[-50,-14];const [x,y]=project(lon,lat);return <g key={f.properties.sigla} opacity={uf && uf !== f.properties.sigla ? 0.46 : 1}><text x={x} y={y} textAnchor="middle" dominantBaseline="middle" className={`mk-geo-uf ${uf===f.properties.sigla?"selected":""} ${["DF","RJ","SE","AL","PB","RN","PE","ES"].includes(f.properties.sigla)?"small":""}`}>{f.properties.sigla}</text></g>;})}
         </g>
        </svg>
        <div className="mk-geo-compass" aria-hidden="true"><Crosshair size={16}/><span>N</span></div>
