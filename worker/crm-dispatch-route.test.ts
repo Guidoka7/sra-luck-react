@@ -8,6 +8,9 @@ const appRoutes = readFileSync(new URL("./integrations-core.ts", import.meta.url
 const rollback = readFileSync(
   new URL("../qa/rd/rollback_dispatch_crm_NAO_APLICAR.sql", import.meta.url), "utf8"
 );
+const preparation = readFileSync(
+  new URL("../qa/rd/preparar_policy_crm_NAO_APLICAR.sql", import.meta.url), "utf8"
+);
 
 function newFunctionBody(sql: string): string {
   const start = sql.indexOf("create or replace function public.integracoes_disparar_continuacao_crm()");
@@ -78,6 +81,19 @@ describe("proposta isolada de continuação do CRM", () => {
     expect((lastDispatchMinutes + cronMinutes) / 60).toBe(6);
     const hourlyMinimumSeconds = 3600;
     expect(hourlyMinimumSeconds / 60).toBe(60);
+  });
+
+  it("plano de corte pausa a rota antes de atualizar o despachante e não faz chamadas HTTP", () => {
+    expect(preparation).toContain("manual_pause=true");
+    expect(preparation).toContain("min_interval_seconds=3600");
+    expect(preparation).toContain("daily_limit=24");
+    expect(preparation).toContain("43edcbc71833bc1b7c473d43202d6fbd");
+    expect(preparation).not.toMatch(/(?:net\.http_post|cron\.schedule|cron\.unschedule|scheduler_dispatch\()/i);
+  });
+  it("rollback requer pausa da rota dedicada e não a libera automaticamente", () => {
+    expect(rollback).toContain("PAUSAR_CRM_ANTES_ROLLBACK:");
+    expect(rollback).toContain("manual_pause is true");
+    expect(rollback).not.toMatch(/set\s+manual_pause\s*=\s*false/i);
   });
 
 });
