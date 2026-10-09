@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowLeft, ArrowUpRight, Check, CircleHelp, Crosshair, DatabaseZap, FileText, Globe2, Layers3, MapPin, MousePointer2, RefreshCw, RotateCcw, ShieldCheck, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, CircleHelp, Crosshair, DatabaseZap, FileText, CalendarDays, ChevronLeft, ChevronRight, Globe2, Layers3, MapPin, MousePointer2, RefreshCw, RotateCcw, ShieldCheck, X } from "lucide-react";
 import { MarketingSectionNav } from "./MarketingSectionNav";
+import { MarketingStateModal } from "./MarketingStateModal";
+import { MarketingClientsReport } from "./MarketingClientsReport";
+import type { CityWithSales } from "./marketing-state-city-data";
+import { hojeSaoPaulo } from "../../lib/dataCivil";
 import rawStates from "./brazil-states.geojson?raw";
 import { EMPTY_SALES_MAP, heatIntensity, isSalesMapResponse, resumoMapa, vendasNoCanal, type SalesChannel, type SalesMapPoint, type SalesMapResponse } from "./marketing-sales-map-data";
 import "./marketing-experience.css";
@@ -80,18 +84,19 @@ function PiePanel({data,channel,onChannel,selectedUf,ready,reduce}:{data:SalesMa
 }
 export default function MarketingMappingSales(){
  const reduce=useReducedMotion();const [channel,setChannel]=useState<SalesChannel>("ambos");const [uf,setUf]=useState<string|null>(null);
- const [city,setCity]=useState<SalesMapPoint|null>(null);const [hovered,setHovered]=useState<string|null>(null);
- const [report,setReport]=useState(false);const [detail,setDetail]=useState(false);
+ const presentYear=Number(hojeSaoPaulo().slice(0,4));const [year,setYear]=useState(presentYear);const [modalUf,setModalUf]=useState<string|null>(null);
+ const [city,setCity]=useState<{municipioId:string;nome:string;uf:string}|null>(null);const [hovered,setHovered]=useState<string|null>(null);
+ const [report,setReport]=useState(false);
  const [data,setData]=useState<SalesMapResponse>(EMPTY_SALES_MAP);const [state,setState]=useState<"loading"|"loaded"|"error">("loading");const [error,setError]=useState("");
  const [rev,setRev]=useState(0);
  useEffect(()=>{
   const controller=new AbortController();setState("loading");setError("");
-  fetch("/api/admin/marketing/vendas-mapa",{credentials:"same-origin",cache:"no-store",signal:controller.signal})
-  .then(async response=>{const result:unknown=await response.json();if(!response.ok)throw new Error(typeof result==="object"&&result&&"erro" in result?String(result.erro):"Não foi possível carregar o mapa.");if(!isSalesMapResponse(result))throw new Error("Resposta inválida do serviço de mapeamento.");return result;})
+  fetch("/api/admin/marketing/vendas-mapa?ano="+year,{credentials:"same-origin",cache:"no-store",signal:controller.signal})
+  .then(async response=>{const result:unknown=await response.json();if(!response.ok)throw new Error(typeof result==="object"&&result&&"erro" in result?String(result.erro):"Não foi possível carregar o mapa.");if(!isSalesMapResponse(result)||result.ano!==year)throw new Error("Resposta inválida ou com ano diferente do selecionado.");return result;})
   .then(result=>{if(!controller.signal.aborted){setData(result);setState("loaded");}})
   .catch(e=>{if(!controller.signal.aborted&&e?.name!=="AbortError"){setState("error");setError(e instanceof Error?e.message:"Falha ao consultar os indicadores.");}});
   return()=>controller.abort();
- },[rev]);
+ },[rev,year]);
  useEffect(()=>{if(!report)return;const onKey=(e:KeyboardEvent)=>{if(e.key==="Escape")setReport(false)};window.addEventListener("keydown",onKey);return()=>window.removeEventListener("keydown",onKey)},[report]);
  const ready=data.status==="pronto"&&state==="loaded";
  const sales=useMemo(()=>data.pontos.filter(p=>!uf||p.uf===uf).filter(p=>vendasNoCanal(p,channel)>0),[data.pontos,uf,channel]);
@@ -100,9 +105,13 @@ export default function MarketingMappingSales(){
  const stateName=uf?geometry.find(f=>f.properties.sigla===uf)?.properties.nome:undefined;
  const hoveredName=hovered?geometry.find(f=>f.properties.sigla===hovered)?.properties.nome:null;
  const isSelectedCity=city&&sales.some(p=>p.municipioId===city.municipioId);
- function chooseUf(code:string){setUf(old=>old===code?null:code);setCity(null);setDetail(true);}
+ function chooseUf(code:string){setUf(code);setCity(null);setModalUf(code);}
  function chooseChannel(next:SalesChannel){setChannel(next);setCity(null);}
- const selectCity=(point:SalesMapPoint)=>{setCity(point);setUf(point.uf);setDetail(true);};
+ function changeYear(next:number){if(next<2020||next>presentYear)return;setYear(next);setUf(null);setCity(null);setModalUf(null);}
+ const selectCity=(point:SalesMapPoint)=>{setCity({municipioId:point.municipioId,nome:point.municipio,uf:point.uf});setUf(point.uf);setModalUf(point.uf);};
+ const selectMunicipality=(next:CityWithSales)=>{setCity({municipioId:next.municipioId,nome:next.nome,uf:next.uf});setUf(next.uf);};
+ const closeState=()=>setModalUf(null);
+ function openReport(){setModalUf(null);setReport(true);}
  return <main className="mk mk-v2 mk-geo-page"><div className="mk-shell">
    <header className="mk-compact-nav"><div className="mk-brand"><span className="mk-brand-crest">S.</span><span><b>SRA. LUCK</b><small>MARKETING · INTELIGÊNCIA</small></span></div><span className="mk-compact-nav-middle">Inteligência territorial</span><div className="mk-compact-nav-actions"><a href="/admin/visao-geral"><ArrowLeft size={15}/> Painel</a></div></header>
    <MarketingSectionNav active="vendas"/>
@@ -115,11 +124,18 @@ export default function MarketingMappingSales(){
       <span className="mk-geo-filters-label">MODALIDADE</span>
       {CHANNELS.map(opt=><button key={opt.value} type="button" className={`mk-geo-filter ${channel===opt.value?"active":""} ${opt.value}`} aria-pressed={channel===opt.value} onClick={()=>chooseChannel(opt.value)}>{channel===opt.value&&<Check size={13}/>} {opt.label}</button>)}
     </div>
+    <div className="mk-geo-year" role="group" aria-label="Filtrar contratos por ano de fechamento">
+      <button type="button" onClick={()=>changeYear(year-1)} disabled={year<=2020} aria-label="Ano anterior"><ChevronLeft size={17}/></button>
+      <label><CalendarDays size={15}/><span>FECHAMENTO</span><select aria-label="Ano de fechamento do contrato" value={year} onChange={e=>changeYear(Number(e.target.value))}>
+       {Array.from({length:presentYear-2019},(_,i)=>presentYear-i).map(y=><option key={y} value={y}>{y}</option>)}
+      </select></label>
+      <button type="button" onClick={()=>changeYear(year+1)} disabled={year>=presentYear} aria-label="Próximo ano"><ChevronRight size={17}/></button>
+     </div>
     <div className="mk-geo-command-right"><span className={`mk-geo-data-status ${ready?"has-data":""}`}><span/>{state==="loading"?"Consultando dados":state==="error"?"Consulta indisponível":ready?"Dados disponíveis":"Integração pendente"}</span><button type="button" onClick={()=>setRev(n=>n+1)} aria-label="Atualizar indicadores" title="Atualizar indicadores"><RefreshCw size={16} className={state==="loading"?"mk-geo-spin":""}/></button></div>
    </div>
    <div className="mk-geo-layout">
     <motion.section className="mk-geo-map-card" initial={reduce?false:{opacity:0,scale:.985}} animate={{opacity:1,scale:1}} transition={{duration:.65}} aria-label="Mapa interativo de vendas por estado no Brasil">
-      <div className="mk-geo-map-top"><div><span className="mk-geo-caption">DISTRIBUIÇÃO TERRITORIAL</span><h2>Mapa de calor <span>/ Brasil</span></h2></div><div className="mk-geo-map-top-right"><span className="mk-geo-map-mapnote"><MousePointer2 size={13}/> Selecione um estado</span>{uf&&<button type="button" onClick={()=>{setUf(null);setCity(null);setDetail(false);}}><RotateCcw size={13}/> Ver Brasil</button>}</div></div>
+      <div className="mk-geo-map-top"><div><span className="mk-geo-caption">DISTRIBUIÇÃO TERRITORIAL</span><h2>Mapa de calor <span>/ Brasil</span></h2></div><div className="mk-geo-map-top-right"><span className="mk-geo-map-mapnote"><MousePointer2 size={13}/> Toque em qualquer estado</span>{uf&&<button type="button" onClick={()=>{setUf(null);setCity(null);setModalUf(null);}}><RotateCcw size={13}/> Ver Brasil</button>}</div></div>
       <div className="mk-geo-map-stage">
        <div className="mk-geo-map-fog mk-geo-map-fog-a" aria-hidden="true"/><div className="mk-geo-map-fog mk-geo-map-fog-b" aria-hidden="true"/>
        <svg viewBox="0 0 700 650" className="mk-geo-map-svg" role="group" aria-label="Mapa vetorial dos 26 estados e Distrito Federal, cada estado selecionável">
@@ -142,10 +158,13 @@ export default function MarketingMappingSales(){
        <div className="mk-geo-compass" aria-hidden="true"><Crosshair size={16}/><span>N</span></div>
        <AnimatePresence mode="wait"><motion.div key={city&&isSelectedCity?city.municipioId:uf??"br"} className="mk-geo-selection" initial={reduce?false:{opacity:0,y:10}} animate={{opacity:1,y:0}} exit={reduce?undefined:{opacity:0,y:6}} transition={{duration:.23}}>
         <small>{city&&isSelectedCity?"CIDADE SELECIONADA":uf?"ESTADO SELECIONADO":hoveredName?"LOCALIZAÇÃO":"VISÃO NACIONAL"}</small>
-        <strong>{city&&isSelectedCity?city.municipio+", "+city.uf:stateName??hoveredName??"Todo o Brasil"}</strong>
+        <strong>{city&&isSelectedCity?city.nome+", "+city.uf:stateName??hoveredName??"Todo o Brasil"}</strong>
         <span>{ready?`${cn(stats.filtradas)} contratos · ${stats.cidades} cidades`:"Indicadores ainda não conectados"}</span>
        </motion.div></AnimatePresence>
-       {ready&&uf&&detail&&<button className="mk-geo-detail-close" type="button" onClick={()=>{setUf(null);setCity(null);setDetail(false);}} aria-label="Limpar seleção de estado"><X size={16}/></button>}
+       <AnimatePresence>{modalUf&&<MarketingStateModal key={modalUf} uf={modalUf}
+        estado={geometry.find(x=>x.properties.sigla===modalUf)?.properties.nome??modalUf}
+        ano={year} canal={channel} pontos={data.pontos} pronto={ready} selectedId={city?.municipioId??null}
+        onSelectCity={selectMunicipality} onOpenReport={openReport} onClose={closeState}/>}</AnimatePresence>
       </div>
       <div className="mk-geo-map-bottom"><div className="mk-geo-heat-key"><span>INTENSIDADE</span><i/><span>Baixa</span><span>Alta</span></div><div className="mk-geo-map-source">Malha geográfica derivada do IBGE · calor por município cadastrado</div></div>
       {!ready&&<div className="mk-geo-no-data" role="status"><DatabaseZap size={16}/><span>{state==="error"?error:"As ondas de calor aparecerão nas cidades quando os contratos forem integrados e validados. Nenhuma venda foi simulada."}</span></div>}
@@ -158,6 +177,6 @@ export default function MarketingMappingSales(){
     <div className="mk-geo-mini"><span className="mk-geo-mini-icon"><ShieldCheck size={17}/></span><div><small>CRITÉRIO</small><strong>Uma venda por contrato validado</strong></div></div>
    </div>
    <p className="mk-geo-disclaimer"><CircleHelp size={14}/> Mapa geográfico real, com estados navegáveis. As intensidades, posições municipais e proporções online/presencial dependem de dados reais do CRM/cadastro, ainda não integrados. Não representa uma projeção estatística enquanto não houver histórico suficiente.</p>
-   <AnimatePresence>{report&&<motion.div className="mk-geo-modal-backdrop" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} onMouseDown={e=>{if(e.target===e.currentTarget)setReport(false);}}><motion.section role="dialog" aria-modal="true" aria-labelledby="mk-geo-report-title" className="mk-geo-modal" initial={reduce?false:{y:28,scale:.96,opacity:0}} animate={{y:0,scale:1,opacity:1}} exit={{y:14,opacity:0}} transition={{duration:.26}}><button type="button" aria-label="Fechar relatório" className="mk-geo-modal-close" onClick={()=>setReport(false)}><X size={17}/></button><span className="mk-geo-caption">DOCUMENTAÇÃO DE ORIGEM</span><h2 id="mk-geo-report-title">Relatório de clientes</h2><p>A listagem que alimentará o mapa ficará disponível aqui quando forem validados a cidade, o estado e a modalidade de cada contrato. Atualmente não há registros sincronizados para este relatório.</p><div className="mk-geo-modal-info"><DatabaseZap size={18}/><span>Integração do CRM e classificação de modalidade pendentes; nenhuma listagem fictícia será exibida.</span></div><a href="/admin/clientes" className="mk-geo-modal-anchor">Acessar cadastro operacional <ArrowUpRight size={14}/></a></motion.section></motion.div>}</AnimatePresence>
+   <AnimatePresence>{report&&<MarketingClientsReport key="report" ano={year} canal={channel} uf={uf} onClose={()=>setReport(false)}/>}</AnimatePresence>
  </div></main>;
 }
