@@ -375,7 +375,7 @@ async function alterarEstadoIntegracao(request: Request, env: Env) {
 }
 
 /**
- * Agendador (pg_cron 1x/dia desde a migration_126, ou Vercel Cron): importação do CRM na frequência
+ * Agendador (pg_cron 1x/dia desde a migration_126): importação do CRM na frequência
  * configurada e sincronização da Conta Azul, cada uma só se estiver ligada.
  */
 type BackgroundContext = { waitUntil?: (p: Promise<unknown>) => void };
