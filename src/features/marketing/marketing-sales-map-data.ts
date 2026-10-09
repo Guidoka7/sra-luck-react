@@ -15,6 +15,7 @@ export type SalesMapPoint = {
 };
 export type SalesMapResponse = {
   source: "sra_luck_operacional";
+  ano: number;
   status: "aguardando_integracao" | "pronto";
   atualizadoEm: string | null;
   pontos: SalesMapPoint[];
@@ -24,6 +25,7 @@ export type SalesMapResponse = {
 };
 export const EMPTY_SALES_MAP: SalesMapResponse = {
   source: "sra_luck_operacional",
+  ano: new Date().getFullYear(),
   status: "aguardando_integracao",
   atualizadoEm: null,
   pontos: [],
@@ -36,12 +38,13 @@ const count = (v: unknown): v is number => Number.isSafeInteger(v) && typeof v =
 export function isSalesMapResponse(value: unknown): value is SalesMapResponse {
   if (!value || typeof value !== "object") return false;
   const d=value as Record<string,unknown>;
-  if (d.source!=="sra_luck_operacional" || (d.status!=="pronto" && d.status!=="aguardando_integracao") ||
+  if (d.source!=="sra_luck_operacional" || !Number.isInteger(d.ano) || Number(d.ano)<2020 || Number(d.ano)>2100 || (d.status!=="pronto" && d.status!=="aguardando_integracao") ||
     !Array.isArray(d.pontos) || d.pontos.length>6000 ||
     (d.atualizadoEm!==null && typeof d.atualizadoEm!=="string") ||
     (d.semGeolocalizacao!==null && !count(d.semGeolocalizacao)) ||
     (d.semCanal!==null && !count(d.semCanal))) return false;
   if (d.status==="aguardando_integracao" && d.pontos.length!==0) return false;
+  const ids=new Set<string>();
   return d.pontos.every((p:unknown)=>{
     if (!p || typeof p!=="object") return false;
     const x=p as Record<string,unknown>;
