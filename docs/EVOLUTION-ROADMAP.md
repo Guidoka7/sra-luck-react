@@ -127,7 +127,7 @@ Preservar a experiência de calendário e administração de vagas.
 
 Substituir regra antiga incompatível:
 
-- remover dependência funcional dos 5 dias úteis para a liberação cirúrgica;
+- remover dependências da regra intermediária de "até 90 dias corridos" como prazo de liberação (substituída pela V46, `BUSINESS-RULES.md` §12);
 - usar percentual por parcelas;
 - solicitação de levantamento;
 - prazo de até 5 dias úteis (SLA de revisão financeira, Etapa C — regra separada, mantida);
@@ -135,7 +135,7 @@ Substituir regra antiga incompatível:
 - pagar agora/no dia;
 - termos;
 - quitação;
-- liberação cirúrgica em até 5 dias úteis após termos + quitação; datas escolhíveis a partir da data dos termos + 90 dias;
+- liberação cirúrgica em até 5 dias úteis após termos + quitação (prazo configurável, extensão +1/+3/+5); datas escolhíveis a partir da data dos termos + 90 dias corridos;
 - agenda cirúrgica;
 - cirurgia realizada.
 

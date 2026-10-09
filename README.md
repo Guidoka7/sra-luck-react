@@ -55,8 +55,10 @@ Design, backend, fluxos e regras devem permanecer **maleáveis e fáceis de edit
 - Percentual operacional = **parcelas pagas ÷ total de parcelas**, não valor pago ÷ contrato.
 - O app da cliente preserva como referência as experiências **Minha Agenda** e **Meus Boletos** do PWA.
 - Light/dark mode, configurações e notificações são capacidades permanentes, não descartáveis em redesign.
-- A regra antiga de 5 dias úteis para a liberação cirúrgica é legado quando conflitar com o fluxo novo.
-- Regra atual: após **termos assinados + quitação confirmada** (nenhum isoladamente inicia a janela), a agenda cirúrgica é liberada em até **90 dias corridos** (prazo máximo, não data automática — pode ocorrer antes), de acordo com a política vigente/configurável.
+- Liberação da agenda cirúrgica (regra V46, vigente desde 23/09/2026 — `docs/BUSINESS-RULES.md` §12): a contagem só começa quando existem **termos assinados e quitação confirmada** (nenhum dos dois isoladamente). A agenda é liberada em até **5 dias úteis** a partir do marco mais recente — prazo configurável em `regras_operacionais`, com extensão manual de +1/+3/+5 dias úteis e liberação antecipada pela equipe.
+- Depois de liberada, a cliente só escolhe datas a partir da **data dos termos + 90 dias corridos** (`configuracoes.cirurgia_intervalo_minimo_dias`); antes disso, as datas aparecem como lotadas.
+- O levantamento financeiro (Etapa C) tem prazo próprio de até 5 dias úteis; é outra regra, não confundir com a liberação.
+- "Dia útil" hoje é segunda a sexta, sem feriados (pendência conhecida). A regra intermediária de "até 90 dias corridos" como prazo de liberação (14 a 21/09/2026) foi substituída e não deve ser usada.
 
 ## Comandos principais atuais
 

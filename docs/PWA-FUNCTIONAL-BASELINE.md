@@ -167,7 +167,7 @@ As migrations antigas relacionadas à numeração de parcelas e suspensão regis
 - área de previsão/liberação financeira;
 - remarcações.
 
-A lógica antiga de 5 dias úteis é considerada **obsoleta**: a regra vigente de liberação da agenda cirúrgica é, após quitação + termos (nenhum isoladamente), um prazo máximo de até 90 dias corridos — teto, não data automática.
+A regra vigente de liberação da agenda cirúrgica é a V46 (`BUSINESS-RULES.md` §12): após quitação + termos (nenhum isoladamente), liberação em até 5 dias úteis, e a cliente só escolhe datas a partir da data dos termos + 90 dias corridos. O prazo máximo de "até 90 dias corridos" usado entre 14 e 21/09/2026 está **obsoleto**.
 
 ### Configurações
 
@@ -218,7 +218,7 @@ O evolutivo atual reorganiza e profissionaliza esse ciclo, mas aproveita esses c
 O PWA contém dívida e regras antigas que precisam ser substituídas, entre elas:
 
 - Next.js como runtime principal;
-- regras de 90 dias incompatíveis com o novo processo;
+- regras de prazo de liberação incompatíveis com a V46 (por exemplo, "90 dias corridos após os termos" como data de liberação);
 - nomes/textos que tratam a Sra. Luck como clínica;
 - lógica distribuída em várias camadas;
 - migrations duplicadas/numeração histórica irregular;
