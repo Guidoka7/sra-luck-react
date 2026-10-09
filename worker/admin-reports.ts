@@ -271,16 +271,22 @@ export async function forecastLiberacoes(db: ReturnType<typeof createServiceSupa
 
 export async function adminReports(request: Request, env: Env): Promise<Response | null> {
   const url = new URL(request.url);
-  if (!["/api/admin/agenda-mensal", "/api/admin/clientes-agendamentos", "/api/admin/previsao-liberacoes", "/api/admin/marketing/anual", "/api/admin/marketing/vendas-mapa"].includes(url.pathname)) return null;
+  if (!["/api/admin/agenda-mensal", "/api/admin/clientes-agendamentos", "/api/admin/previsao-liberacoes", "/api/admin/marketing/anual", "/api/admin/marketing/vendas-mapa", "/api/admin/marketing/vendas-relatorio"].includes(url.pathname)) return null;
   if (request.method !== "GET") return null;
   const denied = await auth(request, env);
   if (denied) return denied;
-  // Authorized read-only endpoint. No CRM or registration classification is
-  // enabled until the commercial team's authoritative contract mapping is audited.
-  // "sem dados" must never masquerade as zero real contracts or percentages.
-  if (url.pathname === "/api/admin/marketing/vendas-mapa") {
+  // Both commercial endpoints require the same authorized administrative session.
+  // The year is the year of the VERIFIED CONTRACT CLOSURE, not client.created_at.
+  // Do not infer contract dates or modalities from customer onboarding metadata.
+  if (url.pathname === "/api/admin/marketing/vendas-mapa" || url.pathname === "/api/admin/marketing/vendas-relatorio") {
+    const ano = Number(url.searchParams.get("ano"));
+    if (!Number.isInteger(ano) || ano < 2020 || ano > 2100) return json({ erro: "Ano de fechamento inválido." }, 400);
+    if (url.pathname === "/api/admin/marketing/vendas-relatorio") {
+      return json({ source: "sra_luck_operacional", ano, status: "aguardando_integracao", registros: [], atualizadoEm: null });
+    }
     return json({
       source: "sra_luck_operacional",
+      ano,
       status: "aguardando_integracao",
       atualizadoEm: null,
       pontos: [],
