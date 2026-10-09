@@ -19,7 +19,7 @@ export function MarketingClientsReport({ano,canal,uf,onClose}:{ano:number;canal:
  const [report,setReport]=useState<ReportResponse|null>(null),[status,setStatus]=useState<"loading"|"done"|"error">("loading"),[error,setError]=useState("");
  const [search,setSearch]=useState("");
  useEffect(()=>{
-  const ctrl=new AbortController();
+  const ctrl=new AbortController();setStatus("loading");setReport(null);setError("");
   fetch("/api/admin/marketing/vendas-relatorio?ano="+ano,{credentials:"same-origin",cache:"no-store",signal:ctrl.signal})
   .then(async r=>{const x:unknown=await r.json();if(!r.ok)throw new Error("Não foi possível acessar o relatório autorizado.");if(!valid(x,ano))throw new Error("O relatório retornou formato inválido.");return x;})
   .then(r=>{if(!ctrl.signal.aborted){setReport(r);setStatus("done");}})
