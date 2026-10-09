@@ -91,7 +91,10 @@ export async function carregarContatosDoEspelho(env: Env, deps: {
   const db = deps.db ?? createServiceSupabaseClient(env);
   const relogio = deps.relogio ?? Date.now;
   const prazo = relogio() + (deps.orcamentoMs ?? 150_000);
-  const { data: lida } = await db.from("integracao_catalogos").select("dados").eq("provedor", "rd_station").eq("chave", CHAVE_CARGA).maybeSingle();
+  const { data: lida, error: erroLeitura } = await db.from("integracao_catalogos").select("dados").eq("provedor", "rd_station").eq("chave", CHAVE_CARGA).maybeSingle();
+  // Falha de leitura não é sinônimo de cursor vazio: reiniciar do começo
+  // faria reler contatos e poderia manter a carga inicial eternamente aberta.
+  if (erroLeitura) throw new Error("ESPELHO_CONTATOS_CURSOR_LEITURA_FALHOU");
   const salvo = objectValue((lida as Json | null)?.dados);
   if (salvo.concluidaEm) return { executada: false, concluida: true, lidos: Number(salvo.lidos ?? 0) };
   const { data: trava } = await db.rpc("integracao_tentar_trava", { p_nome: "crm_espelho_contatos", p_segundos: 290 });
@@ -100,7 +103,12 @@ export async function carregarContatosDoEspelho(env: Env, deps: {
     ? salvo as EstadoCarga
     : { desde: null, pagina: 1, noLimite: [], lidos: 0, concluidaEm: null, iniciadaEm: new Date(relogio()).toISOString() };
   const ler = deps.pagina ?? ((d: string | null, p: number, o?: boolean) => paginaContatos(env, d, p, o));
-  const salvar = () => db.from("integracao_catalogos").upsert({ provedor: "rd_station", chave: CHAVE_CARGA, dados: e, atualizado_em: new Date().toISOString() }, { onConflict: "provedor,chave" });
+  const salvar = async () => {
+    const { error } = await db.from("integracao_catalogos").upsert({ provedor: "rd_station", chave: CHAVE_CARGA, dados: e, atualizado_em: new Date().toISOString() }, { onConflict: "provedor,chave" });
+    // PostgREST resolve a promise mesmo em erro HTTP: sem testar error o
+    // progresso parecia gravado e a rodada seguinte recomeçava do mesmo cursor.
+    if (error) throw new Error("ESPELHO_CONTATOS_CURSOR_GRAVACAO_FALHOU");
+  };
   try {
     while (!e.concluidaEm && relogio() < prazo) {
       let pagina: Json[];
