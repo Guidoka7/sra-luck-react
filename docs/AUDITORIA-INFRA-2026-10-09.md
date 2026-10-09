@@ -61,5 +61,26 @@ O README da `main` apresentava a liberação cirúrgica como `até 90 dias corri
 - **Conclusão delimitada:** não é um botão fictício no sentido de não acionar WebAuthn; porém, o registro local, por si só, **não acrescenta controle de autenticação** às rotas nem demonstra proteção de sessão. A promessa textual de camada extra de proteção está desalinhada à implementação observada.
 - **Tratamento recomendado:** implementar cadastro e autenticação WebAuthn de ponta a ponta (desafio gerado e validado no servidor, vinculação ao usuário e exigência de validação ao abrir acesso protegido), ou ocultar/desabilitar a opção com comunicação honesta até sua conclusão. A escolha exige decisão de produto. **Nenhuma alteração funcional foi feita nesta auditoria.**
 
+## Inventário cruzado Vercel–Supabase (09/10/2026)
+**Tarefa de identificação dos projetos de produção:** concluída quanto ao mapeamento de identidade, IDs e vínculos configurados. Não significa que a configuração de cada serviço esteja correta ou que o aplicativo esteja homologado.
+
+- Vercel equipe atual `juntoapp` (ID `team_RWavVqdMISvOcRW0rtqRCFzm`):
+  - React `sra-luck-react`: `prj_MRNwqE9pbedtwPOvGUUDN2wVJbFx`, domínio verificado `sra-luck-react-tan.vercel.app`, deploy de produção `cd3fdc3` com estado `READY`.
+  - Dev Console `sra-luck-dev-console`: `prj_QsrusRrmmUGL46OQE13PY9bgvELi`, domínio verificado `sra-luck-dev-console-eight.vercel.app`, deploy de produção `43f8969` com estado `READY`.
+- Supabase operação `sra-luck-production` (ref `xkoewdrblitvzxqpnvfk`, `sa-east-1`, `ACTIVE_HEALTHY`): variáveis **plain** `SUPABASE_URL` e `VITE_SUPABASE_URL` do projeto React apontam para essa referência. Contagem SQL exata na data: `clientes=6`, `boletos=180`, `agendamentos=5`, `crm_rd_negociacoes=333`, `crm_rd_contatos=654`, `novas_vendas=367`. Entidades do espelho CRM **não** são clientes finais.
+- Supabase exclusivo histórico do Dev Console `sra-luck-dev-console` (ref `grjjatjnbcxksvftoqiv`, `sa-east-1`, `ACTIVE_HEALTHY`): existe, mas **a Vercel atual do Console não aponta para ele em `DEV_SUPABASE_URL`**. Tanto `DEV_SUPABASE_URL` e `DEV_SUPABASE_PROJECT_REF` quanto `SRA_SUPABASE_PROJECT_REF` apontam para a referência `xkoewdrblitvzxqpnvfk`.
+- Dados técnicos `dev_*` presentes nos **dois** bancos, comparados por `count(*)`:
+  - Banco exclusivo Console: `dev_users=1`, `dev_incidents=47`, `dev_metric_snapshots=414`.
+  - Banco operacional Sra. Luck: `dev_users=1`, `dev_incidents=52`, `dev_metric_snapshots=506`.
+- `README.md` e `ARCHITECTURE.md` do Dev Console declaram que sua autenticação e observabilidade usam um Supabase **exclusivo**. A configuração atual não corresponde ao desenho documentado. **Não alterar URLs, chaves ou mover dados até avaliar usuários, sessões, permissões, conflitos de PKs, cron e plano de retorno.**
+- Testes HTTP diretos do ambiente de auditoria continuam inconclusivos por limitações de rede. `READY` é metadado de publicação, não prova funcional de login ou acesso público.
+
+### Próxima correção segura (somente após plano e homologação)
+1. Determinar a fonte de verdade das tabelas `dev_*` (valores atuais divergentes nos dois bancos).
+2. Validar conexão, credenciais e isolamento de cada ambiente sem copiar segredos para relatórios.
+3. Definir plano transacional de migração/rollback e testes de login do Console com usuários de QA.
+4. Executar em preview isolado, com backup verificável, antes de mudar produção.
+5. Verificar inexistência de regressão no React, Console, agendadores e alertas.
+
 ## Estado do checklist
-**Nenhum item amplo do checklist de 22 tarefas foi marcado concluído.** Este documento é apenas evidência de inventário parcial.
+**1/22 concluído:** identificação dos projetos de produção (IDs, contas, endpoints e vínculos verificados, com divergência de isolamento registrada). **21/22 abertos** para correção/homologação específica. O mapeamento não valida operações nem autoriza alterações.
