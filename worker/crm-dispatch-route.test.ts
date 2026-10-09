@@ -26,14 +26,14 @@ describe("proposta isolada de continuação do CRM", () => {
     expect(appRoutes).toContain("await rotinaAgendadaAutorizada(request, env)");
   });
 
-  it("preserva as guardas de integração ativa, progresso e fila", () => {
+  it("preserva ativação do RD, fila e inclui condição de progresso do espelho", () => {
     const body = newFunctionBody(proposedPatch);
     for (const required of [
       "public.integracoes_disparar_fila_rd()",
       "public.integracoes_estado",
       "public.integracoes_config",
-      "crm_importacao_progresso",
-      "v_progresso is null or v_progresso->>'concluidaEm' is not null",
+      "public.integracoes_crm_ha_trabalho()",
+      "if not public.integracoes_crm_ha_trabalho() then",
       "security definer",
       "set search_path = ''",
     ]) expect(body.toLowerCase()).toContain(required.toLowerCase());
@@ -41,6 +41,8 @@ describe("proposta isolada de continuação do CRM", () => {
 
   it("inclui pré-condições contra schema drift e mantém SECURITY DEFINER fechado", () => {
     expect(proposedPatch).toContain("DRIFT:");
+    expect(proposedPatch).toContain("crm_importacao_progresso");
+    expect(proposedPatch).toContain("v_progresso->>''concluidaEm'' is not null");
     expect(proposedPatch).toContain("raise exception 'PATCH_NAO_CONFIRMADO");
     expect(proposedPatch).toContain("revoke all on function public.integracoes_disparar_continuacao_crm()");
     expect(proposedPatch).toContain("from public, anon, authenticated");
