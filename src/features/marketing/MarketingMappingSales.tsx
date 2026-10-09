@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowLeft, ArrowUpRight, Check, CircleHelp, Crosshair, DatabaseZap, FileText, CalendarDays, ChevronLeft, ChevronRight, Globe2, Layers3, MapPin, MousePointer2, RefreshCw, RotateCcw, ShieldCheck, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, CircleHelp, Crosshair, DatabaseZap, FileText, CalendarDays, ChevronLeft, ChevronRight, Globe2, Layers3, MapPin, MousePointer2, RefreshCw, RotateCcw, ShieldCheck, X, Maximize2, Minimize2, FlaskConical, Users } from "lucide-react";
 import { MarketingSectionNav } from "./MarketingSectionNav";
 import { MarketingStateModal } from "./MarketingStateModal";
 import { MarketingClientsReport } from "./MarketingClientsReport";
+import { demoAllowed, demoRequested, demoSalesMap, demoSetUrl, DEMO_CLIENTS } from "./marketing-demo-data";
 import type { CityWithSales } from "./marketing-state-city-data";
 import { hojeSaoPaulo } from "../../lib/dataCivil";
 import rawStates from "./brazil-states.geojson?raw";
@@ -48,7 +49,7 @@ function HeatSpot({point,channel,max,onPick,selected,reduce}:{point:SalesMapPoin
    <circle cx={x} cy={y} r={Math.max(12,radius*.45)} fill="transparent" />
  </motion.g>;
 }
-function PiePanel({data,channel,onChannel,selectedUf,ready,reduce}:{data:SalesMapResponse;channel:SalesChannel;onChannel:(channel:SalesChannel)=>void;selectedUf:string|null;ready:boolean;reduce:boolean|null}) {
+function PiePanel({data,channel,onChannel,selectedUf,ready,reduce,demo}:{data:SalesMapResponse;channel:SalesChannel;onChannel:(channel:SalesChannel)=>void;selectedUf:string|null;ready:boolean;reduce:boolean|null;demo:boolean}) {
  const stats=resumoMapa(data.pontos,"ambos",selectedUf);
  const all=stats.online+stats.presencial;
  const percentageOnline=all?stats.online/all:0;
@@ -79,11 +80,12 @@ function PiePanel({data,channel,onChannel,selectedUf,ready,reduce}:{data:SalesMa
     <span className="mk-geo-legend-dot presencial"/><span><b>Presencial</b><small>Atendimento na unidade</small></span><strong>{ready?cn(stats.presencial):"—"}</strong><em>{presencialPct===null?"—":presencialPct+"%"}</em>
    </button>
   </div>
-  <div className="mk-geo-pie-footer"><span className="mk-geo-signal"/>{ready?"Dados sincronizados de contratos classificados":"Aguardando classificação dos contratos"}</div>
+  <div className="mk-geo-pie-footer"><span className="mk-geo-signal"/>{demo?"Dados exclusivamente fictícios para demonstração":ready?"Dados sincronizados de contratos classificados":"Aguardando classificação dos contratos"}</div>
  </section>;
 }
 export default function MarketingMappingSales(){
  const reduce=useReducedMotion();const [channel,setChannel]=useState<SalesChannel>("ambos");const [uf,setUf]=useState<string|null>(null);
+ const [demo,setDemo]=useState(demoRequested);const [focus,setFocus]=useState(false);
  const presentYear=Number(hojeSaoPaulo().slice(0,4));const [year,setYear]=useState(presentYear);const [modalUf,setModalUf]=useState<string|null>(null);
  const [city,setCity]=useState<{municipioId:string;nome:string;uf:string}|null>(null);const [hovered,setHovered]=useState<string|null>(null);
  const [report,setReport]=useState(false);
@@ -91,14 +93,22 @@ export default function MarketingMappingSales(){
  const [rev,setRev]=useState(0);
  useEffect(()=>{
   const controller=new AbortController();setState("loading");setError("");setData({...EMPTY_SALES_MAP,ano:year});
+  if(demo){setData(demoSalesMap(year));setState("loaded");return ()=>controller.abort();}
   fetch("/api/admin/marketing/vendas-mapa?ano="+year,{credentials:"same-origin",cache:"no-store",signal:controller.signal})
   .then(async response=>{const result:unknown=await response.json();if(!response.ok)throw new Error(typeof result==="object"&&result&&"erro" in result?String(result.erro):"Não foi possível carregar o mapa.");if(!isSalesMapResponse(result)||result.ano!==year)throw new Error("Resposta inválida ou com ano diferente do selecionado.");return result;})
   .then(result=>{if(!controller.signal.aborted){setData(result);setState("loaded");}})
   .catch(e=>{if(!controller.signal.aborted&&e?.name!=="AbortError"){setState("error");setError(e instanceof Error?e.message:"Falha ao consultar os indicadores.");}});
   return()=>controller.abort();
- },[rev,year]);
+ },[rev,year,demo]);
  useEffect(()=>{if(!report)return;const onKey=(e:KeyboardEvent)=>{if(e.key==="Escape")setReport(false)};window.addEventListener("keydown",onKey);return()=>window.removeEventListener("keydown",onKey)},[report]);
  const ready=data.status==="pronto"&&state==="loaded";
+ useEffect(()=>{
+  if(!focus)return;
+  const prev=document.body.style.overflow;document.body.style.overflow="hidden";
+  const key=(e:KeyboardEvent)=>{if(e.key==="Escape"&&!modalUf&&!report)setFocus(false);};
+  window.addEventListener("keydown",key);
+  return()=>{document.body.style.overflow=prev;window.removeEventListener("keydown",key);};
+ },[focus,modalUf,report]);
  const sales=useMemo(()=>data.pontos.filter(p=>!uf||p.uf===uf).filter(p=>vendasNoCanal(p,channel)>0),[data.pontos,uf,channel]);
  const max=useMemo(()=>Math.max(0,...sales.map(p=>vendasNoCanal(p,channel))),[sales,channel]);
  const stats=useMemo(()=>resumoMapa(data.pontos,channel,uf),[data.pontos,channel,uf]);
@@ -112,12 +122,18 @@ export default function MarketingMappingSales(){
  const selectMunicipality=(next:CityWithSales)=>{setCity({municipioId:next.municipioId,nome:next.nome,uf:next.uf});setUf(next.uf);};
  const closeState=()=>setModalUf(null);
  function openReport(){setModalUf(null);setReport(true);}
- return <main className="mk mk-v2 mk-geo-page"><div className="mk-shell">
+ function toggleDemo(){
+  if(!demoAllowed())return;
+  const next=!demo;demoSetUrl(next);setDemo(next);setUf(null);setCity(null);setModalUf(null);setReport(false);
+ }
+ return <main className={`mk mk-v2 mk-geo-page ${focus?"mk-geo-focus-active":""} ${demo?"mk-geo-demo-active":""}`}><div className="mk-shell">
    <header className="mk-compact-nav"><div className="mk-brand"><span className="mk-brand-crest">S.</span><span><b>SRA. LUCK</b><small>MARKETING · INTELIGÊNCIA</small></span></div><span className="mk-compact-nav-middle">Inteligência territorial</span><div className="mk-compact-nav-actions"><a href="/admin/visao-geral"><ArrowLeft size={15}/> Painel</a></div></header>
    <MarketingSectionNav active="vendas"/>
+   {demo&&<div className="mk-geo-demo-banner"><FlaskConical size={16}/><span>DEMONSTRAÇÃO FICTÍCIA · {DEMO_CLIENTS.length} clientes, 27 unidades federativas. Os totais abaixo não são vendas reais.</span><a href="/admin/clientes?demo=1">Clientes & contratos de teste <ArrowUpRight size={13}/></a></div>}
    <motion.header className="mk-geo-head" initial={reduce?false:{opacity:0,y:14}} animate={{opacity:1,y:0}} transition={{duration:.5}}>
       <div><span className="mk-kicker"><Globe2 size={13}/> INTELIGÊNCIA GEOGRÁFICA · BRASIL</span><h1>Onde as vendas <span>acontecem.</span></h1><p>Explore a distribuição dos contratos por cidade e entenda o alcance territorial da Sra. Luck.</p></div>
-      <div className="mk-geo-head-actions"><button type="button" className="mk-geo-report-link" onClick={()=>setReport(true)}><FileText size={14}/> Relatório de clientes <ArrowUpRight size={13}/></button></div>
+      <div className="mk-geo-head-actions">{demoAllowed()&&<button type="button" className="mk-geo-demo-toggle" aria-pressed={demo} onClick={toggleDemo}><FlaskConical size={14}/>{demo?"Sair da demonstração":"Testar com 162 clientes"}</button>}
+      <button type="button" className="mk-geo-report-link" onClick={()=>setReport(true)}><FileText size={14}/> Relatório de clientes <ArrowUpRight size={13}/></button></div>
    </motion.header>
    <div className="mk-geo-command">
     <div className="mk-geo-filters" role="group" aria-label="Filtrar modalidade de contratação">
@@ -135,7 +151,15 @@ export default function MarketingMappingSales(){
    </div>
    <div className="mk-geo-layout">
     <motion.section className="mk-geo-map-card" initial={reduce?false:{opacity:0,scale:.985}} animate={{opacity:1,scale:1}} transition={{duration:.65}} aria-label="Mapa interativo de vendas por estado no Brasil">
-      <div className="mk-geo-map-top"><div><span className="mk-geo-caption">DISTRIBUIÇÃO TERRITORIAL</span><h2>Mapa de calor <span>/ Brasil</span></h2></div><div className="mk-geo-map-top-right"><span className="mk-geo-map-mapnote"><MousePointer2 size={13}/> Toque em qualquer estado</span>{uf&&<button type="button" onClick={()=>{setUf(null);setCity(null);setModalUf(null);}}><RotateCcw size={13}/> Ver Brasil</button>}</div></div>
+      <div className="mk-geo-map-top"><div><span className="mk-geo-caption">DISTRIBUIÇÃO TERRITORIAL</span><h2>Mapa de calor <span>/ Brasil</span></h2></div><div className="mk-geo-map-top-right">
+      <button type="button" className="mk-geo-focus-btn" onClick={()=>setFocus(f=>!f)} aria-label={focus?"Sair do modo foco do mapa":"Ampliar mapa em modo foco"} title={focus?"Reduzir mapa":"Modo foco"}>{focus?<Minimize2 size={15}/>:<Maximize2 size={15}/>}<span>{focus?"Sair do foco":"Modo foco"}</span></button>
+      <span className="mk-geo-map-mapnote"><MousePointer2 size={13}/> Toque em qualquer estado</span>{uf&&<button type="button" onClick={()=>{setUf(null);setCity(null);setModalUf(null);}}><RotateCcw size={13}/> Ver Brasil</button>}</div></div>
+      {focus&&<div className="mk-geo-focus-tools">
+       <span><b>{demo?"DEMONSTRAÇÃO":"MAPEAMENTO"}</b> · Contratos fechados em</span>
+       <select aria-label="Ano no modo foco" value={year} onChange={e=>changeYear(Number(e.target.value))}>{Array.from({length:presentYear-2019},(_,i)=>presentYear-i).map(y=><option key={y} value={y}>{y}</option>)}</select>
+       <div role="group" aria-label="Modalidade no modo foco">{CHANNELS.map(opt=><button key={opt.value} type="button" onClick={()=>chooseChannel(opt.value)} aria-pressed={channel===opt.value} className={channel===opt.value?"is-on":""}>{opt.label}</button>)}</div>
+       {demo&&<a href="/admin/clientes?demo=1"><Users size={13}/> Clientes fictícias</a>}
+      </div>}
       <div className="mk-geo-map-stage">
        <div className="mk-geo-map-fog mk-geo-map-fog-a" aria-hidden="true"/><div className="mk-geo-map-fog mk-geo-map-fog-b" aria-hidden="true"/>
        <svg viewBox="0 0 700 650" className="mk-geo-map-svg" role="group" aria-label="Mapa vetorial dos 26 estados e Distrito Federal, cada estado selecionável">
@@ -169,14 +193,14 @@ export default function MarketingMappingSales(){
       <div className="mk-geo-map-bottom"><div className="mk-geo-heat-key"><span>INTENSIDADE</span><i/><span>Baixa</span><span>Alta</span></div><div className="mk-geo-map-source">Malha geográfica derivada do IBGE · calor por município cadastrado</div></div>
       {!ready&&<div className="mk-geo-no-data" role="status"><DatabaseZap size={16}/><span>{state==="error"?error:"As ondas de calor aparecerão nas cidades quando os contratos forem integrados e validados. Nenhuma venda foi simulada."}</span></div>}
     </motion.section>
-    <PiePanel data={data} channel={channel} onChannel={chooseChannel} selectedUf={uf} ready={ready} reduce={reduce}/>
+    <PiePanel data={data} channel={channel} onChannel={chooseChannel} selectedUf={uf} ready={ready} reduce={reduce} demo={demo}/>
    </div>
    <div className="mk-geo-lower">
     <div className="mk-geo-mini"><span className="mk-geo-mini-icon"><MapPin size={17}/></span><div><small>COBERTURA GEOGRÁFICA</small><strong>{ready?`${stats.cidades} cidades com vendas`:"Aguardando dados de localização"}</strong></div></div>
     <div className="mk-geo-mini"><span className="mk-geo-mini-icon"><Globe2 size={17}/></span><div><small>CONTRATOS MAPEADOS</small><strong>{ready?cn(stats.filtradas)+" na seleção":"Ainda não contabilizados"}</strong></div></div>
     <div className="mk-geo-mini"><span className="mk-geo-mini-icon"><ShieldCheck size={17}/></span><div><small>CRITÉRIO</small><strong>Uma venda por contrato validado</strong></div></div>
    </div>
-   <p className="mk-geo-disclaimer"><CircleHelp size={14}/> Mapa geográfico real, com estados navegáveis. As intensidades, posições municipais e proporções online/presencial dependem de dados reais do CRM/cadastro, ainda não integrados. Não representa uma projeção estatística enquanto não houver histórico suficiente.</p>
-   <AnimatePresence>{report&&<MarketingClientsReport key="report" ano={year} canal={channel} uf={uf} onClose={()=>setReport(false)}/>}</AnimatePresence>
+   <p className="mk-geo-disclaimer"><CircleHelp size={14}/>{demo?"Modo demonstração: 162 contratos e clientes inteiramente fictícios compartilhados com o cadastro de teste, o gráfico e o relatório. Nenhuma informação é gravada no Supabase/CRM.":"Mapa geográfico real, com estados navegáveis. As intensidades, posições municipais e proporções online/presencial dependem de dados reais do CRM/cadastro, ainda não integrados. Não representa uma projeção estatística enquanto não houver histórico suficiente."}</p>
+   <AnimatePresence>{report&&<MarketingClientsReport key="report" ano={year} canal={channel} uf={uf} demo={demo} onClose={()=>setReport(false)}/>}</AnimatePresence>
  </div></main>;
 }
