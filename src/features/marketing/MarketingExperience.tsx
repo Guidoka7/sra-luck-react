@@ -23,7 +23,6 @@ const SERIES=[
  {id:"cirurgia" as const,label:"Cirurgias agendadas",short:"Cirurgias",unit:"clientes",note:"Datas cirúrgicas registradas"}
 ];
 const metric=(m:MarketingMonth,id:Metric)=>id==="entrada"?m.recebimentosPrevistos:id==="solicitacao"?m.solicitacoesPrevistas:m.cirurgiasAgendadas;
-function stateOf(m:MarketingMonth){return m.recebimentosPrevistos>0||m.solicitacoesPrevistas>0||m.cirurgiasAgendadas>0;}
 function CsvButton({month,tab}:{month:MarketingMonth;tab:Tab}){
  function download(){
   const headers=tab==="recebimentos"?["Cliente","Parcela","Data","Situação","Valor"]:tab==="solicitacoes"?["Cliente","Plano","Pagas","Mínimo","Data prevista","Risco"]:["Cliente","Data cirúrgica","Status"];
@@ -137,6 +136,7 @@ export default function MarketingExperience(){
       <div className="mk-month-grid">{months.map((m,i)=><MonthCard key={m.mes} m={m} i={i} active={month===i} maxes={maxes} onPick={()=>pick(i)}/>)}</div>
      </section>
      {months[month]&&<MonthDetails month={months[month]} index={month}/>}
+     <div className="mk-coverage"><Info size={14}/> Esta visão usa a carteira cadastrada no aplicativo ({data.coverage.clientes} clientes e {data.coverage.boletos} parcelas). Clientes que estão somente no RD Station ainda não entram nesta previsão.</div>
      <Chart months={months} onPick={pick} active={month}/>
      <footer className="mk-footer"><div><ShieldCheck size={18}/><span>Fonte: sistema operacional Sra. Luck · leitura protegida</span></div><span>Atualizado: {new Date(data.geradoEm).toLocaleString("pt-BR")}</span></footer>
      {(data.coverage.regraDiferente>0||data.coverage.semRegra>0)&&<div className="mk-caveat" role="note">Atenção: {data.coverage.regraDiferente} contrato(s) com percentual personalizado e {data.coverage.semRegra} sem regra não entram na projeção de elegibilidade até validação do cálculo aplicável.</div>}
