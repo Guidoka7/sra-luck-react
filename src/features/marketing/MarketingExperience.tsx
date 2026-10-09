@@ -4,6 +4,7 @@ import { ArrowLeft, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Circl
 import type { MarketingAnnualData,MarketingMonth } from "../../../worker/marketing-annual";
 import { calendarDays,localTodayBR,WEEKDAYS,type CalendarDay } from "./marketing-calendar";
 import { monthlyReceiptProjection, type ReceiptStatus } from "./marketing-projection";
+import { monthlyEligibility,monthlySurgeryFinance } from "./marketing-context-charts";
 import "./marketing-experience.css";
 
 const MONTHS=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
@@ -13,14 +14,16 @@ const money=(n:number)=>BRL.format(n);
 const shortMoney=(n:number)=>n>=1000000?"R$ "+(n/1000000).toLocaleString("pt-BR",{maximumFractionDigits:1})+" mi":n>=1000?"R$ "+(n/1000).toLocaleString("pt-BR",{maximumFractionDigits:1})+" mil":money(n);
 const dateBr=(d:string)=>d.slice(8,10)+"/"+d.slice(5,7)+"/"+d.slice(0,4);
 type Tab="recebimentos"|"solicitacoes"|"cirurgias";
+type SurgeryFilter="pendente"|"paga";
+type EligibilityFilter="no_ritmo"|"em_risco";
 const tabs:{id:Tab;name:string}[]=[{id:"recebimentos",name:"Entradas"},{id:"solicitacoes",name:"Elegibilidade"},{id:"cirurgias",name:"Cirurgias"}];
 const active=(d:CalendarDay)=>d.receiptCount+d.confirmedCount+d.overdueCount+d.eligibleCount+d.surgeriesCount>0;
-function exportCsv(month:MarketingMonth,tab:Tab,query:string,receiptFilter:ReceiptStatus|null){
+function exportCsv(month:MarketingMonth,tab:Tab,query:string,receiptFilter:ReceiptStatus|null,surgeryFilter:SurgeryFilter|null,eligibilityFilter:EligibilityFilter|null){
  const headers=tab==="recebimentos"?["Cliente","Parcela","Data","Situação","Valor"]:tab==="solicitacoes"?["Cliente","Plano","Pagas","Mínimo","Data prevista","Risco"]:["Cliente","Data cirúrgica","Status","Carta de crédito","Liberação"];
  const matches=(x:{cliente:string})=>x.cliente.toLocaleLowerCase("pt-BR").includes(query.toLocaleLowerCase("pt-BR"));
  const entries=tab==="recebimentos"?month.recebimentos.filter(x=>matches(x)&&(!receiptFilter||x.situacao===receiptFilter)).map(x=>[x.cliente,x.parcela,x.data,x.situacao,x.valor]):
-  tab==="solicitacoes"?month.solicitacoes.filter(matches).map(x=>[x.cliente,x.plano,x.parcelasPagas,x.parcelasNecessarias,x.data,x.situacao]):
-  month.cirurgias.filter(matches).map(x=>[x.cliente,x.data,x.status,x.valorCartaCredito??"Sem valor confirmado",x.pagamentoConfirmado?"Já paga":"A liberar"]);
+  tab==="solicitacoes"?month.solicitacoes.filter(x=>matches(x)&&(!eligibilityFilter||x.situacao===eligibilityFilter)).map(x=>[x.cliente,x.plano,x.parcelasPagas,x.parcelasNecessarias,x.data,x.situacao]):
+  month.cirurgias.filter(x=>matches(x)&&(!surgeryFilter||(surgeryFilter==="paga"?x.pagamentoConfirmado:!x.pagamentoConfirmado))).map(x=>[x.cliente,x.data,x.status,x.valorCartaCredito??"Sem valor confirmado",x.pagamentoConfirmado?"Já paga":"A liberar"]);
  const safe=(v:unknown)=>'"'+String(v??"").replace(/^\s*[=+\-@]/,m=>"'"+m).replaceAll('"','""')+'"';
  const csv="\uFEFF"+[headers,...entries].map(row=>row.map(safe).join(";")).join("\r\n");
  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
@@ -48,9 +51,13 @@ function MiniMonth({m,index,onOpen,today}:{m:MarketingMonth;index:number;onOpen:
   <span className="mk-mini-bottom">{events} {events===1?"dia com movimento":"dias com movimento"} <ChevronRight size={13}/></span>
  </motion.button>;
 }
-function MonthRecords({m,tab,query,filter}:{m:MarketingMonth;tab:Tab;query:string;filter:ReceiptStatus|null}){
+function MonthRecords({m,tab,query,filter,surgeryFilter,eligibilityFilter}:{m:MarketingMonth;tab:Tab;query:string;filter:ReceiptStatus|null;surgeryFilter:SurgeryFilter|null;eligibilityFilter:EligibilityFilter|null}){
  const rows=(tab==="recebimentos"?m.recebimentos:tab==="solicitacoes"?m.solicitacoes:m.cirurgias)
- .filter(r=>(tab!=="recebimentos"||!filter||(r as MarketingMonth["recebimentos"][number]).situacao===filter)&&r.cliente.toLocaleLowerCase("pt-BR").includes(query.toLocaleLowerCase("pt-BR")));
+ .filter(r=>
+   (tab!=="recebimentos"||!filter||(r as MarketingMonth["recebimentos"][number]).situacao===filter)
+   &&(tab!=="cirurgias"||!surgeryFilter||((r as MarketingMonth["cirurgias"][number]).pagamentoConfirmado===(surgeryFilter==="paga")))
+   &&(tab!=="solicitacoes"||!eligibilityFilter||(r as MarketingMonth["solicitacoes"][number]).situacao===eligibilityFilter)
+   &&r.cliente.toLocaleLowerCase("pt-BR").includes(query.toLocaleLowerCase("pt-BR")));
  return <div className="mk-month-list-records" role="tabpanel" aria-label="Registros deste mês">
   {rows.length===0?<div className="mk-list-empty"><CircleHelp size={23}/><strong>Nenhum registro encontrado.</strong><small>Selecione outra categoria ou ajuste os filtros.</small></div>:
   rows.map((r,i)=>{
@@ -98,9 +105,13 @@ function MonthFocus({m,index,onBack,onMove,reduce}:{m:MarketingMonth;index:numbe
  const [tab,setTab]=useState<Tab>("recebimentos");
  const [query,setQuery]=useState("");
  const [filter,setFilter]=useState<ReceiptStatus|null>(null);
+ const [surgeryFilter,setSurgeryFilter]=useState<SurgeryFilter|null>(null);
+ const [eligibilityFilter,setEligibilityFilter]=useState<EligibilityFilter|null>(null);
  const counts={recebimentos:m.recebimentos.length,solicitacoes:m.solicitacoes.length,cirurgias:m.cirurgias.length};
- const changeTab=(newTab:Tab)=>{setTab(newTab);setFilter(null);};
- const changeFilter=(s:ReceiptStatus)=>{setTab("recebimentos");setFilter(old=>old===s?null:s);};
+ const changeTab=(newTab:Tab)=>{setTab(newTab);setFilter(null);setSurgeryFilter(null);setEligibilityFilter(null);};
+ const changeFilter=(s:ReceiptStatus)=>{setTab("recebimentos");setSurgeryFilter(null);setEligibilityFilter(null);setFilter(old=>old===s?null:s);};
+ const selectSurgery=(s:SurgeryFilter)=>{setTab("cirurgias");setFilter(null);setEligibilityFilter(null);setSurgeryFilter(old=>old===s?null:s);};
+ const selectEligibility=(s:EligibilityFilter)=>{setTab("solicitacoes");setFilter(null);setSurgeryFilter(null);setEligibilityFilter(old=>old===s?null:s);};
  return <motion.section layoutId={"mk-month-"+m.mes} className="mk-month-focus mk-month-summary" aria-label={"Resumo e projeção de "+MONTHS[index]+" de "+m.mes.slice(0,4)}>
   <div className="mk-focus-top"><div className="mk-focus-left"><button type="button" className="mk-back-year" onClick={onBack}><ArrowLeft size={17}/> Ano completo</button><span className="mk-focus-line"/><h2>{MONTHS[index]} <small>{m.mes.slice(0,4)}</small></h2></div><div className="mk-switch-month"><button type="button" onClick={()=>onMove(-1)} aria-label="Mês anterior"><ChevronLeft size={19}/></button><span>{SHORT[index]} {m.mes.slice(0,4)}</span><button type="button" onClick={()=>onMove(1)} aria-label="Próximo mês"><ChevronRight size={19}/></button></div></div>
   <div className="mk-cashflow-row">
@@ -114,12 +125,20 @@ function MonthFocus({m,index,onBack,onMove,reduce}:{m:MarketingMonth;index:numbe
     <div className="mk-category-buttons" role="tablist" aria-label="Categoria de registro">
      {tabs.map(t=><button type="button" role="tab" key={t.id} aria-selected={tab===t.id} className={tab===t.id?"mk-active":""} onClick={()=>changeTab(t.id)}>{t.name} <span>{counts[t.id]}</span></button>)}
     </div>
-    <div className="mk-search-export"><label><Search size={15}/><input placeholder="Buscar cliente" aria-label="Buscar cliente" value={query} onChange={e=>setQuery(e.target.value)}/></label><button type="button" title="Exportar os registros filtrados para CSV" aria-label="Exportar CSV" onClick={()=>exportCsv(m,tab,query,filter)}><Download size={16}/> <span>CSV</span></button></div>
+    <div className="mk-search-export"><label><Search size={15}/><input placeholder="Buscar cliente" aria-label="Buscar cliente" value={query} onChange={e=>setQuery(e.target.value)}/></label><button type="button" title="Exportar os registros filtrados para CSV" aria-label="Exportar CSV" onClick={()=>exportCsv(m,tab,query,filter,surgeryFilter,eligibilityFilter)}><Download size={16}/> <span>CSV</span></button></div>
     {filter&&tab==="recebimentos"&&<button type="button" className="mk-active-receipt-filter" onClick={()=>setFilter(null)}>Filtro: {filter==="confirmado"?"recebidos":filter==="vencido"?"vencidos":"a receber"} <span>× Limpar</span></button>}
-    <AnimatePresence mode="wait" initial={false}><motion.div key={tab+filter} initial={reduce?false:{opacity:0,y:7}} animate={{opacity:1,y:0}} exit={reduce?undefined:{opacity:0,y:-7}} transition={{duration:.17}} className="mk-scroll-list"><MonthRecords m={m} tab={tab} query={query} filter={filter}/></motion.div></AnimatePresence>
+    {surgeryFilter&&tab==="cirurgias"&&<button type="button" className="mk-active-receipt-filter" onClick={()=>setSurgeryFilter(null)}>Cirurgias: {surgeryFilter==="paga"?"carta já paga":"liberação pendente"} <span>× Limpar</span></button>}
+    {eligibilityFilter&&tab==="solicitacoes"&&<button type="button" className="mk-active-receipt-filter" onClick={()=>setEligibilityFilter(null)}>Elegibilidade: {eligibilityFilter==="em_risco"?"em risco":"no cronograma"} <span>× Limpar</span></button>}
+    <AnimatePresence mode="wait" initial={false}><motion.div key={tab+filter+surgeryFilter+eligibilityFilter} initial={reduce?false:{opacity:0,y:7}} animate={{opacity:1,y:0}} exit={reduce?undefined:{opacity:0,y:-7}} transition={{duration:.17}} className="mk-scroll-list"><MonthRecords m={m} tab={tab} query={query} filter={filter} surgeryFilter={surgeryFilter} eligibilityFilter={eligibilityFilter}/></motion.div></AnimatePresence>
     <p className="mk-panel-disclaimer"><ShieldCheck size={14}/> Uma cliente elegível ainda precisa solicitar a liberação; cirurgia agendada não comprova repasse.</p>
    </section>
-   <ReceiptDonut m={m} filter={filter} onPick={changeFilter} reduce={reduce}/>
+   <AnimatePresence mode="wait" initial={false}>
+    <motion.div key={tab} className="mk-context-panel" initial={reduce?false:{opacity:0,x:22,scale:.985}} animate={{opacity:1,x:0,scale:1}} exit={reduce?undefined:{opacity:0,x:-15,scale:.985}} transition={{duration:.28,ease:[.22,.7,.25,1]}}>
+      {tab==="recebimentos"?<ReceiptDonut m={m} filter={filter} onPick={changeFilter} reduce={reduce}/>:
+      tab==="cirurgias"?<SurgeryCompare m={m} reduce={reduce} selected={surgeryFilter} onSurgeryPick={selectSurgery} onReceiptPick={()=>changeFilter("confirmado")}/>:
+      <EligibilityCompare m={m} reduce={reduce} selected={eligibilityFilter} onPick={selectEligibility}/>}
+    </motion.div>
+   </AnimatePresence>
   </div>
  </motion.section>;
 }
