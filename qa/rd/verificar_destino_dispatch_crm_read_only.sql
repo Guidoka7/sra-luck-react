@@ -20,6 +20,16 @@ with defs as (
 select
  (select def like '%scheduler_dispatch(''/api/cron/integracoes'')%' from defs) as uses_generic_endpoint,
  (select def like '%scheduler_dispatch(''/api/cron/integracoes/crm'')%' from defs) as uses_dedicated_crm_endpoint,
+ (select def like '%perform public.integracoes_disparar_fila_rd();%' from defs) as queue_guard_present,
+ (select def like '%sra_internal.scheduler_check();%' from defs) as scheduler_check_present,
+ (select def like '%v_progresso->>''concluidaEm'' is not null%' from defs) as legacy_sales_only_guard,
+ (select def like '%public.integracoes_crm_ha_trabalho()%' from defs) as comprehensive_work_guard,
+ public.integracoes_crm_ha_trabalho() as current_work_pending,
+ (select dados->>'concluidaEm' is null
+  from public.integracao_catalogos
+  where provedor='rd_station' and chave='crm_importacao_progresso') as sales_import_pending,
+ (select dados->>'concluidaEm' from public.integracao_catalogos
+  where provedor='rd_station' and chave='crm_contagens') as mirror_last_completed_at,
  (select not has_function_privilege('anon','public.integracoes_disparar_continuacao_crm()','EXECUTE')) as anon_cannot_call_function,
  (select not has_function_privilege('authenticated','public.integracoes_disparar_continuacao_crm()','EXECUTE')) as authenticated_cannot_call_function,
  (select enabled from cfg) as import_enabled,
