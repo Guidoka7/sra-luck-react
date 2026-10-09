@@ -1,47 +1,163 @@
-import { motion, useReducedMotion } from "framer-motion";
-import { ArrowLeft, ArrowUpRight, BarChart3, ChartNoAxesCombined, ChevronRight, GitBranch, Info, MapPinned, ShieldCheck, Target, Users } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { ArrowLeft, ArrowUpRight, Check, CircleHelp, Crosshair, DatabaseZap, FileText, Globe2, Layers3, MapPin, MousePointer2, RefreshCw, RotateCcw, ShieldCheck, X } from "lucide-react";
 import { MarketingSectionNav } from "./MarketingSectionNav";
+import rawStates from "./brazil-states.geojson?raw";
+import { EMPTY_SALES_MAP, heatIntensity, isSalesMapResponse, resumoMapa, vendasNoCanal, type SalesChannel, type SalesMapPoint, type SalesMapResponse } from "./marketing-sales-map-data";
 import "./marketing-experience.css";
 import "./marketing-mapping-sales.css";
 
-const cards=[
- {title:"Mapeamento de origem",eyebrow:"AQUISIÇÃO",Icon:MapPinned,
-  description:"Identificação dos canais que geram os leads, com priorização dos campos Fonte e Campanha.",
-  fields:["Fonte","Campanha","Origem registrada"]},
- {title:"Jornada comercial",eyebrow:"FUNIL",Icon:GitBranch,
-  description:"Acompanhamento das etapas de atendimento, agendamento e evolução até a venda.",
-  fields:["SDR responsável","Reuniões","Etapa do funil"]},
- {title:"Vendas e conversão",eyebrow:"RESULTADOS",Icon:Target,
-  description:"Leitura das vendas por período, canal e responsável, após validar a definição e origem dos dados.",
-  fields:["Vendedora","Venda","Conversão"]},
-];
-const journey=["Novo lead","Tentando contato","Reunião agendada","Reunião realizada","Venda"];
+type StateGeometry = { type:"Polygon"|"MultiPolygon"; coordinates:number[][][]|number[][][][] };
+type StateFeature = { type:"Feature"; properties:{nome:string;sigla:string;cd_geocuf:string}; geometry: StateGeometry };
+const states=(JSON.parse(rawStates) as {features:StateFeature[]}).features;
+const UF_CENTER: Record<string,[number,number]> = {
+ AC:[-70.3,-9.5],AL:[-36.64,-9.82],AM:[-64.2,-4.2],AP:[-51.7,1.05],BA:[-41.8,-12.7],
+ CE:[-39.4,-5.36],DF:[-47.9,-15.7],ES:[-40.8,-19.45],GO:[-49.35,-16.0],MA:[-45.4,-5.3],
+ MG:[-44.4,-18.52],MS:[-54.6,-20.9],MT:[-56.4,-12.75],PA:[-52.8,-3.65],PB:[-36.9,-7.13],
+ PE:[-38.9,-8.42],PI:[-42.6,-7.4],PR:[-51.2,-24.6],RJ:[-42.35,-22.6],RN:[-36.15,-5.63],
+ RO:[-63.1,-10.8],RR:[-61.35,2.04],RS:[-53.15,-29.7],SC:[-50.45,-27.14],SE:[-37.33,-10.55],
+ SP:[-48.45,-22.52],TO:[-48.4,-10.16],
+};
+const project=(lon:number,lat:number):[number,number]=>[45+(lon+74)*14.45,29+(5.35-lat)*14.45];
+function shape(f:StateFeature){
+ const polygons=f.geometry.type==="Polygon"?[f.geometry.coordinates as number[][][]]:f.geometry.coordinates as number[][][][];
+ return polygons.map(poly=>poly.map(ring=>ring.map(([lon,lat],i)=>{const [x,y]=project(lon,lat);return `${i?"L":"M"}${x.toFixed(1)},${y.toFixed(1)}`;}).join("")+"Z").join("")).join("");
+}
+const geometry=states.map(f=>({...f,path:shape(f)}));
+const cn=(v:number)=>v.toLocaleString("pt-BR");
+const CHANNELS:{value:SalesChannel;label:string}[]=[{value:"ambos",label:"Ambos"},{value:"online",label:"Online"},{value:"presencial",label:"Presencial"}];
+function pieSlice(from:number,to:number,centre=113,radius=83) {
+ if(to-from>=.999999)return `M ${centre} ${centre-radius} A ${radius} ${radius} 0 1 1 ${centre} ${centre+radius} A ${radius} ${radius} 0 1 1 ${centre} ${centre-radius} Z`;
+ const p=(t:number)=>{const a=t*2*Math.PI-Math.PI/2;return [centre+radius*Math.cos(a),centre+radius*Math.sin(a)]};
+ const a=p(from),b=p(to);
+ return `M ${centre} ${centre} L ${a[0]} ${a[1]} A ${radius} ${radius} 0 ${to-from>.5?1:0} 1 ${b[0]} ${b[1]} Z`;
+}
+function HeatSpot({point,channel,max,onPick,selected,reduce}:{point:SalesMapPoint;channel:SalesChannel;max:number;onPick:()=>void;selected:boolean;reduce:boolean|null}) {
+ const value=vendasNoCanal(point,channel); const intensity=heatIntensity(value,max);
+ const [x,y]=project(point.longitude,point.latitude);
+ if(!intensity)return null;
+ const radius=18+intensity*32;
+ return <motion.g className="mk-geo-heatspot" style={{cursor:"pointer"}} initial={reduce?false:{opacity:0,scale:.7}} animate={{opacity:1,scale:1}} transition={{duration:.7}} onClick={e=>{e.stopPropagation();onPick();}} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onPick();}}} aria-label={`${point.municipio}, ${point.uf}: ${cn(value)} contratos`}>
+   <circle cx={x} cy={y} r={radius} fill={channel==="presencial"?"url(#mk-heat-peach)":channel==="online"?"url(#mk-heat-violet)":"url(#mk-heat-both)"} opacity={.58+.34*intensity} />
+   {!reduce&&<circle className="mk-geo-ripple" cx={x} cy={y} r={7+intensity*4} fill="none" stroke={channel==="presencial"?"#fa906a":"#aa71ef"} strokeWidth={1.6} style={{animationDelay:`${Math.min(3,(x+y)%4)}s`}}/>}
+   <circle cx={x} cy={y} r={selected?6:3.8} stroke="#fff" strokeWidth={2.2} fill={channel==="presencial"?"#f38b70":"#9663dc"} />
+   <circle cx={x} cy={y} r={Math.max(12,radius*.45)} fill="transparent" />
+ </motion.g>;
+}
+function PiePanel({data,channel,onChannel,selectedUf,ready,reduce}:{data:SalesMapResponse;channel:SalesChannel;onChannel:(channel:SalesChannel)=>void;selectedUf:string|null;ready:boolean;reduce:boolean|null}) {
+ const stats=resumoMapa(data.pontos,"ambos",selectedUf);
+ const all=stats.online+stats.presencial;
+ const percentageOnline=all?stats.online/all:0;
+ const onlinePct=all?Math.round(100*percentageOnline):null;
+ const presencialPct=all?100-onlinePct!:null;
+ return <section className="mk-geo-channel-card" aria-label="Comparação de contratos online e presencial">
+  <div className="mk-geo-panel-heading"><span className="mk-geo-caption">CANAIS DE CONTRATAÇÃO</span><span className="mk-geo-panel-symbol"><Layers3 size={17}/></span></div>
+  <h2>Online <em>vs.</em> Presencial</h2>
+  <p className="mk-geo-panel-description">Distribuição de contratos {selectedUf?`em ${selectedUf}`:"no Brasil"}</p>
+  <div className="mk-geo-pie-wrap">
+   <svg viewBox="0 0 226 226" role="img" aria-label={all?`Online ${onlinePct} por cento, presencial ${presencialPct} por cento`:"Sem percentuais de vendas disponíveis"} className="mk-geo-pie">
+    <defs><linearGradient id="mk-pie-online" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#7f61cb"/><stop offset="1" stopColor="#b394f4"/></linearGradient><linearGradient id="mk-pie-presencial" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#ffb299"/><stop offset="1" stopColor="#ef816f"/></linearGradient></defs>
+    <circle cx="113" cy="113" r="84" stroke="#e7e9ef" strokeWidth="2" fill="#f9fafc" strokeDasharray={all?undefined:"3 6"}/>
+    {all>0&&<g className="mk-geo-pie-slices">
+      {stats.online>0&&<motion.path d={pieSlice(0,percentageOnline)} fill="url(#mk-pie-online)" stroke="#fff" strokeWidth={2.2} role="button" tabIndex={0} aria-label={`Filtrar online: ${stats.online} contratos`} onClick={()=>onChannel("online")} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onChannel("online");}}} initial={reduce?false:{opacity:0}} animate={{opacity:channel==="presencial"?.43:1}} transition={{duration:.5}} />}
+      {stats.presencial>0&&<motion.path d={pieSlice(percentageOnline,1)} fill="url(#mk-pie-presencial)" stroke="#fff" strokeWidth={2.2} role="button" tabIndex={0} aria-label={`Filtrar presencial: ${stats.presencial} contratos`} onClick={()=>onChannel("presencial")} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onChannel("presencial");}}} initial={reduce?false:{opacity:0}} animate={{opacity:channel==="online"?.43:1}} transition={{duration:.5}} />}
+    </g>}
+    <circle cx="113" cy="113" r="46" fill="#fff" stroke="#f4f3f7" strokeWidth={1.2} />
+    <text x="113" y="109" textAnchor="middle" className="mk-geo-pie-total">{all?cn(all):"—"}</text>
+    <text x="113" y="127" textAnchor="middle" className="mk-geo-pie-sub">{all?"CONTRATOS":"SEM DADOS"}</text>
+   </svg>
+  </div>
+  <div className="mk-geo-channel-legend" aria-label="Filtrar por canal">
+   <button className={`mk-geo-legend-row ${channel==="online"?"is-on":""}`} type="button" onClick={()=>onChannel(channel==="online"?"ambos":"online")} aria-pressed={channel==="online"}>
+    <span className="mk-geo-legend-dot online"/><span><b>Online</b><small>Contratos digitais</small></span><strong>{ready?cn(stats.online):"—"}</strong><em>{onlinePct===null?"—":onlinePct+"%"}</em>
+   </button>
+   <button className={`mk-geo-legend-row ${channel==="presencial"?"is-on":""}`} type="button" onClick={()=>onChannel(channel==="presencial"?"ambos":"presencial")} aria-pressed={channel==="presencial"}>
+    <span className="mk-geo-legend-dot presencial"/><span><b>Presencial</b><small>Atendimento na unidade</small></span><strong>{ready?cn(stats.presencial):"—"}</strong><em>{presencialPct===null?"—":presencialPct+"%"}</em>
+   </button>
+  </div>
+  <div className="mk-geo-pie-footer"><span className="mk-geo-signal"/>{ready?"Dados sincronizados de contratos classificados":"Aguardando classificação dos contratos"}</div>
+ </section>;
+}
 export default function MarketingMappingSales(){
- const reduce=useReducedMotion();
- return <main className="mk mk-v2 mk-mapping"><div className="mk-shell">
-  <header className="mk-compact-nav"><div className="mk-brand"><span className="mk-brand-crest">S.</span><span><b>SRA. LUCK</b><small>MARKETING · INTELIGÊNCIA</small></span></div><span className="mk-compact-nav-middle">Planejamento executivo</span><div className="mk-compact-nav-actions"><a href="/admin/visao-geral"><ArrowLeft size={15}/> Painel</a></div></header>
-  <MarketingSectionNav active="vendas"/>
-  <motion.section className="mk-mapping-hero" initial={reduce?false:{opacity:0,y:15}} animate={{opacity:1,y:0}} transition={{duration:.42,ease:[.2,.7,.2,1]}}>
-   <div className="mk-mapping-headline"><span className="mk-kicker"><ChartNoAxesCombined size={13}/> INTELIGÊNCIA COMERCIAL</span>
-    <h1>Mapeamento <span>&</span> vendas</h1>
-    <p>Uma visão dedicada à origem dos leads, à jornada comercial e aos resultados de vendas da Sra. Luck.</p>
+ const reduce=useReducedMotion();const [channel,setChannel]=useState<SalesChannel>("ambos");const [uf,setUf]=useState<string|null>(null);
+ const [city,setCity]=useState<SalesMapPoint|null>(null);const [hovered,setHovered]=useState<string|null>(null);
+ const [report,setReport]=useState(false);const [detail,setDetail]=useState(false);
+ const [data,setData]=useState<SalesMapResponse>(EMPTY_SALES_MAP);const [state,setState]=useState<"loading"|"loaded"|"error">("loading");const [error,setError]=useState("");
+ const [rev,setRev]=useState(0);
+ useEffect(()=>{
+  const controller=new AbortController();setState("loading");setError("");
+  fetch("/api/admin/marketing/vendas-mapa",{credentials:"same-origin",cache:"no-store",signal:controller.signal})
+  .then(async response=>{const result:unknown=await response.json();if(!response.ok)throw new Error(typeof result==="object"&&result&&"erro" in result?String(result.erro):"Não foi possível carregar o mapa.");if(!isSalesMapResponse(result))throw new Error("Resposta inválida do serviço de mapeamento.");return result;})
+  .then(result=>{if(!controller.signal.aborted){setData(result);setState("loaded");}})
+  .catch(e=>{if(!controller.signal.aborted&&e?.name!=="AbortError"){setState("error");setError(e instanceof Error?e.message:"Falha ao consultar os indicadores.");}});
+  return()=>controller.abort();
+ },[rev]);
+ useEffect(()=>{if(!report)return;const onKey=(e:KeyboardEvent)=>{if(e.key==="Escape")setReport(false)};window.addEventListener("keydown",onKey);return()=>window.removeEventListener("keydown",onKey)},[report]);
+ const ready=data.status==="pronto"&&state==="loaded";
+ const sales=useMemo(()=>data.pontos.filter(p=>!uf||p.uf===uf).filter(p=>vendasNoCanal(p,channel)>0),[data.pontos,uf,channel]);
+ const max=useMemo(()=>Math.max(0,...sales.map(p=>vendasNoCanal(p,channel))),[sales,channel]);
+ const stats=useMemo(()=>resumoMapa(data.pontos,channel,uf),[data.pontos,channel,uf]);
+ const stateName=uf?geometry.find(f=>f.properties.sigla===uf)?.properties.nome:undefined;
+ const hoveredName=hovered?geometry.find(f=>f.properties.sigla===hovered)?.properties.nome:null;
+ const isSelectedCity=city&&sales.some(p=>p.municipioId===city.municipioId);
+ function chooseUf(code:string){setUf(old=>old===code?null:code);setCity(null);setDetail(true);}
+ function chooseChannel(next:SalesChannel){setChannel(next);setCity(null);}
+ const selectCity=(point:SalesMapPoint)=>{setCity(point);setUf(point.uf);setDetail(true);};
+ return <main className="mk mk-v2 mk-geo-page"><div className="mk-shell">
+   <header className="mk-compact-nav"><div className="mk-brand"><span className="mk-brand-crest">S.</span><span><b>SRA. LUCK</b><small>MARKETING · INTELIGÊNCIA</small></span></div><span className="mk-compact-nav-middle">Inteligência territorial</span><div className="mk-compact-nav-actions"><a href="/admin/visao-geral"><ArrowLeft size={15}/> Painel</a></div></header>
+   <MarketingSectionNav active="vendas"/>
+   <motion.header className="mk-geo-head" initial={reduce?false:{opacity:0,y:14}} animate={{opacity:1,y:0}} transition={{duration:.5}}>
+      <div><span className="mk-kicker"><Globe2 size={13}/> INTELIGÊNCIA GEOGRÁFICA · BRASIL</span><h1>Onde as vendas <span>acontecem.</span></h1><p>Explore a distribuição dos contratos por cidade e entenda o alcance territorial da Sra. Luck.</p></div>
+      <div className="mk-geo-head-actions"><button type="button" className="mk-geo-report-link" onClick={()=>setReport(true)}><FileText size={14}/> Relatório de clientes <ArrowUpRight size={13}/></button></div>
+   </motion.header>
+   <div className="mk-geo-command">
+    <div className="mk-geo-filters" role="group" aria-label="Filtrar modalidade de contratação">
+      <span className="mk-geo-filters-label">MODALIDADE</span>
+      {CHANNELS.map(opt=><button key={opt.value} type="button" className={`mk-geo-filter ${channel===opt.value?"active":""} ${opt.value}`} aria-pressed={channel===opt.value} onClick={()=>chooseChannel(opt.value)}>{channel===opt.value&&<Check size={13}/>} {opt.label}</button>)}
+    </div>
+    <div className="mk-geo-command-right"><span className={`mk-geo-data-status ${ready?"has-data":""}`}><span/>{state==="loading"?"Consultando dados":state==="error"?"Consulta indisponível":ready?"Dados disponíveis":"Integração pendente"}</span><button type="button" onClick={()=>setRev(n=>n+1)} aria-label="Atualizar indicadores" title="Atualizar indicadores"><RefreshCw size={16} className={state==="loading"?"mk-geo-spin":""}/></button></div>
    </div>
-   <div className="mk-mapping-illustration" aria-hidden="true"><span><Users size={21}/></span><i/><span><GitBranch size={22}/></span><i/><span><BarChart3 size={23}/></span></div>
-  </motion.section>
-  <div className="mk-mapping-readiness"><Info size={17}/><span><strong>Estrutura em preparação.</strong> Esta página já está separada da Previsão Anual. Ainda não foram autorizados nem conectados os indicadores de vendas; por isso não exibimos valores fictícios ou totais do CRM.</span></div>
-  <section className="mk-mapping-content" aria-label="Estrutura planejada de mapeamento e vendas">
-   <div className="mk-mapping-section-title"><div><span className="mk-kicker">VISÃO COMERCIAL</span><h2>De onde chegam os leads até a venda</h2></div><span>3 pilares do acompanhamento</span></div>
-   <div className="mk-mapping-cards">{cards.map((card,i)=><motion.article className="mk-mapping-card" key={card.title} initial={reduce?false:{opacity:0,y:13}} animate={{opacity:1,y:0}} transition={{delay:reduce?0:.08*i,duration:.4}}>
-    <span className="mk-mapping-card-icon"><card.Icon size={19}/></span>
-    <small>{card.eyebrow}</small><h3>{card.title}</h3><p>{card.description}</p>
-    <div className="mk-mapping-fields">{card.fields.map(field=><span key={field}>{field}</span>)}</div>
-   </motion.article>)}</div>
-  </section>
-  <section className="mk-mapping-flow" aria-label="Etapas de referência para o mapeamento">
-   <div className="mk-mapping-section-title"><div><span className="mk-kicker">ETAPAS DE REFERÊNCIA</span><h2>Jornada a ser analisada</h2></div><span>Fluxo ilustrativo — sem contagens</span></div>
-   <div className="mk-mapping-pipeline">{journey.map((name,i)=><div className="mk-mapping-step" key={name}><span className="mk-mapping-step-number">{String(i+1).padStart(2,"0")}</span><b>{name}</b>{i<journey.length-1&&<ChevronRight size={15} className="mk-mapping-step-chevron"/>}</div>)}</div>
-   <p className="mk-mapping-footnote"><ShieldCheck size={14}/> Atribuição de Fonte/Campanha, definição da venda e responsáveis devem ser validados antes de calcular volumes ou taxas de conversão.</p>
-  </section>
-  <div className="mk-mapping-end"><div><span className="mk-kicker">PRÓXIMA ETAPA</span><strong>Definir os indicadores e o mapeamento oficial do CRM.</strong><p>Depois conectaremos a fonte adequada, com tratamento de duplicidades e registro explícito de informações ausentes.</p></div><ArrowUpRight size={21}/></div>
+   <div className="mk-geo-layout">
+    <motion.section className="mk-geo-map-card" initial={reduce?false:{opacity:0,scale:.985}} animate={{opacity:1,scale:1}} transition={{duration:.65}} aria-label="Mapa interativo de vendas por estado no Brasil">
+      <div className="mk-geo-map-top"><div><span className="mk-geo-caption">DISTRIBUIÇÃO TERRITORIAL</span><h2>Mapa de calor <span>/ Brasil</span></h2></div><div className="mk-geo-map-top-right"><span className="mk-geo-map-mapnote"><MousePointer2 size={13}/> Selecione um estado</span>{uf&&<button type="button" onClick={()=>{setUf(null);setCity(null);setDetail(false);}}><RotateCcw size={13}/> Ver Brasil</button>}</div></div>
+      <div className="mk-geo-map-stage">
+       <div className="mk-geo-map-fog mk-geo-map-fog-a" aria-hidden="true"/><div className="mk-geo-map-fog mk-geo-map-fog-b" aria-hidden="true"/>
+       <svg viewBox="0 0 700 650" className="mk-geo-map-svg" role="group" aria-label="Mapa vetorial dos 26 estados e Distrito Federal, cada estado selecionável">
+        <defs>
+          <radialGradient id="mk-heat-violet"><stop stopColor="#b46ff6" stopOpacity=".91"/><stop offset=".36" stopColor="#c192f8" stopOpacity=".68"/><stop offset="1" stopColor="#a47eea" stopOpacity="0"/></radialGradient>
+          <radialGradient id="mk-heat-peach"><stop stopColor="#ff795b" stopOpacity=".94"/><stop offset=".4" stopColor="#ffab79" stopOpacity=".72"/><stop offset="1" stopColor="#ffa78c" stopOpacity="0"/></radialGradient>
+          <radialGradient id="mk-heat-both"><stop stopColor="#ff866a" stopOpacity=".98"/><stop offset=".27" stopColor="#e5a1d0" stopOpacity=".8"/><stop offset=".68" stopColor="#b087ed" stopOpacity=".48"/><stop offset="1" stopColor="#b087ed" stopOpacity="0"/></radialGradient>
+          <filter id="mk-map-shadow" x="-15%" y="-15%" width="130%" height="130%"><feDropShadow dx="0" dy="10" stdDeviation="9" floodColor="#4b5268" floodOpacity=".13"/></filter>
+        </defs>
+        <g filter="url(#mk-map-shadow)">
+         {geometry.map(f=><path key={f.properties.sigla} d={f.path} className={`mk-geo-state ${uf===f.properties.sigla?"is-selected":""} ${hovered===f.properties.sigla?"is-hovered":""} ${uf&&uf!==f.properties.sigla?"is-muted":""}`} fillRule="evenodd" role="button" tabIndex={0} aria-label={`${f.properties.nome}: selecionar estado`} aria-pressed={uf===f.properties.sigla} onMouseEnter={()=>setHovered(f.properties.sigla)} onMouseLeave={()=>setHovered(null)} onFocus={()=>setHovered(f.properties.sigla)} onBlur={()=>setHovered(null)} onClick={()=>chooseUf(f.properties.sigla)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();chooseUf(f.properties.sigla);}}}/>)}
+        </g>
+        <g className="mk-geo-heat-layer">
+         {sales.map(point=><HeatSpot key={point.municipioId} point={point} channel={channel} max={max} selected={Boolean(isSelectedCity&&city?.municipioId===point.municipioId)} onPick={()=>selectCity(point)} reduce={reduce}/>)}
+        </g>
+        <g className="mk-geo-labels" pointerEvents="none">
+         {geometry.map(f=>{const [lon,lat]=UF_CENTER[f.properties.sigla]??[-50,-14];const [x,y]=project(lon,lat);return <g key={f.properties.sigla} opacity={uf&&uf!==f.properties.sigla?.46:1}><text x={x} y={y} textAnchor="middle" dominantBaseline="middle" className={`mk-geo-uf ${uf===f.properties.sigla?"selected":""} ${["DF","RJ","SE","AL","PB","RN","PE","ES"].includes(f.properties.sigla)?"small":""}`}>{f.properties.sigla}</text></g>;})}
+        </g>
+       </svg>
+       <div className="mk-geo-compass" aria-hidden="true"><Crosshair size={16}/><span>N</span></div>
+       <AnimatePresence mode="wait"><motion.div key={city&&isSelectedCity?city.municipioId:uf??"br"} className="mk-geo-selection" initial={reduce?false:{opacity:0,y:10}} animate={{opacity:1,y:0}} exit={reduce?undefined:{opacity:0,y:6}} transition={{duration:.23}}>
+        <small>{city&&isSelectedCity?"CIDADE SELECIONADA":uf?"ESTADO SELECIONADO":hoveredName?"LOCALIZAÇÃO":"VISÃO NACIONAL"}</small>
+        <strong>{city&&isSelectedCity?city.municipio+", "+city.uf:stateName??hoveredName??"Todo o Brasil"}</strong>
+        <span>{ready?`${cn(stats.filtradas)} contratos · ${stats.cidades} cidades`:"Indicadores ainda não conectados"}</span>
+       </motion.div></AnimatePresence>
+       {ready&&uf&&detail&&<button className="mk-geo-detail-close" type="button" onClick={()=>{setUf(null);setCity(null);setDetail(false);}} aria-label="Limpar seleção de estado"><X size={16}/></button>}
+      </div>
+      <div className="mk-geo-map-bottom"><div className="mk-geo-heat-key"><span>INTENSIDADE</span><i/><span>Baixa</span><span>Alta</span></div><div className="mk-geo-map-source">Malha geográfica derivada do IBGE · calor por município cadastrado</div></div>
+      {!ready&&<div className="mk-geo-no-data" role="status"><DatabaseZap size={16}/><span>{state==="error"?error:"As ondas de calor aparecerão nas cidades quando os contratos forem integrados e validados. Nenhuma venda foi simulada."}</span></div>}
+    </motion.section>
+    <PiePanel data={data} channel={channel} onChannel={chooseChannel} selectedUf={uf} ready={ready} reduce={reduce}/>
+   </div>
+   <div className="mk-geo-lower">
+    <div className="mk-geo-mini"><span className="mk-geo-mini-icon"><MapPin size={17}/></span><div><small>COBERTURA GEOGRÁFICA</small><strong>{ready?`${stats.cidades} cidades com vendas`:"Aguardando dados de localização"}</strong></div></div>
+    <div className="mk-geo-mini"><span className="mk-geo-mini-icon"><Globe2 size={17}/></span><div><small>CONTRATOS MAPEADOS</small><strong>{ready?cn(stats.filtradas)+" na seleção":"Ainda não contabilizados"}</strong></div></div>
+    <div className="mk-geo-mini"><span className="mk-geo-mini-icon"><ShieldCheck size={17}/></span><div><small>CRITÉRIO</small><strong>Uma venda por contrato validado</strong></div></div>
+   </div>
+   <p className="mk-geo-disclaimer"><CircleHelp size={14}/> Mapa geográfico real, com estados navegáveis. As intensidades, posições municipais e proporções online/presencial dependem de dados reais do CRM/cadastro, ainda não integrados. Não representa uma projeção estatística enquanto não houver histórico suficiente.</p>
+   <AnimatePresence>{report&&<motion.div className="mk-geo-modal-backdrop" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} onMouseDown={e=>{if(e.target===e.currentTarget)setReport(false);}}><motion.section role="dialog" aria-modal="true" aria-labelledby="mk-geo-report-title" className="mk-geo-modal" initial={reduce?false:{y:28,scale:.96,opacity:0}} animate={{y:0,scale:1,opacity:1}} exit={{y:14,opacity:0}} transition={{duration:.26}}><button type="button" aria-label="Fechar relatório" className="mk-geo-modal-close" onClick={()=>setReport(false)}><X size={17}/></button><span className="mk-geo-caption">DOCUMENTAÇÃO DE ORIGEM</span><h2 id="mk-geo-report-title">Relatório de clientes</h2><p>A listagem que alimentará o mapa ficará disponível aqui quando forem validados a cidade, o estado e a modalidade de cada contrato. Atualmente não há registros sincronizados para este relatório.</p><div className="mk-geo-modal-info"><DatabaseZap size={18}/><span>Integração do CRM e classificação de modalidade pendentes; nenhuma listagem fictícia será exibida.</span></div><a href="/admin/clientes" className="mk-geo-modal-anchor">Acessar cadastro operacional <ArrowUpRight size={14}/></a></motion.section></motion.div>}</AnimatePresence>
  </div></main>;
 }
