@@ -14,6 +14,8 @@ import styles from "@/components/admin/lista/AdminLista.module.css";
 import { PainelOperacaoIntegracao } from "@/features/admin/PainelOperacaoIntegracao";
 import { CrmOperacao } from "@/features/admin/IntegracoesOperacao";
 import { useAcessoTotalAdmin } from "@/lib/adminAccess";
+import { demoRequested } from "@/features/marketing/marketing-demo-data";
+import DemoClientsCatalog from "@/features/marketing/DemoClientsCatalog";
 
 /**
  * Clientes — padrão visual aprovado (referência k338) sobre os dados reais da
@@ -105,6 +107,12 @@ export function clienteComCadastroCompleto(cliente: Pick<Cliente, "ativo" | "sta
 }
 
 export default function ClientesPage() {
+ // Explicit synthetic demo mode bypasses ALL operational API, CRM and finance hooks.
+ // Never mix fictitious records with the client list returned from Supabase.
+ if (demoRequested()) return <DemoClientsCatalog />;
+ return <ClientesOperacionais />;
+}
+function ClientesOperacionais() {
   // Operação de integração (RD / Conta Azul): somente o cargo Administrativo.
   const acessoTotal = useAcessoTotalAdmin();
   const { theme } = useTheme();
