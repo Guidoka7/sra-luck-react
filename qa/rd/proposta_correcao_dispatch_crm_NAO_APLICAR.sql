@@ -1,5 +1,5 @@
 -- PROPOSTA DE PATCH PARA HOMOLOGAÇÃO. NÃO EXECUTADO EM PRODUÇÃO.
--- Corrige SOMENTE o caminho de despacho do pg_cron do RD Station.
+-- Corrige rota e guarda de trabalho do pg_cron do RD Station.
 -- Executar em clone isolado PRIMEIRO, com backup restaurado e janela aprovada.
 -- Não é migration versionada; gerar nome via Supabase CLI antes de publicar.
 --
@@ -25,6 +25,11 @@ declare
 begin
   select pg_get_functiondef('public.integracoes_disparar_continuacao_crm()'::regprocedure)
     into old_def;
+  -- Hash do DDL observado no Supabase de produção em 09/10/2026;
+  -- abortar se qualquer outra migration ou mudança manual tiver alterado a função.
+  if pg_catalog.md5(old_def) <> '43edcbc71833bc1b7c473d43202d6fbd' then
+    raise exception 'DRIFT_DDL: versão SQL alterada desde a auditoria; abortar migração';
+  end if;
   if old_def not like '%sra_internal.scheduler_dispatch(''/api/cron/integracoes'')%' then
     raise exception 'DRIFT: a função atual não usa a rota geral esperada. Revisar manualmente; não aplicar patch';
   end if;
@@ -70,7 +75,7 @@ begin
     return;
   end if;
 
-  -- ÚNICA mudança operacional pretendida: endpoint CRM, política própria.
+  -- Rota dedicada do CRM. A guarda ampliada está acima.
   perform sra_internal.scheduler_dispatch('/api/cron/integracoes/crm');
 end;
 $function$;
