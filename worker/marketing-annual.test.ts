@@ -56,4 +56,53 @@ describe("Marketing anual da CEO",()=>{
   expect(result.coverage.foraDaPrevisao).toBe(1);
   expect(result.meses.reduce((n,m)=>n+m.solicitacoesPrevistas,0)).toBe(0);
  });
+ it("soma somente cartas de crédito congeladas de cirurgias agendadas e NÃO contabiliza pagamento já confirmado como saída futura",async()=>{
+  const base={status_contrato:"ativo",percentual_minimo_agendar:60,liberacao_financeira_solicitada_em:null};
+  const db=mockDb({
+   clientes:[
+    {id:"A",nome_completo:"Ana",status_cirurgia:"agendada",...base},
+    {id:"B",nome_completo:"Bia",status_cirurgia:"realizada",...base},
+    {id:"C",nome_completo:"Cris",status_cirurgia:"agendada",...base}
+   ],
+   boletos:[],
+   agendamentos:[
+    {id:"AG-A",cliente_id:"A",status:"realizado",data_cirurgia:"2026-11-18",valor_contrato_comprometido:25000,pagamento_cirurgia_confirmado_em:null},
+    {id:"AG-B",cliente_id:"B",status:"realizado",data_cirurgia:"2026-11-19",valor_contrato_comprometido:19000,pagamento_cirurgia_confirmado_em:"2026-11-01T12:00:00Z"},
+    {id:"AG-C",cliente_id:"C",status:"confirmado",data_cirurgia:"2026-11-20",valor_contrato_comprometido:12500,pagamento_cirurgia_confirmado_em:null}
+   ]
+  });
+  const data=await montarMarketingAnual(db,2026);
+  const mes=data.meses[10];
+  expect(mes.cirurgiasAgendadas).toBe(3);
+  expect(mes.liberacoesPrevistas).toBe(37500);
+  expect(mes.liberacoesPagas).toBe(19000);
+  expect(mes.cirurgiasSemCarta).toBe(0);
+  expect(mes.cirurgias.find(x=>x.clienteId==="A")).toMatchObject({valorCartaCredito:25000,pagamentoConfirmado:false});
+  expect(mes.cirurgias.find(x=>x.clienteId==="B")).toMatchObject({valorCartaCredito:19000,pagamentoConfirmado:true});
+ });
+ it("não inventa valor de liberação se o agendamento não tem snapshot da carta",async()=>{
+  const db=mockDb({
+   clientes:[{id:"A",nome_completo:"Ana",status_contrato:"ativo",status_cirurgia:"agendada",valor_contrato:50000}],
+   boletos:[],
+   agendamentos:[{id:"AG-A",cliente_id:"A",status:"confirmado",data_cirurgia:"2026-12-20",valor_contrato_comprometido:null}]
+  });
+  const m=(await montarMarketingAnual(db,2026)).meses[11];
+  expect(m.liberacoesPrevistas).toBe(0);
+  expect(m.cirurgiasSemCarta).toBe(1);
+  expect(m.cirurgias[0].valorCartaCredito).toBe(null);
+ });
+ it("evita compromisso duplicado ao reagendar cirurgia para outro mês; usa reserva mais recente",async()=>{
+  const db=mockDb({
+   clientes:[{id:"A",nome_completo:"Ana",status_contrato:"ativo",status_cirurgia:"agendada"}],
+   boletos:[],
+   agendamentos:[
+    {id:"A-old",cliente_id:"A",status:"confirmado",data_cirurgia:"2026-10-15",valor_contrato_comprometido:30000,cirurgia_escolhida_em:"2026-06-10T12:00:00Z"},
+    {id:"A-new",cliente_id:"A",status:"confirmado",data_cirurgia:"2026-12-17",valor_contrato_comprometido:32000,cirurgia_escolhida_em:"2026-10-07T12:00:00Z"},
+   ]
+  });
+  const m=(await montarMarketingAnual(db,2026)).meses;
+  expect(m[9].liberacoesPrevistas).toBe(0);
+  expect(m[11].liberacoesPrevistas).toBe(32000);
+  expect(m[11].cirurgiasAgendadas).toBe(1);
+ });
 });
