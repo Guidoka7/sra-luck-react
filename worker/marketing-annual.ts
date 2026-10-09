@@ -19,10 +19,10 @@ async function all(db:Database,table:string,columns:string):Promise<Row[]> {
 }
 export type MarketingReceipt={id:string;clienteId:string;cliente:string;parcela:number;valor:number;data:string;situacao:"previsto"|"confirmado"|"vencido"};
 export type MarketingEligibility={clienteId:string;cliente:string;data:string;plano:number;parcelasPagas:number;parcelasNecessarias:number;percentual:number;situacao:"no_ritmo"|"em_risco";qualidade:"cronograma"|"projecao"};
-export type MarketingSurgery={clienteId:string;cliente:string;data:string;status:"agendada"};
+export type MarketingSurgery={agendamentoId:string;clienteId:string;cliente:string;data:string;status:"agendada";valorCartaCredito:number|null;pagamentoConfirmado:boolean};
 export type MarketingMonth={
  mes:string;recebimentosPrevistos:number;recebimentosConfirmados:number;vencidos:number;
- solicitacoesPrevistas:number;cirurgiasAgendadas:number;
+ solicitacoesPrevistas:number;cirurgiasAgendadas:number;liberacoesPrevistas:number;liberacoesPagas:number;cirurgiasSemCarta:number;
  recebimentos:MarketingReceipt[];solicitacoes:MarketingEligibility[];cirurgias:MarketingSurgery[];
 };
 export type MarketingAnnualData={
@@ -33,17 +33,18 @@ export type MarketingAnnualData={
 /**
  * Forecast in read-only mode. Eligibility is NOT a liberation request.
  * Surgery dates are booked appointments, NOT evidence of funds transfer.
- * Do not convert total contract price into "surgery outflow" without an approved transfer amount.
+ * Outgoing forecast uses the frozen surgery credit snapshot, not the current contract value;
+ * it is a funding projection and does not attest to the exact transfer settled.
  */
 export async function montarMarketingAnual(db:Database,ano:number):Promise<MarketingAnnualData> {
  const [clientes,boletos,agendamentos]=await Promise.all([
   all(db,"clientes","id,nome_completo,percentual_minimo_agendar,status_contrato,status_cirurgia,data_atingiu_percentual,liberacao_financeira_solicitada_em"),
   all(db,"boletos","id,cliente_id,numero_parcela,total_parcelas,status,valor,valor_recebido,data_vencimento,data_pagamento,suspensa"),
-  all(db,"agendamentos","id,cliente_id,data_cirurgia,status,created_at")
+  all(db,"agendamentos","id,cliente_id,data_cirurgia,status,created_at,updated_at,cirurgia_escolhida_em,valor_contrato_comprometido,pagamento_cirurgia_confirmado_em")
  ]);
  const months:MarketingMonth[]=Array.from({length:12},(_,i)=>({
   mes:ano+"-"+String(i+1).padStart(2,"0"),recebimentosPrevistos:0,recebimentosConfirmados:0,
-  vencidos:0,solicitacoesPrevistas:0,cirurgiasAgendadas:0,recebimentos:[],solicitacoes:[],cirurgias:[]
+  vencidos:0,solicitacoesPrevistas:0,cirurgiasAgendadas:0,liberacoesPrevistas:0,liberacoesPagas:0,cirurgiasSemCarta:0,recebimentos:[],solicitacoes:[],cirurgias:[]
  }));
  const lookup=new Map(months.map(m=>[m.mes,m]));
  const byClient=new Map<string,Row>();
@@ -87,15 +88,33 @@ export async function montarMarketingAnual(db:Database,ano:number):Promise<Marke
   });
   month.solicitacoesPrevistas++;
  }
- const scheduled=new Set<string>();
+ // Mesma prioridade da RPC agenda_comprometimento_mes (migration_070):
+ // uma reserva cirurgica vigente por cliente; a mais recente prevalece.
+ // Clientes com cirurgia realizada continuam no historico daquele mes, mas
+ // pagamentos ja confirmados NAO integram saídas futuras previstas.
+ const latest=new Map<string,Row>();
  for(const a of agendamentos){
-  const id=String(a.cliente_id);const c=byClient.get(id);
-  if(!c||INATIVOS.has(String(c.status_contrato??"").toLowerCase())||String(c.status_cirurgia)!=="agendada")continue;
-  const date=iso(a.data_cirurgia);const month=date?lookup.get(date.slice(0,7)):undefined;
-  if(!date||!month||String(a.status).toLowerCase()==="cancelado")continue;
-  const key=id+"/"+date;if(scheduled.has(key))continue;scheduled.add(key);
-  month.cirurgias.push({clienteId:id,cliente:String(c.nome_completo??"Cliente"),data:date,status:"agendada"});
+  const id=String(a.cliente_id);const client=byClient.get(id);
+  if(!client||INATIVOS.has(String(client.status_contrato??"").toLowerCase()))continue;
+  if(!["agendada","realizada"].includes(String(client.status_cirurgia??"").toLowerCase()))continue;
+  if(!["confirmado","realizado"].includes(String(a.status??"").toLowerCase())||!iso(a.data_cirurgia))continue;
+  const prev=latest.get(id);
+  const rank=(v:Row)=>String(v.cirurgia_escolhida_em??v.updated_at??v.created_at??"");
+  if(!prev||rank(a)>rank(prev)||(rank(a)===rank(prev)&&String(a.id)>String(prev.id)))latest.set(id,a);
+ }
+ for(const [clienteId,a] of latest){
+  const c=byClient.get(clienteId)!;
+  const date=iso(a.data_cirurgia)!;
+  const month=lookup.get(date.slice(0,7));
+  if(!month)continue;
+  const raw=a.valor_contrato_comprometido;
+  const credit=raw===null||raw===undefined||raw===""||!Number.isFinite(Number(raw))||Number(raw)<=0?null:Number(raw);
+  const paid=Boolean(a.pagamento_cirurgia_confirmado_em);
+  month.cirurgias.push({agendamentoId:String(a.id),clienteId,cliente:String(c.nome_completo??"Cliente"),data:date,status:"agendada",valorCartaCredito:credit,pagamentoConfirmado:paid});
   month.cirurgiasAgendadas++;
+  if(credit===null)month.cirurgiasSemCarta++;
+  else if(paid)month.liberacoesPagas+=credit;
+  else month.liberacoesPrevistas+=credit;
  }
  for(const m of months){
   m.recebimentos.sort((a,b)=>a.data.localeCompare(b.data)||a.cliente.localeCompare(b.cliente));
@@ -104,10 +123,12 @@ export async function montarMarketingAnual(db:Database,ano:number):Promise<Marke
   m.recebimentosPrevistos=Math.round(m.recebimentosPrevistos*100)/100;
   m.recebimentosConfirmados=Math.round(m.recebimentosConfirmados*100)/100;
   m.vencidos=Math.round(m.vencidos*100)/100;
+  m.liberacoesPrevistas=Math.round(m.liberacoesPrevistas*100)/100;
+  m.liberacoesPagas=Math.round(m.liberacoesPagas*100)/100;
  }
  return {
   ano,geradoEm:new Date().toISOString(),source:"sra_luck_operacional",
-  note:"Entradas: boletos por vencimento; solicitações: previsão de elegibilidade (não pedido real); cirurgias: agendamentos confirmados. Saída financeira requer valor de repasse validado.",
+  note:"Entradas: boletos em aberto por vencimento. Liberações previstas: cartas de crédito comprometidas em cirurgias agendadas, excluindo pagamento cirúrgico já confirmado; valor definitivo de repasse deve ser conciliado pelo financeiro. Elegibilidade não significa solicitação.",
   coverage:{clientes:clientes.length,boletos:boletos.length,agendamentos:agendamentos.length,...skipped},meses:months
  };
 }
