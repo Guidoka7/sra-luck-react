@@ -80,5 +80,26 @@ select jsonb_build_object(
     select valor from public.notificacoes_config
     where chave='frequencia_atraso_horas' limit 1
   ),
-  'pg_net_responses_retained',(select count(*) from net._http_response)
+  'pg_net_responses_retained',(select count(*) from net._http_response),
+  -- O pg_net mantém respostas por curto prazo; lista vazia NÃO prova ausência de disparo.
+  -- Não exibe corpo de resposta, URL, headers, tokens ou identidade da cliente.
+  'finance_cron_http_today',(
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'at',r.created,
+      'http_status',r.status_code,
+      'timed_out',r.timed_out,
+      'had_transport_error',r.error_msg is not null,
+      'overdue_sent',r.payload #>> '{atrasos,enviadas}',
+      'overdue_skipped',r.payload #>> '{atrasos,ignoradas}',
+      'due_sent',r.payload #>> '{vencimentos,enviadas}'
+    ) order by r.created),'[]'::jsonb)
+    from (
+      select created,status_code,timed_out,error_msg,
+        case when content ~ '^\\s*\\{' then content::jsonb else '{}'::jsonb end as payload
+      from net._http_response
+      where created >= (date_trunc('day',now() at time zone 'UTC') at time zone 'UTC') + interval '11 hours 5 minutes'
+        and created < (date_trunc('day',now() at time zone 'UTC') at time zone 'UTC') + interval '11 hours 8 minutes'
+    ) r
+    where r.payload ? 'atrasos'
+  )
 ) as operational_health_report;
