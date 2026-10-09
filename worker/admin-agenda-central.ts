@@ -136,6 +136,24 @@ export function prazoCirurgico(comparecimentoEm: string | null, quitacaoEm: stri
   // Mesmo prazo configurável que o banco usa (regras_operacionais, migration_094).
   return adicionarDiasUteis(base, regrasOperacionais().prazoLiberacaoDiasUteis + Math.max(0, ajusteDias || 0));
 }
+/** Padrão do banco para configuracoes.cirurgia_intervalo_minimo_dias (migration_076). */
+export const INTERVALO_MINIMO_CIRURGIA_PADRAO = 90;
+
+/**
+ * Dias entre a data dos termos e a primeira data de cirurgia que a cliente pode
+ * escolher. A regra continua em agenda_data_minima_cirurgia; aqui o valor só
+ * alimenta a previsão sugerida no admin. Fora dos limites do banco (0–365),
+ * vale o padrão.
+ */
+export function intervaloMinimoCirurgia(valor: unknown): number {
+  const dias = Number(valor);
+  return valor != null && Number.isInteger(dias) && dias >= 0 && dias <= 365 ? dias : INTERVALO_MINIMO_CIRURGIA_PADRAO;
+}
+async function carregarIntervaloMinimoCirurgia(db: ReturnType<typeof createServiceSupabaseClient>) {
+  const { data, error } = await db.from("configuracoes").select("cirurgia_intervalo_minimo_dias").eq("id", 1).maybeSingle();
+  if (error) throw error;
+  return intervaloMinimoCirurgia(data?.cirurgia_intervalo_minimo_dias);
+}
 function adicionarDiasUteis(dataIso: string, dias: number): string {
   const [y, m, d] = dataIso.split("-").map(Number);
   const data = new Date(Date.UTC(y, m - 1, d));
@@ -203,9 +221,10 @@ async function visaoGeral(env: Env) {
   ]);
   if (erroAgendamentos) return json({ erro: publicError(erroAgendamentos) }, 500);
   // Leituras de apoio (somente exibição): falha aqui não derruba as filas.
-  const [retornos, disponibilidade] = await Promise.all([
+  const [retornos, disponibilidade, intervaloCirurgia] = await Promise.all([
     carregarRetornos(db, safeIds).catch(() => new Map<string, RetornoTermos>()),
     carregarDisponibilidade(db, hoje).catch(() => null),
+    carregarIntervaloMinimoCirurgia(db).catch(() => INTERVALO_MINIMO_CIRURGIA_PADRAO),
   ]);
   const solicitacaoPorCliente = new Map<string, any>();
   for (const sl of solicitacoes ?? []) if (!solicitacaoPorCliente.has(sl.cliente_id)) solicitacaoPorCliente.set(sl.cliente_id, sl);
@@ -274,6 +293,7 @@ async function visaoGeral(env: Env) {
       quitacaoStatus: agendamento?.quitacao_status ?? "pendente",
       previsaoCirurgia: agendamento?.previsao_cirurgia ?? null,
       previsaoConfirmadaEm: agendamento?.previsao_cirurgia_confirmada_em ?? null,
+      intervaloMinimoCirurgiaDias: intervaloCirurgia,
       agendaCirurgicaLiberadaEm: agendamento?.agenda_cirurgica_liberada_em ?? null,
       dataCirurgia: agendamento?.data_cirurgia ?? null,
       pagamentoCirurgiaConfirmadoEm: agendamento?.pagamento_cirurgia_confirmado_em ?? null,
@@ -363,7 +383,7 @@ async function clienteCentral(env: Env, clienteId: string) {
   if (erroCliente) return json({ erro: publicError(erroCliente) }, 500);
   if (!cliente) return json({ erro: "Cliente não encontrada." }, 404);
 
-  const [{ data: agendamentos }, { data: boletos }, { data: solicitacao }] = await Promise.all([
+  const [{ data: agendamentos }, { data: boletos }, { data: solicitacao }, intervaloCirurgia] = await Promise.all([
     db.from("agendamentos")
       .select("id,status,horario_termos,termos_assinados_em,termos_responsavel,comparecimento_status,comparecimento_em,quitacao_status,quitacao_em,previsao_cirurgia,previsao_cirurgia_confirmada_em,agenda_cirurgica_liberada_em,agenda_cirurgica_liberada_manualmente,agenda_cirurgica_prazo_ajuste_dias,data_cirurgia,horario_cirurgia,cirurgia_escolhida_em,valor_contrato,pagamento_cirurgia_confirmado_em,processo_concluido_em,created_at,datas(data)")
       .eq("cliente_id", clienteId)
@@ -372,6 +392,7 @@ async function clienteCentral(env: Env, clienteId: string) {
       .limit(1),
     db.from("boletos").select("status,data_vencimento").eq("cliente_id", clienteId),
     db.from("solicitacoes_liberacao_financeira").select("status,forma_custeio,saldo_restante,created_at").eq("cliente_id", clienteId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    carregarIntervaloMinimoCirurgia(db).catch(() => INTERVALO_MINIMO_CIRURGIA_PADRAO),
   ]);
   const agendamento: any = (agendamentos ?? [])[0] ?? null;
   const dataTermos = agendamento ? one(agendamento.datas)?.data ?? null : null;
@@ -415,6 +436,7 @@ async function clienteCentral(env: Env, clienteId: string) {
       quitacaoStatus: agendamento?.quitacao_status ?? "pendente",
       previsaoCirurgia: agendamento?.previsao_cirurgia ?? null,
       previsaoConfirmadaEm: agendamento?.previsao_cirurgia_confirmada_em ?? null,
+      intervaloMinimoCirurgiaDias: intervaloCirurgia,
       agendaCirurgicaLiberadaEm: agendamento?.agenda_cirurgica_liberada_em ?? null,
       dataCirurgia: agendamento?.data_cirurgia ?? null,
       pagamentoCirurgiaConfirmadoEm: agendamento?.pagamento_cirurgia_confirmado_em ?? null,
