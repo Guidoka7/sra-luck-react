@@ -48,7 +48,9 @@ export function isSalesMapResponse(value: unknown): value is SalesMapResponse {
   return d.pontos.every((p:unknown)=>{
     if (!p || typeof p!=="object") return false;
     const x=p as Record<string,unknown>;
-    return typeof x.municipioId==="string" && /^\d{7}$/.test(x.municipioId) &&
+    if(typeof x.municipioId!=="string" || ids.has(x.municipioId))return false;
+    ids.add(x.municipioId);
+    return /^\d{7}$/.test(x.municipioId) &&
       typeof x.municipio==="string" && x.municipio.trim().length>0 &&
       typeof x.uf==="string" && UFS.has(x.uf) &&
       typeof x.latitude==="number" && Number.isFinite(x.latitude) && x.latitude>=-34 && x.latitude<=6 &&
