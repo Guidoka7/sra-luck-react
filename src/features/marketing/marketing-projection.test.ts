@@ -1,7 +1,7 @@
 import { describe,it,expect } from "vitest";
 import type { MarketingMonth } from "../../../worker/marketing-annual";
 import { monthlyReceiptProjection } from "./marketing-projection";
-function empty():MarketingMonth{return {mes:"2026-09",recebimentosPrevistos:0,recebimentosConfirmados:0,vencidos:0,solicitacoesPrevistas:0,cirurgiasAgendadas:0,recebimentos:[],solicitacoes:[],cirurgias:[]};}
+function empty():MarketingMonth{return {mes:"2026-09",recebimentosPrevistos:0,recebimentosConfirmados:0,vencidos:0,solicitacoesPrevistas:0,cirurgiasAgendadas:0,liberacoesPrevistas:0,liberacoesPagas:0,cirurgiasSemCarta:0,recebimentos:[],solicitacoes:[],cirurgias:[]};}
 describe("projeção financeira do mês",()=>{
  it("separa vencidos, recebidos e a receber pelo valor real da parcela, sem confundir com quantidades",()=>{
   const m=empty();m.recebimentos=[
