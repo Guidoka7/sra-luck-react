@@ -56,7 +56,7 @@ Contagem dos **371** pré-cadastros:
 - sem telefone: **13**;
 - sem fonte e sem campanha: **9** em cada campo.
 
-**Distinção crucial:** os dois funis com mais vendas têm CPF e valor do contrato **explicitamente configurados como `ignorar`** no mapeamento por funil. Portanto, grande parte dessa ausência é consequência da configuração aprovada, não prova de falha de API. A RPC `rd_recalcular_pendencias_venda` classifica campos obrigatórios ausentes, independentemente de consultar `integracoes_config`; a equipe precisa distinguir “dado não coletado por opção” de “dado que deveria ter sido coletado”, sem silenciar a necessidade de completar o cadastro.
+**Distinção crucial:** os dois funis com mais vendas têm CPF e valor do contrato **explicitamente configurados como `ignorar`** no mapeamento por funil. Portanto, grande parte dessa ausência é consequência da configuração operacional vigente, não prova de falha de API. A RPC `rd_recalcular_pendencias_venda` classifica campos obrigatórios ausentes, independentemente de consultar `integracoes_config`; a equipe precisa distinguir “dado não coletado por opção” de “dado que deveria ter sido coletado”, sem silenciar a necessidade de completar o cadastro.
 
 As 279 vendas sem vendedora textual **possuem `rd_owner_id` preenchido**; no entanto, o responsável do RD pode ser SDR/gestor, e não a vendedora que fechou. **Não converter `owner_id` automaticamente em vendedora** sem regra de atribuição autorizada. Apenas 3 vendas têm `vendedora_id` local preenchido.
 
