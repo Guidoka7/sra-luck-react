@@ -7,8 +7,11 @@
 -- sra_internal.scheduler_dispatch('/api/cron/integracoes') (limite 2/dia),
 -- mas o app possui /api/cron/integracoes/crm (política separada 24/dia).
 -- O desvio causa competição com o agendador geral, sem continuar o CRM.
--- Este patch mantém AS MESMAS guardas, mesmo SECURITY DEFINER,
--- mesmo search_path, mesma chamada da fila e não altera cron.job nem policy.
+-- Além da rota, substitui a GUARDA que olhava apenas o progresso
+-- da importação pela função existente public.integracoes_crm_ha_trabalho(),
+-- que também considera contagens, espelho e origem ainda pendentes.
+-- Preserva ativação do RD, security definer, search_path, chamada da fila,
+-- cron.job e limites de policy. Mais trabalho poderá avançar dentro da quota.
 --
 -- CUIDADO: dirigir tráfego ao destino correto reativa chamadas até o limite
 -- atual do scheduler (24/dia, 120 s mínimo). É obrigatório medir custos,
@@ -28,6 +31,7 @@ begin
   if old_def not like '%perform public.integracoes_disparar_fila_rd();%'
      or old_def not like '%sra_internal.scheduler_check();%'
      or old_def not like '%crm_importacao_progresso%'
+     or old_def not like '%v_progresso->>''concluidaEm'' is not null%'
      or old_def not like '%SECURITY DEFINER%' then
     raise exception 'DRIFT: guardas da função diferem. Não aplicar patch';
   end if;
@@ -40,8 +44,6 @@ language plpgsql
 security definer
 set search_path = ''
 as $function$
-declare
-  v_progresso jsonb;
 begin
   perform sra_internal.scheduler_check();
   perform public.integracoes_disparar_fila_rd();
@@ -60,13 +62,11 @@ begin
     return;
   end if;
 
-  select dados into v_progresso
-  from public.integracao_catalogos
-  where provedor='rd_station' and chave='crm_importacao_progresso';
-
-  -- Preserva comportamento anterior: só avança importação ainda aberta.
-  -- Contagens e espelho concluídos demandam guarda separada em outro PR.
-  if v_progresso is null or v_progresso->>'concluidaEm' is not null then
+  -- Já existe no banco: respeita importação desativada, estado do provedor,
+  -- progresso da importação, contagens incompletas, espelho e origem pendente.
+  -- O código anterior parava quando as vendas terminavam, mesmo com espelho
+  -- incompleto. Não contornar esta guarda nem liberar varredura ilimitada.
+  if not public.integracoes_crm_ha_trabalho() then
     return;
   end if;
 
@@ -87,6 +87,9 @@ begin
   if new_def not like '%sra_internal.scheduler_dispatch(''/api/cron/integracoes/crm'')%'
      or new_def like '%sra_internal.scheduler_dispatch(''/api/cron/integracoes'')%' then
     raise exception 'PATCH_NAO_CONFIRMADO: função ainda usa o endpoint antigo';
+  end if;
+  if new_def not like '%public.integracoes_crm_ha_trabalho()%' then
+    raise exception 'PATCH_NAO_CONFIRMADO: condição de espelho pendente ausente';
   end if;
   if has_function_privilege('anon', 'public.integracoes_disparar_continuacao_crm()', 'EXECUTE')
      or has_function_privilege('authenticated','public.integracoes_disparar_continuacao_crm()','EXECUTE') then
