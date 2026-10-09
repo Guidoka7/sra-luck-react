@@ -41,6 +41,14 @@ describe("Indicadores de cancelamentos do Marketing",()=>{
   expect(r.meses[9].cancelamentosComData).toHaveLength(0);
   expect(r.meses[8].canceladosSemData).toBe(1);
  });
+ it("atribui cadastros e eventos ao mês local de Brasília/São Paulo, não ao mês UTC",()=>{
+  const clients=[{id:"x",nome_completo:"X",created_at:"2026-10-01T01:15:00Z",status_contrato:"cancelado"}];
+  const audit=[{entidade:"clientes",acao:"alterou_status_contrato",entidade_id:"x",created_at:"2026-10-01T02:30:00Z",detalhes:{de:"ativo",para:"cancelado"}}];
+  const r=cancellationSummary(clients,audit,2026);
+  expect(r.meses[8]).toMatchObject({cancelados:1,taxa:100});
+  expect(r.meses[8].cancelamentosComData[0].data).toBe("2026-09-30");
+  expect(r.meses[9].cancelados).toBe(0);
+ });
  it("não duplica eventos repetidos da mesma cliente no mesmo mês",()=>{
   const clients=[{id:"a",nome_completo:"Ana",created_at:"2026-09-25",status_contrato:"cancelado"}];
   const log=[1,2].map(i=>({entidade:"clientes",acao:"alterou_status_contrato",entidade_id:"a",created_at:"2026-10-0"+i,detalhes:{de:"ativo",para:"cancelado"}}));
