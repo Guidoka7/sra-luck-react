@@ -1,0 +1,36 @@
+-- RD Station / CRM scheduler drift verification — read-only.
+-- Never invoke dispatch, cron or external APIs. Never return secrets / PII.
+-- Run in sra-luck-production (xkoewdrblitvzxqpnvfk) and post-change clone.
+with defs as (
+ select pg_get_functiondef('public.integracoes_disparar_continuacao_crm()'::regprocedure) as def
+), cfg as (
+ select
+ (select config->>'ativo' from public.integracoes_config
+  where provedor='rd_station' and funcao='importacao') as enabled,
+ (select ativo from public.integracoes_estado
+  where provedor='rd_station') as provider_active,
+ (select dados->>'concluidaEm' from public.integracao_catalogos
+  where provedor='rd_station' and chave='crm_importacao_progresso') as import_complete
+), policy as (
+ select path, daily_limit, min_interval_seconds,manual_pause,
+   paused_until,last_dispatch_at,last_success_at
+ from sra_internal.scheduler_policy
+ where path in ('/api/cron/integracoes','/api/cron/integracoes/crm')
+)
+select
+ (select def like '%scheduler_dispatch(''/api/cron/integracoes'')%' from defs) as uses_generic_endpoint,
+ (select def like '%scheduler_dispatch(''/api/cron/integracoes/crm'')%' from defs) as uses_dedicated_crm_endpoint,
+ (select not has_function_privilege('anon','public.integracoes_disparar_continuacao_crm()','EXECUTE')) as anon_cannot_call_function,
+ (select not has_function_privilege('authenticated','public.integracoes_disparar_continuacao_crm()','EXECUTE')) as authenticated_cannot_call_function,
+ (select enabled from cfg) as import_enabled,
+ (select provider_active from cfg) as provider_active,
+ (select import_complete is null from cfg) as import_in_progress,
+ (select coalesce(jsonb_agg(jsonb_build_object('path',path,'daily_limit',daily_limit,
+    'min_interval_seconds',min_interval_seconds,'manual_pause',manual_pause,
+    'paused_until',paused_until,'last_dispatch_at',last_dispatch_at,
+    'last_success_at',last_success_at)
+  order by path),'[]'::jsonb) from policy) as scheduler_limits,
+ (select count(*) from sra_internal.scheduler_requests
+  where path='/api/cron/integracoes/crm') as crm_dispatches_recorded,
+ (select count(*) from sra_internal.scheduler_requests
+  where path='/api/cron/integracoes') as generic_dispatches_recorded;
