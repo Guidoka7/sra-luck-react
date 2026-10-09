@@ -5,6 +5,9 @@ const proposedPatch = readFileSync(
   new URL("../qa/rd/proposta_correcao_dispatch_crm_NAO_APLICAR.sql", import.meta.url), "utf8"
 );
 const appRoutes = readFileSync(new URL("./integrations-core.ts", import.meta.url), "utf8");
+const rollback = readFileSync(
+  new URL("../qa/rd/rollback_dispatch_crm_NAO_APLICAR.sql", import.meta.url), "utf8"
+);
 
 function newFunctionBody(sql: string): string {
   const start = sql.indexOf("create or replace function public.integracoes_disparar_continuacao_crm()");
@@ -46,6 +49,17 @@ describe("proposta isolada de continuação do CRM", () => {
     expect(proposedPatch).toContain("raise exception 'PATCH_NAO_CONFIRMADO");
     expect(proposedPatch).toContain("revoke all on function public.integracoes_disparar_continuacao_crm()");
     expect(proposedPatch).toContain("from public, anon, authenticated");
+    expect(proposedPatch).toContain("not has_function_privilege('service_role'");
     expect(proposedPatch).not.toMatch(/(?:cron\.alter_job|cron\.schedule|cron\.unschedule|update\s+public\.integracoes_config)/i);
+  });
+  it("rollback retorna à função anterior somente sob pré-condições seguras", () => {
+    const body = newFunctionBody(rollback);
+    expect(rollback).toContain("DRIFT_ROLLBACK:");
+    expect(body).toContain("v_progresso->>'concluidaEm' is not null");
+    expect(body).toContain("sra_internal.scheduler_dispatch('/api/cron/integracoes')");
+    expect(body).not.toContain("sra_internal.scheduler_dispatch('/api/cron/integracoes/crm')");
+    expect(rollback).toContain("revoke all on function public.integracoes_disparar_continuacao_crm()");
+    expect(rollback).toContain("not has_function_privilege('service_role'");
+    expect(rollback).not.toMatch(/(?:cron\.alter_job|cron\.schedule|cron\.unschedule|delete\s+from\s+public\.)/i);
   });
 });
