@@ -4,6 +4,7 @@ import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from
 import { getCookie, verificarTokenAdmin } from "./session";
 import { calcularLiberacaoCirurgica } from "./surgery-release";
 import { calcularPrevisaoElegibilidade, REGRAS_ELEGIBILIDADE_V46 } from "./eligibility-forecast";
+import { montarMarketingAnual } from "./marketing-annual";
 import { hojeSaoPaulo } from "../src/lib/dataCivil";
 
 function json(data: unknown, status = 200) {
@@ -270,11 +271,18 @@ export async function forecastLiberacoes(db: ReturnType<typeof createServiceSupa
 
 export async function adminReports(request: Request, env: Env): Promise<Response | null> {
   const url = new URL(request.url);
-  if (!["/api/admin/agenda-mensal", "/api/admin/clientes-agendamentos", "/api/admin/previsao-liberacoes"].includes(url.pathname)) return null;
+  if (!["/api/admin/agenda-mensal", "/api/admin/clientes-agendamentos", "/api/admin/previsao-liberacoes", "/api/admin/marketing/anual"].includes(url.pathname)) return null;
   if (request.method !== "GET") return null;
   const denied = await auth(request, env);
   if (denied) return denied;
   const db = createServiceSupabaseClient(env);
+
+  if (url.pathname === "/api/admin/marketing/anual") {
+    const ano = Number(url.searchParams.get("ano")) || Number(hojeSaoPaulo().slice(0,4));
+    if (!Number.isInteger(ano) || ano < 2020 || ano > 2100) return json({ erro: "Ano inválido." }, 400);
+    try { return json(await montarMarketingAnual(db, ano)); }
+    catch (error) { console.error("Marketing anual: falha de consulta", error instanceof Error ? error.name : "indefinido"); return json({ erro: "Não foi possível consultar os dados da previsão anual." }, 500); }
+  }
 
   if (url.pathname === "/api/admin/previsao-liberacoes") {
     try {
