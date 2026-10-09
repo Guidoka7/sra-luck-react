@@ -1,4 +1,5 @@
 import { calcularPrevisaoElegibilidade } from "./eligibility-forecast";
+import { cancellationSummary, type CancellationSummary } from "./marketing-cancellation";
 import { hojeSaoPaulo } from "../src/lib/dataCivil";
 import type { createServiceSupabaseClient } from "./supabase";
 
@@ -27,6 +28,7 @@ export type MarketingMonth={
 };
 export type MarketingAnnualData={
  ano:number;geradoEm:string;source:"sra_luck_operacional";note:string;
+ cancelamentos:CancellationSummary;
  coverage:{clientes:number;boletos:number;agendamentos:number;foraDaPrevisao:number;semRegra:number;jaElegiveis:number;regraDiferente:number};
  meses:MarketingMonth[];
 };
@@ -38,10 +40,20 @@ export type MarketingAnnualData={
  */
 export async function montarMarketingAnual(db:Database,ano:number):Promise<MarketingAnnualData> {
  const [clientes,boletos,agendamentos]=await Promise.all([
-  all(db,"clientes","id,nome_completo,percentual_minimo_agendar,status_contrato,status_cirurgia,data_atingiu_percentual,liberacao_financeira_solicitada_em"),
+  all(db,"clientes","id,nome_completo,created_at,percentual_minimo_agendar,status_contrato,status_cirurgia,data_atingiu_percentual,liberacao_financeira_solicitada_em"),
   all(db,"boletos","id,cliente_id,numero_parcela,total_parcelas,status,valor,valor_recebido,data_vencimento,data_pagamento,suspensa"),
   all(db,"agendamentos","id,cliente_id,data_cirurgia,status,created_at,updated_at,cirurgia_escolhida_em,valor_contrato_comprometido,pagamento_cirurgia_confirmado_em")
  ]);
+ // A consulta retorna somente transições auditadas. Não deduzimos a data de cancelamento
+ // de updated_at, arquivamento ou do estado atual do cliente.
+ const audit:Row[]=[];
+ for(let from=0;;from+=PAGE_SIZE){
+  const {data,error}=await db.from("logs_alteracoes").select("id,entidade,entidade_id,acao,detalhes,created_at").eq("entidade","clientes").eq("acao","alterou_status_contrato").order("id",{ascending:true}).range(from,from+PAGE_SIZE-1);
+  if(error)throw new Error("Falha ao consultar histórico de contratos");
+  audit.push(...(data??[]));
+  if((data??[]).length<PAGE_SIZE)break;
+ }
+ const cancelamentos=cancellationSummary(clientes,audit,ano);
  const months:MarketingMonth[]=Array.from({length:12},(_,i)=>({
   mes:ano+"-"+String(i+1).padStart(2,"0"),recebimentosPrevistos:0,recebimentosConfirmados:0,
   vencidos:0,solicitacoesPrevistas:0,cirurgiasAgendadas:0,liberacoesPrevistas:0,liberacoesPagas:0,cirurgiasSemCarta:0,recebimentos:[],solicitacoes:[],cirurgias:[]
@@ -127,7 +139,7 @@ export async function montarMarketingAnual(db:Database,ano:number):Promise<Marke
   m.liberacoesPagas=Math.round(m.liberacoesPagas*100)/100;
  }
  return {
-  ano,geradoEm:new Date().toISOString(),source:"sra_luck_operacional",
+  ano,geradoEm:new Date().toISOString(),source:"sra_luck_operacional",cancelamentos,
   note:"Entradas: boletos em aberto por vencimento. Liberações previstas: cartas de crédito comprometidas em cirurgias agendadas, excluindo pagamento cirúrgico já confirmado; valor definitivo de repasse deve ser conciliado pelo financeiro. Elegibilidade não significa solicitação.",
   coverage:{clientes:clientes.length,boletos:boletos.length,agendamentos:agendamentos.length,...skipped},meses:months
  };
