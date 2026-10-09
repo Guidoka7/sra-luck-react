@@ -9,7 +9,7 @@ function go(href:string){
  if(window.location.pathname===href)return;
  window.history.pushState({},"",href);
  window.dispatchEvent(new Event("app:navigate"));
- window.scrollTo({top:0,behavior:"instant"});
+ window.scrollTo({top:0,behavior:"auto"});
 }
 export function MarketingSectionNav({active}:{active:"previsao"|"vendas"}){
  return <nav className="mk-section-nav" aria-label="Páginas da área de Marketing">
