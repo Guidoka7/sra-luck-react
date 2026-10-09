@@ -10,13 +10,13 @@ A confirmação reproduzível está em `qa/rd/verificar_destino_dispatch_crm_rea
 
 ### Mudança proposta
 
-`qa/rd/proposta_correcao_dispatch_crm_NAO_APLICAR.sql` preserva exatamente as verificações de importação ativa, status do provedor, progresso pendente, checagem de scheduler, chamada de fila e proteção `SECURITY DEFINER` do código instalado. Troca **somente** o destino de `scheduler_dispatch` para `/api/cron/integracoes/crm`. Pré-condições SQL interrompem a transação se o código da função divergir; pós-condições verificam rota e ausência de permissão de execução para `anon`/`authenticated`.
+`qa/rd/proposta_correcao_dispatch_crm_NAO_APLICAR.sql` preserva ativação da importação, status do provedor, checagem do scheduler, chamada da fila e proteção `SECURITY DEFINER` do código instalado. Corrige **dois pontos** da função: (1) despacha para `/api/cron/integracoes/crm`, rota com política própria; e (2) usa a função **já existente** `public.integracoes_crm_ha_trabalho()` como guarda, que considera tanto o andamento da importação quanto a varredura de contagens e origem. Antes, quando o pré-cadastro terminava, a função podia parar de despachar mesmo com o espelho ainda incompleto. Não cria novos jobs nem altera `daily_limit`/`min_interval_seconds`. Pré-condições SQL interrompem a transação se o código da função divergir; pós-condições verificam rota, nova guarda e ausência de execução por `anon`/`authenticated`.
 
 **Não é um arquivo de migration oficial.** Gerar migration com `supabase migration new` em uma estação com Supabase CLI atualizado, depois de revisar `supabase migration new --help` e de homologar a definição atual. Não misturar com migrations preexistentes sem conciliação; há drift confirmado entre production e `supabase/migration_126_reduzir_carga_agendadores.sql`.
 
 ## Controle de carga — obrigatório
 
-Os limites **já existem** no banco, mas trocar o endpoint permitirá à rotina usar outra política. Isso pode aumentar a frequência efetiva. Antes da aprovação:
+Os limites **já existem** no banco, mas trocar o endpoint e permitir continuação do espelho incompleto farão a rotina usar outra política. Isso pode aumentar a frequência efetiva e o volume do RD. Antes da aprovação:
 
 1. Coletar baseline durante período representativo: CPU/uso do Supabase, tamanho do banco, número de requisições de RD, duração por rodada, quotas da API e logs de erro. Nenhum desses números foi homologado como orçamento nesta auditoria.
 2. Testar no clone com RD mockado ou em integração homologada, jamais com clientes reais. Simular vários ciclos e medir concorrência e retomada do cursor.
