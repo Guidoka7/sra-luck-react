@@ -90,7 +90,7 @@ export default function MarketingMappingSales(){
  const [data,setData]=useState<SalesMapResponse>(EMPTY_SALES_MAP);const [state,setState]=useState<"loading"|"loaded"|"error">("loading");const [error,setError]=useState("");
  const [rev,setRev]=useState(0);
  useEffect(()=>{
-  const controller=new AbortController();setState("loading");setError("");
+  const controller=new AbortController();setState("loading");setError("");setData({...EMPTY_SALES_MAP,ano:year});
   fetch("/api/admin/marketing/vendas-mapa?ano="+year,{credentials:"same-origin",cache:"no-store",signal:controller.signal})
   .then(async response=>{const result:unknown=await response.json();if(!response.ok)throw new Error(typeof result==="object"&&result&&"erro" in result?String(result.erro):"Não foi possível carregar o mapa.");if(!isSalesMapResponse(result)||result.ano!==year)throw new Error("Resposta inválida ou com ano diferente do selecionado.");return result;})
   .then(result=>{if(!controller.signal.aborted){setData(result);setState("loaded");}})
