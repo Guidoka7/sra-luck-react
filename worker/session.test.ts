@@ -48,7 +48,7 @@ describe("sessões assinadas do Worker", () => {
   });
 });
 
-import { criarTokenStaff, verificarTokenStaff } from "./session";
+import { chaveSessao, criarTokenStaff, verificarTokenStaff } from "./session";
 
 describe("limites e separação das sessões", () => {
   it("rejeita adulteração e segmentos extras também para admin e equipe", async () => {
@@ -64,9 +64,41 @@ describe("limites e separação das sessões", () => {
     expect(await verificarTokenSessao("a".repeat(8193), SEGREDO)).toBeNull();
   });
   it("rejeita payload assinado sem iat", async () => {
-    const payload = Buffer.from(JSON.stringify({ clienteId: "client-test" })).toString("base64url");
-    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(SEGREDO), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    const signature = Buffer.from(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload))).toString("base64url");
-    expect(await verificarTokenSessao(`${payload}.${signature}`, SEGREDO)).toBeNull();
+    expect(await verificarTokenSessao(await assinarCom(await chaveSessao(SEGREDO, "cliente"), { clienteId: "client-test" }), SEGREDO)).toBeNull();
+  });
+});
+
+async function assinarCom(chave: Uint8Array<ArrayBuffer>, payload: Record<string, unknown>) {
+  const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const key = await crypto.subtle.importKey("raw", chave, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return `${encoded}.${Buffer.from(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(encoded))).toString("base64url")}`;
+}
+
+describe("chave própria por público", () => {
+  const todosOsCampos = { clienteId: "c-1", adminId: "a-1", staffId: "s-1", authUserId: "u-1", role: "sdr", iat: Date.now() };
+
+  it("um token só vale no público cuja chave o assinou, mesmo com os campos dos outros", async () => {
+    const doCliente = await assinarCom(await chaveSessao(SEGREDO, "cliente"), todosOsCampos);
+    expect((await verificarTokenSessao(doCliente, SEGREDO))?.clienteId).toBe("c-1");
+    expect(await verificarTokenAdmin(doCliente, SEGREDO)).toBeNull();
+    expect(await verificarTokenStaff(doCliente, SEGREDO)).toBeNull();
+
+    const doAdmin = await assinarCom(await chaveSessao(SEGREDO, "admin"), todosOsCampos);
+    expect((await verificarTokenAdmin(doAdmin, SEGREDO))?.adminId).toBe("a-1");
+    expect(await verificarTokenSessao(doAdmin, SEGREDO)).toBeNull();
+    expect(await verificarTokenStaff(doAdmin, SEGREDO)).toBeNull();
+  });
+
+  it("recusa o que foi assinado com o segredo bruto, como o state do OAuth e as sessões antigas", async () => {
+    const bruto = new TextEncoder().encode(SEGREDO);
+    expect(await verificarTokenAdmin(await assinarCom(bruto, { adminId: "a-1", iat: Date.now(), exp: Date.now() + 60_000 }), SEGREDO)).toBeNull();
+    expect(await verificarTokenSessao(await assinarCom(bruto, { clienteId: "c-1", iat: Date.now() }), SEGREDO)).toBeNull();
+  });
+
+  it("deriva chaves diferentes para cada público e para segredos diferentes", async () => {
+    const hex = async (s: string, p: "cliente" | "admin" | "equipe") => Buffer.from(await chaveSessao(s, p)).toString("hex");
+    const chaves = await Promise.all([hex(SEGREDO, "cliente"), hex(SEGREDO, "admin"), hex(SEGREDO, "equipe"), hex(`${SEGREDO}-outro`, "admin")]);
+    expect(new Set(chaves).size).toBe(4);
+    expect(chaves).not.toContain(Buffer.from(SEGREDO).toString("hex"));
   });
 });

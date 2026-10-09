@@ -90,6 +90,8 @@ VITE_GOOGLE_REVIEW_URL=
 
 Segredos como `SUPABASE_SERVICE_ROLE_KEY`, `CLIENTE_SESSION_SECRET`, tokens bancários, tokens de webhook e chaves privadas ficam exclusivamente nas variáveis de ambiente do backend (hoje, as da Vercel), nunca em variáveis `VITE_*`. O build recusa variáveis `VITE_*` fora da lista revisada em `scripts/public-env-guard.cjs`.
 
+`CLIENTE_SESSION_SECRET` é o segredo mestre do backend. Dele saem as chaves de sessão de cada público (cliente, admin e equipe, em `worker/session.ts`), a cifra das credenciais das integrações e das chaves do Web Push gravadas no banco (`worker/integrations-credenciais.ts`), o state do OAuth do RD e as chaves dos limites de tentativa. Trocar esse segredo encerra todas as sessões **e deixa ilegíveis as credenciais já gravadas**: antes da troca, planeje o recadastro (ou a recifra) delas. Para encerrar só as sessões de um público, suba a versão dele em `VERSAO_CHAVE_SESSAO` (`worker/session.ts`) e publique.
+
 ## Estrutura atual
 
 ```text
