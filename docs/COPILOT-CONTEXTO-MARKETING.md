@@ -31,15 +31,18 @@ O responsável está desenvolvendo o módulo **Marketing** do Admin Sra. Luck Re
 - Taxa não inclui categorias fora de `ativo`/`cancelado`, como suspensos; o painel deve informar o universo.
 - Os dados de carteira se referem aos clientes **cadastrados no aplicativo**, não necessariamente a todos os negócios do RD Station CRM.
 
-### Página 2 — Mapeamento e Vendas
-- Rota independente: **`/admin/marketing/mapeamento-vendas`**.
-- Frontend: `src/features/marketing/MarketingMappingSales.tsx` e `marketing-mapping-sales.css`.
-- Navegação compartilhada: `src/features/marketing/MarketingSectionNav.tsx` e `marketing-section-nav.css`.
-- Roteamento SPA: `src/main.tsx`.
-- Estrutura visual criada em três pilares: **Mapeamento de origem** (Fonte, Campanha, canal), **Jornada comercial** (SDR, reuniões, etapas do funil), **Vendas e conversão** (vendedora, venda, conversão).
-- **Ainda não está conectada aos indicadores reais do CRM.** A página exibe estrutura e fluxos ilustrativos, não totais ou taxas operacionais. Não tratar como analytics concluídos.
-- Próxima definição do usuário: começar pelo **mapeamento de origem dos leads** ou pelo **funil de vendas e desempenho das vendedoras**; usuário ainda não respondeu nessa conversa.
-- Contexto de regras desejadas: campos `Fonte` e `Campanha` devem ser capturados automaticamente quando possível (link, UTM, campanha, referrer), com tratamento de ausências/duplicidades; SDR responsável pelo agendamento, funis e vendedora que realizou a reunião precisam ser identificados conforme o CRM. As definições de negócio e as fontes de verdade **ainda exigem validação**, não inventar percentuais.
+### Página 2 — Mapeamento e Vendas (redesign territorial de 09/10/2026)
+- Rota: **`/admin/marketing/mapeamento-vendas`**. A página anterior com três cards genéricos foi **substituída**, conforme solicitação explícita.
+- Objetivo atual: **mapa cinza fiel dos 26 estados e do Distrito Federal**, como peça principal, com as siglas dos estados; calor pulsante localizado **perto da cidade cadastrada da cliente**, proporcional ao número de contratos classificados de cada cidade; **filtro Ambos / Online / Presencial**; gráfico de pizza interativo **ao lado** do mapa; link discreto **Relatório de clientes** num canto, lista de clientes fora da tela principal.
+- Fonte da malha: arquivo `src/features/marketing/brazil-states.geojson` com 27 UFs, derivado de GeoJSON com metadados IBGE publicado sob CC0: `henriquemalvar/br-geojson` (ver documentação `docs/MARKETING-MAPA-VENDAS.md`).
+- Código principal: `src/features/marketing/MarketingMappingSales.tsx`, `marketing-mapping-sales.css`, `marketing-sales-map-data.ts`, `marketing-sales-map-data.test.ts`. Navegação `MarketingSectionNav.tsx`. Animações via **Framer Motion (API Motion)** e CSS, com acessibilidade e suporte `prefers-reduced-motion`.
+- API read-only autenticada por sessão administrativa e permissão `RELATORIOS_VISUALIZAR`: **`GET /api/admin/marketing/vendas-mapa`** em `worker/admin-reports.ts`. **Ainda retorna `status: "aguardando_integracao"` e nenhum ponto.**
+- Contrato futuro de dados **agregados por município IBGE**: `municipioId`, `municipio`, `uf`, `latitude`, `longitude`, `online`, `presencial`. Lat/long representam centro do **município validado**, nunca coordenada exata de casa/cliente; incluir `semGeolocalizacao` e `semCanal` para cobertura.
+- NÃO inventar estados quentes, coordenadas de clientes nem percentuais durante a ausência de dados. O mapa exibe geografia real interativa em cinza, e gráficos sem proporção; ondas de calor **só aparecem quando pontos validados chegarem do backend**.
+- Estados são clicáveis com teclado e mouse, seleção expõe recorte geográfico. Botões e legenda aplicam filtro de modalidade; fatias são clicáveis quando dados estiverem disponíveis. O link Relatório de clientes abre um diálogo informando integração pendente com acesso ao cadastro operacional, sem listar registros inventados.
+- Dados individuais, CPF, nome e endereço não entram no endpoint agregado. Em eventual relatório de clientes futuro, exigir autorização e minimização de dados.
+- Pendência do usuário: definir a fonte oficial de venda (contrato no CRM ou no cadastro operacional), regra de classificação online/presencial, deduplicação dos contratos, definição de cancelamentos e mapeamento das cidades.
+- **Não afirmar produção, homologação completa ou precisão de venda ainda.** O último deploy READY listado abaixo é anterior a esse redesign até que o novo Preview seja publicado e testado.
 
 ## 4. Último Preview Vercel efetivamente verificado
 
