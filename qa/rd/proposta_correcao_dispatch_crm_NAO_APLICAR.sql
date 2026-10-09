@@ -14,7 +14,8 @@
 -- cron.job e limites de policy. Mais trabalho poderá avançar dentro da quota.
 --
 -- CUIDADO: dirigir tráfego ao destino correto reativa chamadas até o limite
--- atual do scheduler (24/dia, 120 s mínimo). É obrigatório medir custos,
+-- atual do scheduler (24/dia, 120 s mínimo): patch exige PREPARO para
+-- pausa da rota CRM e intervalo >=3600 s antes de iniciar. Medir custos,
 -- duração de lote e quota de RD/Supabase antes do deploy REAL.
 
 begin;
@@ -29,6 +30,19 @@ begin
   -- abortar se qualquer outra migration ou mudança manual tiver alterado a função.
   if pg_catalog.md5(old_def) <> '43edcbc71833bc1b7c473d43202d6fbd' then
     raise exception 'DRIFT_DDL: versão SQL alterada desde a auditoria; abortar migração';
+  end if;
+  -- CORTA CARGA antes do deploy. A política atual de produção é 24/dia
+  -- e 120 s, que pode esgotar 24 disparos em cerca de 6 horas com cron 15m.
+  -- Um rollout seguro exige a rota CRM PAUSADA e um intervalo de >= 1 hora,
+  -- aprovados e preparados previamente em mudança independente.
+  if not exists (
+    select 1 from sra_internal.scheduler_policy
+    where path='/api/cron/integracoes/crm'
+      and manual_pause is true
+      and daily_limit between 1 and 24
+      and min_interval_seconds >= 3600
+  ) then
+    raise exception 'CRM_ROLLOUT_NOT_READY: pausar a rota CRM e configurar <=24/dia, intervalo >=3600s, com aprovação antes do patch';
   end if;
   if old_def not like '%sra_internal.scheduler_dispatch(''/api/cron/integracoes'')%' then
     raise exception 'DRIFT: a função atual não usa a rota geral esperada. Revisar manualmente; não aplicar patch';
@@ -92,6 +106,15 @@ begin
   if new_def not like '%sra_internal.scheduler_dispatch(''/api/cron/integracoes/crm'')%'
      or new_def like '%sra_internal.scheduler_dispatch(''/api/cron/integracoes'')%' then
     raise exception 'PATCH_NAO_CONFIRMADO: função ainda usa o endpoint antigo';
+  end if;
+  if not exists (
+    select 1 from sra_internal.scheduler_policy
+    where path='/api/cron/integracoes/crm'
+      and manual_pause is true
+      and daily_limit between 1 and 24
+      and min_interval_seconds >= 3600
+  ) then
+    raise exception 'CRM_ROLLOUT_POLICY_CHANGED: a rota CRM não permaneceu pausada com limites seguros';
   end if;
   if new_def not like '%public.integracoes_crm_ha_trabalho()%' then
     raise exception 'PATCH_NAO_CONFIRMADO: condição de espelho pendente ausente';
