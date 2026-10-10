@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bancoFalso } from "./banco-falso.testutil";
-import { carregarContatosDoEspelho } from "./crm-espelho";
+import { carregarContatosDoEspelho, limparEspelho } from "./crm-espelho";
 import { avancarContagens } from "./crm-contagens";
 import type { Env } from "./supabase";
 
@@ -28,6 +28,39 @@ function bancoQueFalha(metodo: "maybeSingle" | "upsert") {
     },
   };
   return simulado as never;
+}
+
+// Simula RPCs com respostas HTTP de erro sem nunca acessar o banco real.
+function bancoComFalhaRpc(nomeRpc: string, resultado: { data: unknown; error: unknown }) {
+  const { db } = bancoFalso();
+  return {
+    ...db,
+    rpc: async (nome: string, args: Record<string, unknown>) =>
+      nome === nomeRpc ? resultado : db.rpc(nome, args),
+  } as never;
+}
+
+// Simula PostgREST retornando { error } após DELETE; todos os IDs são sintéticos.
+function bancoComFalhaDelete(tabela: string) {
+  const { db } = bancoFalso();
+  let solicitouContatos = false;
+  const original = db as unknown as { from: (nome: string) => Record<string, (...args: unknown[]) => any> };
+  const simulado = {
+    ...db,
+    from(nome: string) {
+      if (nome === "crm_rd_contatos") solicitouContatos = true;
+      const query = original.from(nome);
+      if (nome !== tabela) return query;
+      const antigoDelete = query.delete;
+      query.delete = () => {
+        const chain = antigoDelete();
+        chain.lt = () => Promise.resolve({ data: null, error: { code: "DB_FAILURE" } });
+        return chain;
+      };
+      return query;
+    },
+  };
+  return { db: simulado as never, contatosAcessados: () => solicitouContatos };
 }
 
 describe("carga RD não mascara falha de persistência de cursores", () => {
@@ -59,4 +92,58 @@ describe("carga RD não mascara falha de persistência de cursores", () => {
       espelhoVazio: async () => true,
     })).rejects.toThrow("CONTAGENS_CURSOR_GRAVACAO_FALHOU");
   });
+  it("contatos: erro da RPC de aquisição nunca autoriza varredura", async () => {
+    let consultouRD = false;
+    await expect(carregarContatosDoEspelho(env, {
+      db: bancoComFalhaRpc("integracao_tentar_trava", { data: null, error: { code: "DB_FAILURE" } }),
+      pagina: async () => { consultouRD = true; return []; },
+    })).rejects.toThrow("ESPELHO_CONTATOS_TRAVA_AQUISICAO_FALHOU");
+    expect(consultouRD).toBe(false);
+  });
+
+  it("contatos: resposta sem boolean válido não é assumida como trava adquirida", async () => {
+    await expect(carregarContatosDoEspelho(env, {
+      db: bancoComFalhaRpc("integracao_tentar_trava", { data: null, error: null }),
+      pagina: async () => [],
+    })).rejects.toThrow("ESPELHO_CONTATOS_TRAVA_AQUISICAO_FALHOU");
+  });
+
+  it("contagens: falha da RPC de aquisição não inicia duas varreduras concorrentes", async () => {
+    let consultouRD = false;
+    await expect(avancarContagens(env, {
+      db: bancoComFalhaRpc("integracao_tentar_trava", { data: null, error: { code: "DB_FAILURE" } }),
+      usuarios: async () => { consultouRD = true; return []; },
+    })).rejects.toThrow("CONTAGENS_TRAVA_AQUISICAO_FALHOU");
+    expect(consultouRD).toBe(false);
+  });
+
+  it("contatos: falha da RPC de liberação não retorna sucesso silencioso", async () => {
+    await expect(carregarContatosDoEspelho(env, {
+      db: bancoComFalhaRpc("integracao_liberar_trava", { data: null, error: { code: "DB_FAILURE" } }),
+      pagina: async () => [],
+    })).rejects.toThrow("ESPELHO_CONTATOS_TRAVA_LIBERACAO_FALHOU");
+  });
+
+  it("contagens: falha da RPC de liberação não retorna sucesso silencioso", async () => {
+    await expect(avancarContagens(env, {
+      db: bancoComFalhaRpc("integracao_liberar_trava", { data: null, error: { code: "DB_FAILURE" } }),
+      funis: async () => ["f".repeat(24)], usuarios: async () => [],
+      pagina: async () => [], paginaContatos: async () => [], espelhoVazio: async () => true,
+    })).rejects.toThrow("CONTAGENS_TRAVA_LIBERACAO_FALHOU");
+  });
+
+  it("limpeza do espelho: falha do DELETE das negociações impede limpar contatos", async () => {
+    const simulado = bancoComFalhaDelete("crm_rd_negociacoes");
+    await expect(limparEspelho(simulado.db, "2026-01-01T00:00:00Z", { contatos: true }))
+      .rejects.toThrow("ESPELHO_LIMPEZA_NEGOCIACOES_FALHOU");
+    expect(simulado.contatosAcessados()).toBe(false);
+  });
+
+  it("limpeza do espelho: falha do DELETE de contatos impede confirmação de conclusão", async () => {
+    const simulado = bancoComFalhaDelete("crm_rd_contatos");
+    await expect(limparEspelho(simulado.db, "2026-01-01T00:00:00Z", { contatos: true }))
+      .rejects.toThrow("ESPELHO_LIMPEZA_CONTATOS_FALHOU");
+    expect(simulado.contatosAcessados()).toBe(true);
+  });
+
 });
