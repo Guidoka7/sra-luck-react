@@ -44,21 +44,33 @@ export async function despacharPushPendentes(env: Env, opcoes: { limite?: number
 
   let processados = 0, enviados = 0;
   for (const log of pendentes as { id: string; cliente_id: string; notificacao_id: string | null; referencia_id: string | null }[]) {
-    const { data: reservado } = await db.from("notificacao_logs").update({ push_status: "enviando" })
+    const { data: reservado, error: erroReserva } = await db.from("notificacao_logs").update({ push_status: "enviando" })
       .eq("id", log.id).eq("push_status", "pendente").select("id").maybeSingle();
+    if (erroReserva) {
+      // Falha de PostgREST nunca equivale a reserva confirmada.
+      console.warn("PUSH_RESERVA_PERSISTENCIA_FALHOU");
+      continue;
+    }
     if (!reservado) continue;
     processados++;
     await entregar(env, db, log).then((ok) => { if (ok) enviados++; }).catch(async (erro) => {
-      await db.from("notificacao_logs").update({ push_status: "falhou", erro_mensagem: String(erro instanceof Error ? erro.message : erro).slice(0, 500) }).eq("id", log.id);
+      const { error: erroStatus } = await db.from("notificacao_logs").update({
+        push_status: "falhou",
+        erro_mensagem: erro instanceof Error && erro.message === "PUSH_AVISO_CONSULTA_FALHOU"
+          ? "PUSH_AVISO_CONSULTA_FALHOU" : "PUSH_ENTREGA_FALHOU",
+      }).eq("id", log.id);
+      if (erroStatus) console.error("PUSH_FALHA_STATUS_PERSISTENCIA_FALHOU");
     });
   }
   return { processados, enviados };
 }
 
 async function entregar(env: Env, db: Db, log: { id: string; cliente_id: string; notificacao_id: string | null; referencia_id: string | null }) {
-  const { data: aviso } = await db.from("notificacoes_cliente").select("id,titulo,mensagem,destino").eq("id", log.notificacao_id ?? "").maybeSingle();
+  const { data: aviso, error: erroConsulta } = await db.from("notificacoes_cliente").select("id,titulo,mensagem,destino").eq("id", log.notificacao_id ?? "").maybeSingle();
+  if (erroConsulta) throw new Error("PUSH_AVISO_CONSULTA_FALHOU");
   if (!aviso) {
-    await db.from("notificacao_logs").update({ push_status: "sem_notificacao" }).eq("id", log.id);
+    const { error: erroStatus } = await db.from("notificacao_logs").update({ push_status: "sem_notificacao" }).eq("id", log.id);
+    if (erroStatus) console.error("PUSH_SEM_AVISO_STATUS_PERSISTENCIA_FALHOU");
     return false;
   }
   const push = await enviarPushParaClienteTodosCanais(env, db, log.cliente_id, {
@@ -70,12 +82,15 @@ async function entregar(env: Env, db: Db, log: { id: string; cliente_id: string;
     installmentId: log.referencia_id,
     destino: aviso.destino ?? "agenda",
   });
-  await db.from("notificacao_logs").update({
+  const { error: erroStatus } = await db.from("notificacao_logs").update({
     push_enviadas: push.enviadas,
     push_falhas: push.falhas,
     push_status: classificarStatusPush(push),
     erro_mensagem: push.erros.length ? push.erros.join(" | ").slice(0, 1000) : null,
   }).eq("id", log.id);
+  // O envio já ocorreu: não reenviar se a persistência falhou (evita push duplicado).
+  // A ocorrência exige conciliação operacional do registro em estado "enviando".
+  if (erroStatus) console.error("PUSH_RESULTADO_STATUS_PERSISTENCIA_FALHOU");
   return push.enviadas > 0;
 }
 
