@@ -16,7 +16,7 @@ describe("cliente login capability handshake",()=>{
   const get=clientLoginCapabilitiesApi(new Request("https://example.test/api/cliente/login-capabilities"));
   expect(get?.status).toBe(200);
   expect(get?.headers.get("Cache-Control")).toBe("no-store");
-  const body=await get?.json();
+  const body=await get?.json() as ReturnType<typeof clientLoginCapabilities>;
   expect(body.authentication.pin.canEnable).toBe(false);
   expect(JSON.stringify(body)).not.toMatch(/service_role|private_key|password|cpfNumero|customerId/i);
   const post=clientLoginCapabilitiesApi(new Request("https://example.test/api/cliente/login-capabilities",{method:"POST"}));
