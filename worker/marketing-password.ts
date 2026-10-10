@@ -42,8 +42,9 @@ function cookie(request:Request,value:string,seconds=2700){
  const secure=new URL(request.url).protocol==="https:"?"; Secure":"";
  return COOKIE+"="+value+"; Path=/api/admin; Max-Age="+seconds+"; HttpOnly; SameSite=Lax"+secure;
 }
-async function signed(actor:string,version:number,secret:string){
- const payload=encode(utf8(JSON.stringify({actor,revision:version,iat:Date.now()})));
+async function signed(actor:string,version:number,secret:string,sessionCookie:string){
+ const sid=await mac(sessionCookie,secret);
+ const payload=encode(utf8(JSON.stringify({actor,revision:version,sid,iat:Date.now()})));
  return payload+"."+await mac(payload,secret);
 }
 async function validCookie(request:Request,actor:string,revision:number,secret:string){
@@ -53,7 +54,9 @@ async function validCookie(request:Request,actor:string,revision:number,secret:s
  if(!raw||!sig||extra.length)return false;
  const calculated=await mac(raw,secret);
  if(!constantEqual(utf8(calculated),utf8(sig)))return false;
- try{const v=JSON.parse(new TextDecoder().decode(decode(raw))) as {actor:string;revision:number;iat:number};
+ try{const v=JSON.parse(new TextDecoder().decode(decode(raw))) as {actor:string;revision:number;sid:string;iat:number};
+ const original=getCookie(request,'admin_session');
+ if(!original||v.sid!==await mac(original,secret))return false;
  return v.actor===actor&&v.revision===revision&&Number.isFinite(v.iat)&&Date.now()>=v.iat-60000&&Date.now()-v.iat<TTL;}
  catch{return false}
 }
@@ -116,7 +119,9 @@ export async function marketingPasswordApi(request:Request,env:Env):Promise<Resp
    return response({erro:"Senha de Marketing incorreta."},401);
  }
  // Uma liberação nunca substitui o login/admin RBAC.
- const grant=await signed(actor,current.revision,secret);
+ const activeSession=getCookie(request,'admin_session');
+ if(!activeSession)return response({erro:'Sessão administrativa expirada.'},401);
+ const grant=await signed(actor,current.revision,secret,activeSession);
  return response({ok:true,liberado:true},200,{"Set-Cookie":cookie(request,grant)});
 }
 export async function requireMarketingPassword(request:Request,env:Env):Promise<Response|null>{
