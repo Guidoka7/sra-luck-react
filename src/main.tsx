@@ -40,6 +40,7 @@ const FinanceiroPage = lazy(() => moduloDaRota(() => import("./app/admin/(painel
 const FinanceiroAvancado = lazy(() => moduloDaRota(() => import("./features/financeiro/AdminFinanceiro")));
 const MarketingExperience = lazy(() => moduloDaRota(() => import("./features/marketing/MarketingExperience")));
 const MarketingMappingSales = lazy(() => moduloDaRota(() => import("./features/marketing/MarketingMappingSales")));
+const MarketingPasswordGate = lazy(() => moduloDaRota(() => import("./features/marketing/MarketingPasswordGate")).then(m => ({default:m.MarketingPasswordGate})));
 const DemoOperationsView = lazy(() => moduloDaRota(() => import("./features/marketing/DemoOperationsView")));
 const RelatoriosPage = lazy(() => moduloDaRota(() => import("./app/admin/(painel)/relatorios/page")));
 const ClubeAdminPage = lazy(() => moduloDaRota(() => import("./app/admin/(painel)/clube/page")));
@@ -86,6 +87,11 @@ function AdminRoute({ path }: { path: string }) {
   else if (path.startsWith("/admin/configuracoes")) conteudo = <AdminWorkspace />;
   else conteudo = <VisaoGeralPage />;
 
+  // Segurança adicional da área executiva: todas as subrotas de Marketing,
+  // inclusive Mapeamento e Previsão, passam pela senha antes de renderizar conteúdo.
+  if(path.startsWith("/admin/marketing"))return <Suspense fallback={<CarregandoRota />}>
+    <MarketingPasswordGate>{conteudo}</MarketingPasswordGate>
+  </Suspense>;
   return <Suspense fallback={<CarregandoRota />}>{conteudo}</Suspense>;
 }
 
