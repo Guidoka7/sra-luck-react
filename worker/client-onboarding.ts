@@ -93,7 +93,7 @@ export async function clientOnboardingApi(request:Request,env:Env):Promise<Respo
   const {error}=await db.from("cliente_pin_credenciais").insert({cliente_id:token.clienteId,...v});
   if(error)return json({erro:"Não foi possível concluir a configuração do PIN."},500);
  }
- const auth=await criarTokenSessao(token.clienteId,env.CLIENTE_SESSION_SECRET);
+ const auth=await criarTokenSessao(token.clienteId,env.CLIENTE_SESSION_SECRET,regras.appPinHabilitado);
  const secure=url.protocol==="https:";
  const response=json({ok:true,cadastroConcluido:true});
  response.headers.append("Set-Cookie",setSessionCookie(auth,secure));
