@@ -11,7 +11,7 @@ const money=(n:number)=>n.toLocaleString("pt-BR",{style:"currency",currency:"BRL
 const qty=(n:number)=>n.toLocaleString("pt-BR");
 export default function DemoClientsCatalog(){
  const reduce=useReducedMotion();const [year,setYear]=useState("todos"),[uf,setUf]=useState("todos"),[mode,setMode]=useState("ambos"),[status,setStatus]=useState("todos"),[search,setSearch]=useState("");
- const [selected,setSelected]=useState<DemoClient|null>(null);
+ const [selected,setSelected]=useState<DemoClient|null>(()=>{const id=new URLSearchParams(window.location.search).get("cliente");return DEMO_CLIENTS.find(c=>c.id===id)??null;});
  const visible=useMemo(()=>demoFilteredClients({ano:year==="todos"?null:Number(year),uf:uf==="todos"?null:uf,canal:mode==="ambos"?"ambos":mode as "online"|"presencial",search}).filter(c=>status==="todos"||c.situacao===status)
  .sort((a,b)=>b.fechadoEm.localeCompare(a.fechadoEm)),[year,uf,mode,search,status]);
  const active=visible.filter(c=>c.situacao==="ativo").length;
