@@ -49,6 +49,23 @@ Atualizado em **09/10/2026**. Escopo: Sra. Luck React e Dev Console.
 
 - **React PR #128**: mesclado à `main` em `6d5c5a8253831857a77f3ded76012b8da68bebb1`, CI anterior `38008895108` aprovado (798 testes, TypeScript, build). Corrige falhas silenciosas de leitura/gravação de cursores, valida aquisição e liberação de travas e erro de limpeza do espelho. **Não é homologação do RD em produção**; release Vercel continua pendente.
 - **Console PR #19**: mesclado à `main` em `61def1d264d6e7a227c940c1c8ecc1a6a2539e3c`, workflows de validação e segurança aprovados. Ferramentas de verificação de integridade dos dumps e Storage e runbook estão versionados, mas **não houve exportação/restauração de dados reais**.
-- **React PR #130**: revisão isolada em curso sobre falhas silenciosas no cursor da importação comercial e no histórico de edição local das vendas, sem expandir os nove funis nem sobrescrever escolhas operacionais.
+- **React PR #130**: integrado à `main` SHA `9a4c27853c2d9cd8aad318a53a37e08afca61695`, CI aprovado. Corrige falhas silenciosas no cursor da importação comercial e impede perda da proteção de campos editados pela equipe em falhas de leitura; sem expandir os nove funis. Publicação Vercel ainda pendente.
 - A tarefa **02 deploy Vercel** permanece aberta até produção publicar e verificar o commit real, incluindo PR #126 e PR #128. A tarefa **05 backup/restore** permanece aberta. A tarefa **11 RD** permanece aberta até varredura total e reconciliação.
 - **Progresso confirmado: 1/22.** Não antecipar conclusão por PR, CI ou merge.
+
+## Atualização adicional: correções validadas e bloqueios restantes
+
+| Frente | Evidência e estado do código | Aceite operacional pendente |
+|---|---|---|
+| Cursores/travas RD | PR #128 mesclado; CI aprovado | Deploy, execução real e varredura de todos os 15 funis |
+| Importação/origem RD | PR #130 mesclado; CI aprovado | Deploy, preservação de edições locais e cobertura de funis |
+| Agendamento CRM | PR #127 permanece **draft**, patch SQL **não aplicado** | Backup restaurável, política pausada, homologação da carga e migration |
+| Validação de prazos cirúrgicos | PR #132 mesclado à main `eaff10b38d151b097d0379a01bb2a0bdab8b6983`, CI aprovado | Deploy e regra de feriados / homologação com Financeiro |
+| Segurança RLS/Storage | PR #133 mesclado `8c4cab24e8b22d72ed6d5fbdd77383971905bb71`, auditoria SQL reproduzida nos dois Supabase | QA de usuários/papéis e configuração Auth — sem mudança de grants |
+| Financeiro boletos | PR #134 mesclado `6afaf1865a54e1902d98177e5eb69ec04ec0da71`, auditoria SQL read-only; **24 pagas sem `valor_recebido`** | Conciliação dos 24 lançamentos com comprovantes/Conta Azul |
+| Backup Console | PR #19 mesclado, validadores e runbook versionados | Backup REAL + restauração em clone e teste |
+| Checklist/auditorias | PR #131 mesclado e PR #123 antigo fechado sem merge por duplicidade | Manutenção desta checklist e homologação funcional |
+| Produção Vercel React | Novo deploy do commit de `main` solicitado nesta rodada, **HTTP 402 `api-deployments-free-per-day`** | Titular resolver limite do plano/esperar liberação; depois testar deploy do SHA correto |
+| Webhook RD | PR #135 com proteção de trava da fila, **CI ainda sob validação no momento da atualização** | CI final, merge e deploy; sem limpar/reprocessar a fila manualmente |
+
+**Não alterar o total por PR integrado. A única tarefa concluída de ponta a ponta continua a #01: 1/22.** Todas as demais dependem de verificação funcional, inclusive em produção quando exigida, ou de decisão específica do titular.
