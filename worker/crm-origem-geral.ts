@@ -238,7 +238,8 @@ export type EstadoResolucao = {
 };
 
 export async function lerEstadoResolucao(db: Db): Promise<EstadoResolucao> {
-  const { data } = await db.from("integracao_catalogos").select("dados").eq("provedor", "rd_station").eq("chave", CHAVE_ESTADO).maybeSingle();
+  const { data, error } = await db.from("integracao_catalogos").select("dados").eq("provedor", "rd_station").eq("chave", CHAVE_ESTADO).maybeSingle();
+  if (error) throw new Error("RD_ORIGEM_ESTADO_LEITURA_FALHOU");
   const e = objectValue((data as Json | null)?.dados);
   return {
     espelhoDe: e.espelhoDe ?? null, em: e.em ?? null, negociacoes: Number(e.negociacoes ?? 0), alteradas: Number(e.alteradas ?? 0),
@@ -247,11 +248,13 @@ export async function lerEstadoResolucao(db: Db): Promise<EstadoResolucao> {
 }
 
 async function salvarCatalogo(db: Db, chave: string, dados: unknown) {
-  await db.from("integracao_catalogos").upsert({ provedor: "rd_station", chave, dados, atualizado_em: new Date().toISOString() }, { onConflict: "provedor,chave" });
+  const { error } = await db.from("integracao_catalogos").upsert({ provedor: "rd_station", chave, dados, atualizado_em: new Date().toISOString() }, { onConflict: "provedor,chave" });
+  if (error) throw new Error("RD_ORIGEM_ESTADO_GRAVACAO_FALHOU");
 }
 
 export async function lerCoberturaFunis(db: Db): Promise<{ atualizadoEm: string | null; porFunil: Record<string, CoberturaFunil> }> {
-  const { data } = await db.from("integracao_catalogos").select("dados").eq("provedor", "rd_station").eq("chave", CHAVE_FUNIS).maybeSingle();
+  const { data, error } = await db.from("integracao_catalogos").select("dados").eq("provedor", "rd_station").eq("chave", CHAVE_FUNIS).maybeSingle();
+  if (error) throw new Error("RD_ORIGEM_FUNIS_LEITURA_FALHOU");
   const d = objectValue((data as Json | null)?.dados);
   return { atualizadoEm: d.atualizadoEm ?? null, porFunil: objectValue(d.porFunil) as Record<string, CoberturaFunil> };
 }
@@ -343,13 +346,15 @@ async function etapaB(env: Env, db: Db, estado: EstadoResolucao, deps: Deps, pra
   if (!estado.vendasPendentes.length) return { vendasGravadas: 0, vendasPendentes: 0 };
   // Entre as etapas da importação (a trava dela garante que nunca gravam ao mesmo tempo; cada etapa
   // relê as vendas ao começar). Antes esperava a passada inteira acabar e, com todos os funis, nunca rodava.
-  const { data: trava } = await db.rpc("integracao_tentar_trava", { p_nome: "crm_importacao", p_segundos: 290 });
+  const { data: trava, error: erroTrava } = await db.rpc("integracao_tentar_trava", { p_nome: "crm_importacao", p_segundos: 290 });
+  if (erroTrava || (trava !== true && trava !== false)) throw new Error("RD_ORIGEM_TRAVA_IMPORTACAO_FALHOU");
   if (trava === false) return { vendasGravadas: 0, vendasPendentes: estado.vendasPendentes.length, motivo: "importacao_em_andamento" };
   let gravadas = 0;
   try {
     const config = deps.config ?? await configDaFuncao<ConfigCrm>(env, "rd_station", "importacao", { db });
     const edicoes = await todasAsLinhas((de, ate) => db.from("logs_alteracoes").select("entidade_id,detalhes")
-      .eq("acao", "editou_venda_local_sem_sync_rd").order("entidade_id").range(de, ate)).catch(() => [] as Json[]);
+      .eq("acao", "editou_venda_local_sem_sync_rd").order("entidade_id").range(de, ate));
+    // Se o histórico de edições locais falha, não sobrescrever campos da equipe.
     const editadas = new Map<string, Set<string>>();
     for (const e of edicoes) {
       const set = editadas.get(String(e.entidade_id)) ?? new Set<string>();
@@ -358,9 +363,11 @@ async function etapaB(env: Env, db: Db, estado: EstadoResolucao, deps: Deps, pra
     }
     while (estado.vendasPendentes.length && relogio() < prazo) {
       const lote = estado.vendasPendentes.slice(0, 50);
-      const { data: vendas } = await db.from("novas_vendas").select("id,rd_station_id,rd_pipeline_id,origem_venda,campanha_local,rd_snapshot").in("id", lote);
+      const { data: vendas, error: erroVendas } = await db.from("novas_vendas").select("id,rd_station_id,rd_pipeline_id,origem_venda,campanha_local,rd_snapshot").in("id", lote);
+      if (erroVendas) throw new Error("RD_ORIGEM_VENDAS_LEITURA_FALHOU");
       const ids = (vendas ?? []).map((v: Json) => String(v.rd_station_id));
-      const { data: negs } = await db.from("crm_rd_negociacoes").select("id,origem").in("id", ids);
+      const { data: negs, error: erroNegociacoes } = await db.from("crm_rd_negociacoes").select("id,origem").in("id", ids);
+      if (erroNegociacoes) throw new Error("RD_ORIGEM_NEGOCIACOES_LEITURA_FALHOU");
       const origemPorDeal = new Map((negs ?? []).map((n: Json) => [String(n.id), objectValue(n.origem)]));
       for (const v of (vendas ?? []) as Json[]) {
         const bruta = origemPorDeal.get(String(v.rd_station_id));
@@ -368,7 +375,8 @@ async function etapaB(env: Env, db: Db, estado: EstadoResolucao, deps: Deps, pra
         const { assinatura: _a, ...origem } = bruta;
         const patch = patchColunasOrigem(v as never, origem as OrigemCliente, config, editadas.get(String(v.id)));
         const { error } = await db.from("novas_vendas").update({ rd_snapshot: { ...objectValue(v.rd_snapshot), _sra_origem: origem }, ...patch }).eq("id", v.id);
-        if (!error) gravadas++;
+        if (error) throw new Error("RD_ORIGEM_VENDA_GRAVACAO_FALHOU");
+        gravadas++;
       }
       estado.vendasPendentes = estado.vendasPendentes.slice(lote.length);
     }
@@ -387,7 +395,8 @@ export async function avancarOrigemGeral(env: Env, deps: Deps = {}) {
   const db = deps.db ?? createServiceSupabaseClient(env);
   const relogio = deps.relogio ?? Date.now;
   const prazo = relogio() + (deps.orcamentoMs ?? 150_000);
-  const { data: trava } = await db.rpc("integracao_tentar_trava", { p_nome: "crm_origem_geral", p_segundos: 290 });
+  const { data: trava, error: erroTrava } = await db.rpc("integracao_tentar_trava", { p_nome: "crm_origem_geral", p_segundos: 290 });
+  if (erroTrava || (trava !== true && trava !== false)) throw new Error("RD_ORIGEM_TRAVA_AQUISICAO_FALHOU");
   if (trava === false) return { executada: false, motivo: "em_andamento" };
   try {
     const estado = await lerEstadoResolucao(db);

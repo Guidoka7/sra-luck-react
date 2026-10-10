@@ -674,7 +674,8 @@ export async function marcarExecucoesInterrompidas(db: Db, atualId: string, agor
 
 async function gravarItens(db: Db, importacaoId: string, itens: ItemImportacao[]) {
   for (let i = 0; i < itens.length; i += 200) {
-    await db.from("integracao_importacao_itens").insert(itens.slice(i, i + 200).map((item) => ({ ...item, importacao_id: importacaoId })));
+    const { error } = await db.from("integracao_importacao_itens").insert(itens.slice(i, i + 200).map((item) => ({ ...item, importacao_id: importacaoId })));
+    if (error) throw new Error("RD_IMPORTACAO_ITENS_GRAVACAO_FALHOU");
   }
 }
 
@@ -732,13 +733,16 @@ export function segmentosDaImportacao(config: ConfigCrm): string[] {
 }
 
 export async function lerProgresso(db: Db): Promise<ProgressoImportacao | null> {
-  const { data } = await db.from("integracao_catalogos").select("dados").eq("provedor", "rd_station").eq("chave", CHAVE_PROGRESSO).maybeSingle();
+  const { data, error } = await db.from("integracao_catalogos").select("dados").eq("provedor", "rd_station").eq("chave", CHAVE_PROGRESSO).maybeSingle();
+  // Não recomeçar uma passada se a leitura do cursor falhou.
+  if (error) throw new Error("RD_IMPORTACAO_CURSOR_LEITURA_FALHOU");
   const p = objectValue((data as Json | null)?.dados);
   return typeof p.passada === "string" && Array.isArray(p.segmentos) ? p as ProgressoImportacao : null;
 }
 
 async function salvarProgresso(db: Db, p: ProgressoImportacao) {
-  await db.from("integracao_catalogos").upsert({ provedor: "rd_station", chave: CHAVE_PROGRESSO, dados: p, atualizado_em: new Date().toISOString() }, { onConflict: "provedor,chave" });
+  const { error } = await db.from("integracao_catalogos").upsert({ provedor: "rd_station", chave: CHAVE_PROGRESSO, dados: p, atualizado_em: new Date().toISOString() }, { onConflict: "provedor,chave" });
+  if (error) throw new Error("RD_IMPORTACAO_CURSOR_GRAVACAO_FALHOU");
 }
 
 /**
@@ -782,7 +786,8 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
   const db = deps.db ?? createServiceSupabaseClient(env);
   const relogio = deps.relogio ?? Date.now;
   const prazo = relogio() + (deps.orcamentoMs ?? ORCAMENTO_EXECUCAO_MS);
-  const { data: trava } = await db.rpc("integracao_tentar_trava", { p_nome: "crm_importacao", p_segundos: TRAVA_SEGUNDOS });
+  const { data: trava, error: erroTrava } = await db.rpc("integracao_tentar_trava", { p_nome: "crm_importacao", p_segundos: TRAVA_SEGUNDOS });
+  if (erroTrava || (trava !== true && trava !== false)) return { ok: false as const, erro: "RD_IMPORTACAO_TRAVA_AQUISICAO_FALHOU" };
   if (trava === false) return { ok: false as const, ocupado: true, erro: "Já existe uma importação em andamento." };
   const config = deps.config ?? await configDaFuncao<ConfigCrm>(env, "rd_station", "importacao", { db });
   const segmentos = segmentosDaImportacao(config);
