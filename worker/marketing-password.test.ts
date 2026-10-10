@@ -23,7 +23,7 @@ describe("Marketing senha compartilhada",()=>{
   expect(backend).toContain("HttpOnly; SameSite=Lax");
   expect(backend).toContain("v.revision===revision");
   expect(backend).toContain("v.actor===actor");
-  expect(frontend).toContain("autocomplete");
+  expect(frontend).toContain("autoComplete");
   expect(frontend).not.toContain("localStorage");
   expect(frontend).not.toContain("sessionStorage");
  });
