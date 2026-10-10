@@ -112,3 +112,18 @@ A solicitação posterior do responsável ampliou o objetivo da demonstração: 
 - O botão **Limpar baixas simuladas** apaga apenas alterações financeiras de demonstração do navegador e restaura o estado fictício inicial. **Sair da demonstração** retorna à tela operacional real. A base sintética está versionada no frontend e pode ser removida depois por PR, sem precisar excluir registros do banco.
 - **Limitação importante:** esta fase representa um ambiente de simulação coerente e navegável, **não importa as 162 clientes como registros reais** nem reproduz todos os fluxos operacionais do financeiro (banco, boletos, cobranças, notificações, comprovantes). Para exercitar esses fluxos com persistência, é preciso uma instância operacional DEV separada e homologada, nunca inserir clientes fictícias na produção.
 - Este código não altera Supabase, CRM, integrações, produção ou rotinas de cobrança. **Pendente de validação CI, Preview autenticado e avaliação do usuário**; criação de commits não equivale a homologação.
+
+
+## Inteligência Territorial compacta — continuação de 10/10/2026 (PR #137)
+
+**Diretriz visual atualizada:** não criar grades de muitos cards. O mapa vetorial existente segue como protagonista; usa-se uma barra de camadas/filtros, o painel lateral contextual e **um só painel analítico com abas** (Cidades / Evolução / Origens). Animações continuam usando Framer Motion (API Motion) com preferência de redução de movimentos; imagens generativas nunca podem substituir a geometria verificada do mapa.
+
+**Regra substituída por solicitação explícita:** a interface do estado **mostra somente os municípios com contratos no recorte selecionado**. A antiga seção expansível com municípios sem venda foi removida da apresentação. O cadastro IBGE completo segue no repositório como referência geográfica, mas não entra no ranking.
+
+**Camadas:** Contratos mostra apenas agregados classificados existentes; demonstração usa exclusivamente a base sintética isolada. Leads e Investimento são rotas visuais de leitura com indisponibilidade explícita; não exibem valores, taxa de conversão, CPL, ROI ou regiões quentes sem fontes integradas e reconciliação. Não há integração real do Meta Ads criada neste PR.
+
+**Filtros funcionais com dados disponíveis:** ano de fechamento, UF, online/presencial e origem (esta apenas no modo demonstração). O filtro de origem altera mapa, ranking, gráfico e relatório sintético na mesma coorte. A evolução mensal usa as datas de fechamento sintéticas da demonstração; para produção, só poderá ser exibida depois de confirmar datas reais. As cidades do ranking podem ser clicadas para detalhamento.
+
+**Qualidade:** funções analíticas puras em `marketing-territorial-intelligence.ts`, testes de coorte e verificações TypeScript/CI; sem migrações, novas tabelas, gravação de fakes ou modificação de contas reais. O Preview Vercel precisa ser validado assim que superar o bloqueio diário 402; CI não substitui QA autenticado.
+
+**Fase seguinte (não declarar como pronta):** contratos reais reconciliados → captura e normalização IBGE de leads no formulário/CRM → filtros Fonte/Campanha auditados → dados reais de Meta Ads por divisão geográfica que a API fornecer → métricas CPL/CAC/retorno com atribuição/denominador verificáveis. Não dividir artificialmente gastos por cidade.
