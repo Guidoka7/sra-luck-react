@@ -1,0 +1,78 @@
+/* Marketing Access · Sra. Luck — visual independente, não substitui Admin login */
+.mk-access-stage{--mk-wine:#57223a;--mk-rose:#b88795;--mk-soft:#8f7782;--mk-cream:#faf6f4;--mk-border:#eadbdf;min-height:100dvh;background:#20121f;color:#35212a;overflow:hidden}
+.mk-access-stage *{box-sizing:border-box}
+.mk-access-shell{min-height:100dvh;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(445px,.9fr)}
+.mk-access-world{isolation:isolate;position:relative;overflow:hidden;background:radial-gradient(ellipse at 72% 64%,rgba(150,75,101,.34),transparent 56%),linear-gradient(140deg,#241521,#392332 47%,#201320);color:#f8eced;padding:32px clamp(26px,4vw,68px);display:flex;flex-direction:column;justify-content:space-between;min-height:760px}
+.mk-access-world:before{content:"";pointer-events:none;position:absolute;inset:0;background-image:radial-gradient(rgba(247,198,191,.27) .65px,transparent .65px);background-size:27px 28px;opacity:.36}
+.mk-access-world-top,.mk-access-editorial,.mk-access-world-bottom,.mk-access-constellation{position:relative;z-index:2}
+.mk-access-world-top{display:flex;justify-content:space-between;align-items:center;gap:16px}
+.mk-access-brand{display:flex;align-items:center;gap:9px}
+.mk-access-brand img{height:46px;width:46px;object-fit:contain;filter:brightness(0) invert(1)}
+.mk-access-brand span{font:italic 28px Georgia,serif;letter-spacing:-.06em}
+.mk-access-top-meta{font:700 9px ui-monospace,Consolas,monospace;letter-spacing:.12em;color:#c5a9b0}
+.mk-access-top-meta span:not(.mk-access-live-dot){color:#815763}
+.mk-access-live-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:#d5a9b3;box-shadow:0 0 0 4px rgba(241,204,204,.08);margin-right:5px}
+.mk-access-editorial{margin-top:75px;max-width:690px;align-self:start;z-index:4}
+.mk-access-editorial:before{content:"";position:absolute;inset:-55px -85px -45px -35px;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 25% 40%,rgba(35,17,29,.87) 0%,rgba(35,17,29,.72) 43%,transparent 79%)}
+.mk-access-overline{display:flex;gap:9px;align-items:center;font:750 9px ui-monospace,Consolas,monospace;letter-spacing:.17em;color:#e4bbc0}
+.mk-access-overline span{width:7px;height:7px;border-radius:50%;background:#ddacb6}
+.mk-access-editorial h1{margin:24px 0 17px;font:normal clamp(45px,4.55vw,76px)/1.09 Georgia,"Times New Roman",serif;letter-spacing:-.055em;text-wrap:balance}
+.mk-access-editorial h1 em{font-weight:normal;color:#e9b7bd}
+.mk-access-editorial p{font-size:13px;line-height:1.9;color:#d0b9c1;max-width:430px;margin:0}
+.mk-access-constellation{position:absolute;left:51%;top:65%;width:680px;height:460px;transform:translate(-50%,-50%);opacity:.93;z-index:1;pointer-events:none}
+.mk-access-network{width:100%;height:100%;filter:drop-shadow(0 0 20px rgba(200,112,132,.15))}
+.mk-access-world-bottom{display:flex;align-items:center;justify-content:space-between;gap:14px;font:650 9px ui-monospace,Consolas,monospace;letter-spacing:.1em;color:#bca0aa}
+.mk-access-world-bottom i{display:inline-block;width:4px;height:4px;border-radius:50%;background:#cda5a7;vertical-align:middle;margin:0 7px}
+.mk-access-entry{min-height:100dvh;background:radial-gradient(ellipse at 85% 12%,#f7e8e8,transparent 43%),linear-gradient(135deg,#fcf8f6,#f8f1ef);display:flex;flex-direction:column;position:relative}
+.mk-access-entry-head,.mk-access-entry-footer{display:flex;justify-content:space-between;align-items:center;gap:10px;position:relative;z-index:1}
+.mk-access-entry-head{padding:36px clamp(26px,4vw,70px)}
+.mk-access-entry-brand{border:1px solid #dec7cc;background:#fff7f7;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font:italic 700 13px Georgia,serif;color:#7d3851;position:relative}
+.mk-access-entry-brand i{position:absolute;top:4px;right:5px;color:#c69aa7;font-size:8px;font-style:normal}
+.mk-access-entry-badge{display:inline-flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid #e5cfd4;background:rgba(255,255,255,.6);border-radius:100px;color:#a27c88;font:700 9px ui-monospace,Consolas,monospace;letter-spacing:.08em}
+.mk-access-entry-badge span{height:5px;width:5px;border-radius:50%;background:#a47485}
+.mk-access-center{flex:1;display:flex;justify-content:center;align-items:center;padding:24px clamp(26px,5vw,92px) 42px;position:relative}
+.mk-access-form-card{width:min(100%,480px)}
+.mk-access-kicker{font:750 9px ui-monospace,Consolas,monospace;letter-spacing:.17em;color:#aa788a;display:flex;gap:10px;align-items:center}
+.mk-access-kicker span{width:31px;height:1px;background:#ad8b96}
+.mk-access-form-card h2{font:normal clamp(38px,3vw,52px)/1.15 Georgia,"Times New Roman",serif;letter-spacing:-.045em;color:#5c243b;margin:22px 0 9px}
+.mk-access-form-card h2 em{color:#b17b90;font-weight:normal}
+.mk-access-sub{font-size:12.5px;color:#8e7882;line-height:1.85;max-width:420px;margin:0 0 23px}
+.mk-access-product{display:flex;align-items:center;gap:11px;padding:13px 14px;border:1px solid #e9dadd;background:#fffafa;box-shadow:0 10px 34px rgba(105,54,76,.06);border-radius:12px;margin:0 0 26px}
+.mk-access-product-icon{width:40px;height:40px;flex:none;display:grid;place-items:center;background:#f7e8ed;border-radius:10px;color:#8e5268}
+.mk-access-product>div:nth-child(2){flex:1;display:grid;gap:3px;min-width:0}
+.mk-access-product strong{font-size:11px;color:#603a4b}
+.mk-access-product small{font-size:10px;color:#a4929a}
+.mk-access-product>svg{color:#87a18d;flex:none}
+.mk-access-form{display:grid;gap:11px}
+.mk-access-form label{font:750 10px ui-sans-serif,system-ui,sans-serif;letter-spacing:.09em;color:#906d7e}
+.mk-access-password-box{height:56px;display:flex;align-items:center;gap:11px;border:1px solid #decbd1;border-radius:11px;background:#fffdfd;padding:0 14px;transition:box-shadow .18s,border-color .18s}
+.mk-access-password-box:focus-within{border-color:#aa7991;box-shadow:0 0 0 4px rgba(163,97,122,.08)}
+.mk-access-password-box>svg{color:#aa8391;flex:none}
+.mk-access-password-box input{flex:1;min-width:0;background:transparent;border:0;outline:0;font-size:13px;color:#492637}
+.mk-access-password-box input::placeholder{color:#b7a6ae}
+.mk-access-password-box button{border:0;background:transparent;color:#986a7c;padding:7px;display:grid;place-items:center;border-radius:6px}
+.mk-access-password-box button:hover{background:#fbecf0}
+.mk-access-private{display:flex;align-items:center;gap:7px;font-size:10px;color:#9c8891;margin:7px 0 7px}
+.mk-access-private svg{color:#899e91}
+.mk-access-button{border:1px solid #67243f;background:linear-gradient(110deg,#62243e,#7b304d);border-radius:10px;min-height:55px;color:#fffafa;display:flex;justify-content:space-between;align-items:center;padding:0 11px 0 19px;box-shadow:0 14px 34px rgba(95,30,57,.2);font-size:12px;font-weight:720;transition:box-shadow .2s,transform .2s,filter .2s}
+.mk-access-button:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 20px 40px rgba(95,30,57,.24);filter:brightness(1.04)}
+.mk-access-button:disabled{opacity:.65;cursor:not-allowed}
+.mk-access-button-icon{width:37px;height:37px;display:grid;place-items:center;background:#ffffff20;border-radius:8px}
+.mk-access-error{padding:11px 12px;border:1px solid #ddb0b9;background:#fff0f1;border-radius:9px;color:#9b455d;display:flex;align-items:start;gap:9px;font-size:11px;line-height:1.55}
+.mk-access-error svg{flex:none;margin-top:1px}
+.mk-access-checking{display:flex;align-items:center;gap:10px;color:#957781;font-size:11px;padding:21px 4px}
+.mk-access-spinner{width:15px;height:15px;border:2px solid #e2cad1;border-top-color:#743752;border-radius:50%;animation:mk-access-spin .9s linear infinite}
+@keyframes mk-access-spin{to{transform:rotate(360deg)}}
+.mk-access-divider{display:flex;align-items:center;gap:12px;margin:28px 0 17px;color:#ae969f;font:700 8px ui-monospace,Consolas,monospace;letter-spacing:.13em;white-space:nowrap}
+.mk-access-divider span{height:1px;background:#e6d7dc;flex:1}
+.mk-access-footnote{display:flex;align-items:start;gap:9px;color:#a48c96}
+.mk-access-footnote p{font-size:10px;line-height:1.6;margin:0}
+.mk-access-footnote svg{flex:none;color:#a77b8e;margin-top:2px}
+.mk-access-back{margin-top:19px;display:inline-flex;align-items:center;gap:8px;font-size:10.5px;font-weight:700;color:#7e435c}
+.mk-access-back:hover{text-decoration:underline}
+.mk-access-entry-footer{padding:23px clamp(26px,4vw,70px);font-size:9.5px;color:#aa929a}
+.mk-access-stage button:focus-visible,.mk-access-stage input:focus-visible,.mk-access-stage a:focus-visible{outline:3px solid #c695a9;outline-offset:3px}
+@media(max-width:1160px){.mk-access-shell{grid-template-columns:minmax(0,1fr) minmax(410px,1fr)}.mk-access-world{padding:26px}.mk-access-editorial h1{font-size:49px}.mk-access-constellation{left:52%;top:66%;transform:translate(-50%,-50%) scale(.8)}.mk-access-center{padding:24px 36px}}
+@media(max-width:850px){.mk-access-shell{display:block}.mk-access-world{min-height:248px;padding:22px;overflow:hidden}.mk-access-editorial{margin:23px 0 10px;max-width:460px}.mk-access-editorial h1{font-size:40px;margin:10px 0}.mk-access-editorial p{display:none}.mk-access-overline{font-size:8px}.mk-access-constellation{left:83%;top:50%;transform:translate(-50%,-50%) scale(.54);opacity:.55}.mk-access-world-bottom{display:none}.mk-access-entry{min-height:calc(100dvh - 248px)}.mk-access-center{padding:30px 25px}.mk-access-entry-head{padding:21px 25px 0}.mk-access-entry-footer{padding:19px 25px}}
+@media(max-width:470px){.mk-access-world{min-height:205px;padding:17px 20px}.mk-access-brand img{width:37px;height:37px}.mk-access-brand span{font-size:22px}.mk-access-top-meta{font-size:7px}.mk-access-editorial{margin-top:18px}.mk-access-editorial h1{font-size:32px;max-width:340px}.mk-access-constellation{left:86%;transform:translate(-50%,-50%) scale(.38)}.mk-access-entry{min-height:calc(100dvh - 205px)}.mk-access-entry-head{padding:18px 22px 0}.mk-access-center{align-items:start;padding:36px 22px 26px}.mk-access-form-card h2{font-size:38px;margin-top:15px}.mk-access-sub{font-size:11.5px;margin-bottom:19px}.mk-access-product{margin-bottom:22px}.mk-access-password-box{height:53px}.mk-access-entry-footer{padding:17px 22px}}
+@media(prefers-reduced-motion:reduce){.mk-access-stage *,.mk-access-stage *:before,.mk-access-stage *:after{animation:none!important;transition:none!important}}
