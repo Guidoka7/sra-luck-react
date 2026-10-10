@@ -69,8 +69,12 @@ export async function gravarContatos(db: Db, contatos: Json[], vistoEm: string) 
 
 /** Depois de uma varredura completa: apaga o que não existe mais no RD (não foi visto nesta varredura). */
 export async function limparEspelho(db: Db, iniciadaEm: string, opcoes: { contatos: boolean }) {
-  await db.from("crm_rd_negociacoes").delete().lt("vista_em", iniciadaEm);
-  if (opcoes.contatos) await db.from("crm_rd_contatos").delete().lt("visto_em", iniciadaEm);
+  const { error: erroNegociacoes } = await db.from("crm_rd_negociacoes").delete().lt("vista_em", iniciadaEm);
+  if (erroNegociacoes) throw new Error("ESPELHO_LIMPEZA_NEGOCIACOES_FALHOU");
+  if (opcoes.contatos) {
+    const { error: erroContatos } = await db.from("crm_rd_contatos").delete().lt("visto_em", iniciadaEm);
+    if (erroContatos) throw new Error("ESPELHO_LIMPEZA_CONTATOS_FALHOU");
+  }
 }
 
 // ------------------------------------------------------------------ carga única dos contatos
@@ -97,7 +101,9 @@ export async function carregarContatosDoEspelho(env: Env, deps: {
   if (erroLeitura) throw new Error("ESPELHO_CONTATOS_CURSOR_LEITURA_FALHOU");
   const salvo = objectValue((lida as Json | null)?.dados);
   if (salvo.concluidaEm) return { executada: false, concluida: true, lidos: Number(salvo.lidos ?? 0) };
-  const { data: trava } = await db.rpc("integracao_tentar_trava", { p_nome: "crm_espelho_contatos", p_segundos: 290 });
+  const { data: trava, error: erroTrava } = await db.rpc("integracao_tentar_trava", { p_nome: "crm_espelho_contatos", p_segundos: 290 });
+  // A RPC retorna boolean: null + error não equivale a trava adquirida.
+  if (erroTrava || (trava !== true && trava !== false)) throw new Error("ESPELHO_CONTATOS_TRAVA_AQUISICAO_FALHOU");
   if (trava === false) return { executada: false, concluida: false, motivo: "em_andamento" };
   const e: EstadoCarga = typeof salvo.iniciadaEm === "string"
     ? salvo as EstadoCarga
@@ -139,6 +145,7 @@ export async function carregarContatosDoEspelho(env: Env, deps: {
     await salvar();
     return { executada: true, concluida: Boolean(e.concluidaEm), lidos: e.lidos };
   } finally {
-    await db.rpc("integracao_liberar_trava", { p_nome: "crm_espelho_contatos" });
+    const { error: erroLiberar } = await db.rpc("integracao_liberar_trava", { p_nome: "crm_espelho_contatos" });
+    if (erroLiberar) throw new Error("ESPELHO_CONTATOS_TRAVA_LIBERACAO_FALHOU");
   }
 }
