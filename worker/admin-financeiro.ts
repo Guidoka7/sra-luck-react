@@ -8,6 +8,7 @@ import { detectarTipoArquivo as detectarTipoComprovante } from "./arquivos";
 import { hojeSaoPaulo, intervaloDiaOperacionalUtc } from "../src/lib/dataCivil";
 import { dataFinanceiraValida as dataValida, periodoFinanceiro as periodo } from "./financeiro-periodo";
 import { dinheiro, indiceRecebimentos, realizacaoDaParcela, receitaAdministrativaDoValor, relacao } from "./financeiro-calculos";
+import { registrarEvolucaoFinanceira, type EvolucaoFinanceira } from "./financeiro-evolucao";
 
 type Json = Record<string, any>;
 type Db = ReturnType<typeof createServiceSupabaseClient>;
@@ -106,7 +107,7 @@ async function resumo(db: Db, url: URL) {
   const { boletos, recebimentos, truncado } = await carregarBase(db);
   const porBoleto = indiceRecebimentos(recebimentos);
   let aReceber = 0; let recebido = 0; let vencido = 0; let aguardando = 0; let receitaRealizada = 0; let receitaFutura = 0;
-  const evolucao = new Map<string, { previsto: number; realizado: number; vencido: number; receitaRealizada: number; receitaFutura: number }>();
+  const evolucao = new Map<string, EvolucaoFinanceira>();
   const futuros = { 30: 0, 60: 0, 90: 0 };
   const hoje = hojeIso();
   const horizonte = (dias: number) => { const d = new Date(`${hoje}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + dias); return d.toISOString().slice(0, 10); };
@@ -130,20 +131,17 @@ async function resumo(db: Db, url: URL) {
       receitaRealizada += receitaAdministrativa(boleto, valorRealizado);
     }
 
-    const chave = (dataRecebida || vencimento || "").slice(0, 7);
-    if (chave && ((vencimento && vencimento >= inicio && vencimento <= fim) || recebidoNoPeriodo)) {
-      const atual = evolucao.get(chave) ?? { previsto: 0, realizado: 0, vencido: 0, receitaRealizada: 0, receitaFutura: 0 };
-      if (emPeriodo) {
-        atual.previsto += valorPrevisto;
-        if (statusCalculado(boleto) === "vencido") atual.vencido += valorPrevisto;
-        if (boleto.status !== "pago") atual.receitaFutura += receitaAdministrativa(boleto, valorPrevisto);
-      }
-      if (recebidoNoPeriodo) {
-        atual.realizado += valorRealizado;
-        atual.receitaRealizada += receitaAdministrativa(boleto, valorRealizado);
-      }
-      evolucao.set(chave, atual);
-    }
+    registrarEvolucaoFinanceira(evolucao, {
+      vencimento,
+      dataRecebida,
+      emPeriodo,
+      recebidoNoPeriodo,
+      valorPrevisto,
+      valorRealizado,
+      vencido: statusCalculado(boleto) === "vencido",
+      receitaFutura: boleto.status !== "pago" ? receitaAdministrativa(boleto, valorPrevisto) : 0,
+      receitaRealizada: receitaAdministrativa(boleto, valorRealizado),
+    });
 
     if (boleto.status !== "pago" && !boleto.suspensa && vencimento && vencimento >= hoje) {
       if (vencimento <= horizonte(30)) futuros[30] += valorPrevisto;
