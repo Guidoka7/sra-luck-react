@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowLeft, ArrowUpRight, ChevronDown, CircleHelp, MapPin, Search, Sparkles, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, CircleHelp, MapPin, Search, Sparkles, X } from "lucide-react";
 import { cidadesOrdenadas, type CityWithSales } from "./marketing-state-city-data";
 import { resumoMapa, type SalesChannel, type SalesMapPoint } from "./marketing-sales-map-data";
 
@@ -16,14 +16,13 @@ function makeText(channel:SalesChannel) {
 export function MarketingStateModal({uf,estado,ano,canal,pontos,pronto,onClose,onSelectCity,onOpenReport,selectedId,demo=false}:Props){
  const reduce=useReducedMotion(), modal=useRef<HTMLDivElement>(null), lastFocus=useRef<HTMLElement|null>(null), closeRef=useRef(onClose);
  useEffect(()=>{closeRef.current=onClose;},[onClose]);
- const [more,setMore]=useState(false),[query,setQuery]=useState("");
- const {comVendas,semVendas,total}=useMemo(()=>cidadesOrdenadas(uf,pontos,canal),[uf,pontos,canal]);
+ const [query,setQuery]=useState("");
+ const {comVendas}=useMemo(()=>cidadesOrdenadas(uf,pontos,canal),[uf,pontos,canal]);
  const stats=useMemo(()=>resumoMapa(pontos,canal,uf),[pontos,canal,uf]);
- const selected=[...comVendas,...semVendas].find(c=>c.municipioId===selectedId);
+ const selected=comVendas.find(c=>c.municipioId===selectedId);
  const key=query.trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR");
  const matches=(r:CityWithSales)=>r.nome.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").includes(key);
- const leading=comVendas.filter(matches),others=semVendas.filter(matches);
- const showOther=more||Boolean(key);
+ const leading=comVendas.filter(matches);
  useEffect(()=>{
   lastFocus.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
   const before=document.body.style.overflow;document.body.style.overflow="hidden";
@@ -66,25 +65,18 @@ export function MarketingStateModal({uf,estado,ano,canal,pontos,pronto,onClose,o
     <div><small>ONLINE</small><strong>{pronto?format(stats.online):"—"}</strong><span>Contratos digitais</span></div>
     <div><small>PRESENCIAL</small><strong>{pronto?format(stats.presencial):"—"}</strong><span>Na unidade</span></div>
    </div>
-   <div className="mk-state-city-heading"><div><h3>Cidades do estado</h3><span>{format(total)} municípios IBGE · {pronto?`${comVendas.length} com vendas no filtro`:"vendas ainda não integradas"}</span></div>
+   <div className="mk-state-city-heading"><div><h3>Cidades com vendas</h3><span>{pronto?`${format(comVendas.length)} cidades com contratos no filtro`:"Contagens ainda não integradas"}</span></div>
     <button type="button" onClick={onOpenReport} className="mk-state-report-link">Relatório de clientes <ArrowUpRight size={13}/></button></div>
    <label className="mk-state-search"><Search size={16}/><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={`Pesquisar cidades de ${uf}`} aria-label={`Pesquisar cidades de ${estado}`}/>{query&&<button type="button" onClick={()=>setQuery("")} aria-label="Limpar busca"><X size={13}/></button>}</label>
    <div className="mk-state-list-scroll">
     <div className="mk-state-list-group"><div className="mk-state-group-title"><span className="mk-state-group-dot"/><strong>Cidades com vendas</strong><small>{pronto?leading.length:"—"}</small></div>
      {leading.length?leading.map(item):<div className="mk-state-list-empty">{pronto?"Nenhum município com vendas nesta seleção.":"Aguardando dados dos contratos classificados por município."}</div>}</div>
-    <div className="mk-state-list-group is-other">
-     <button type="button" className="mk-state-more" aria-expanded={showOther} onClick={()=>setMore(v=>!v)}>
-      <span><MapPin size={14}/><b>{pronto?"Cidades sem vendas neste filtro":"Demais municípios do estado"}</b><small>{others.length}</small></span>
-      <ChevronDown size={16} className={showOther?"rotated":""}/>
-     </button>
-     <AnimatePresence initial={false}>{showOther&&<motion.div className="mk-state-other-body" initial={reduce?false:{opacity:0,height:0}} animate={{opacity:1,height:"auto"}} exit={reduce?undefined:{opacity:0,height:0}} transition={{duration:.28}}>{others.length?others.map(item):<div className="mk-state-list-empty">Nenhuma cidade encontrada.</div>}</motion.div>}</AnimatePresence>
-    </div>
    </div>
    <AnimatePresence>{selected&&<motion.div key={selected.municipioId} className="mk-state-city-detail" initial={reduce?false:{opacity:0,y:8}} animate={{opacity:1,y:0}} exit={reduce?undefined:{opacity:0}}>
     <div><span>RESUMO DO MUNICÍPIO</span><strong>{selected.nome} · {uf}</strong></div>
     <div className="mk-state-city-detail-totals"><span><b>{pronto?format(selected.online):"—"}</b> online</span><span><b>{pronto?format(selected.presencial):"—"}</b> presencial</span></div>
    </motion.div>}</AnimatePresence>
-   <div className="mk-state-footnote"><CircleHelp size={14}/><span>{pronto?"Cidades sem contratos validados no ano/canal selecionado aparecem agrupadas abaixo.":"A ausência de dados integrados não significa zero vendas. Todos os municípios permanecem acessíveis."}</span><button type="button" onClick={onClose}><ArrowLeft size={13}/> Voltar ao mapa</button></div>
+   <div className="mk-state-footnote"><CircleHelp size={14}/><span>{pronto?"Somente cidades com contratos no filtro são exibidas. Municípios sem vendas ficam ocultos.":"Sem integração validada, não é possível concluir que um município teve zero vendas."}</span><button type="button" onClick={onClose}><ArrowLeft size={13}/> Voltar ao mapa</button></div>
   </motion.div>
  </motion.div>;
 }

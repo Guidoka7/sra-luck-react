@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Download, FileText, Info, Search, X } from "lucide-react";
 import type { SalesChannel } from "./marketing-sales-map-data";
-import { demoReport } from "./marketing-demo-data";
+import { demoReport, DEMO_CLIENTS } from "./marketing-demo-data";
 
 type RecordRow = { contratoId:string;cliente:string;municipio:string;uf:string;fechadoEm:string;modalidade:"online"|"presencial" };
 type ReportResponse = { source:"sra_luck_operacional"|"demonstracao_sintetica";ano:number;status:"aguardando_integracao"|"pronto";registros:RecordRow[];atualizadoEm:string|null };
@@ -15,7 +15,7 @@ function valid(r:unknown,year:number):r is ReportResponse{
  Number(x.fechadoEm.slice(0,4))===year&&(x.modalidade==="online"||x.modalidade==="presencial"));
 }
 function csvCell(t:string){return '"'+t.replace(/^[=+@\-\t\r]/,"'$&").replace(/"/g,'""')+'"';}
-export function MarketingClientsReport({ano,canal,uf,onClose,demo=false}:{ano:number;canal:SalesChannel;uf:string|null;onClose:()=>void;demo?:boolean}){
+export function MarketingClientsReport({ano,canal,uf,origem="",onClose,demo=false}:{ano:number;canal:SalesChannel;uf:string|null;origem?:string;onClose:()=>void;demo?:boolean}){
  const reduce=useReducedMotion();
  const [report,setReport]=useState<ReportResponse|null>(null),[status,setStatus]=useState<"loading"|"done"|"error">("loading"),[error,setError]=useState("");
  const [search,setSearch]=useState("");
@@ -29,8 +29,9 @@ export function MarketingClientsReport({ano,canal,uf,onClose,demo=false}:{ano:nu
   return()=>ctrl.abort();
  },[ano,demo]);
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==="Escape")onClose();};document.addEventListener("keydown",key);return()=>document.removeEventListener("keydown",key);},[onClose]);
- const rows=useMemo(()=>report?.registros.filter(x=>(!uf||x.uf===uf)&&(canal==="ambos"||x.modalidade===canal)&&
- [x.cliente,x.municipio,x.contratoId].some(v=>v.toLocaleLowerCase("pt-BR").includes(search.trim().toLocaleLowerCase("pt-BR")))).sort((a,b)=>b.fechadoEm.localeCompare(a.fechadoEm))??[],[report,uf,canal,search]);
+ const originIds=useMemo(()=>demo&&origem?new Set(DEMO_CLIENTS.filter(c=>c.origem===origem).map(c=>c.id)):null,[demo,origem]);
+ const rows=useMemo(()=>report?.registros.filter(x=>(!originIds||originIds.has(x.contratoId))&&(!uf||x.uf===uf)&&(canal==="ambos"||x.modalidade===canal)&&
+ [x.cliente,x.municipio,x.contratoId].some(v=>v.toLocaleLowerCase("pt-BR").includes(search.trim().toLocaleLowerCase("pt-BR")))).sort((a,b)=>b.fechadoEm.localeCompare(a.fechadoEm))??[],[report,uf,canal,search,originIds]);
  function exportCsv(){
   if(!report||report.status!=="pronto"||rows.length===0)return;
   const records=[["Origem","Contrato","Cliente","Cidade","UF","Fechamento","Modalidade"].join(";"),...rows.map(r=>[demo?"FICTÍCIO / DEMONSTRAÇÃO":"OPERACIONAL",r.contratoId,r.cliente,r.municipio,r.uf,r.fechadoEm,r.modalidade].map(csvCell).join(";"))];
@@ -42,7 +43,7 @@ export function MarketingClientsReport({ano,canal,uf,onClose,demo=false}:{ano:nu
    <button type="button" aria-label="Fechar relatório" className="mk-geo-modal-close" onClick={onClose}><X size={17}/></button>
    <span className="mk-geo-caption">{demo?"RELATÓRIO FICTÍCIO · DEMONSTRAÇÃO":"DOCUMENTAÇÃO COMERCIAL"} · {ano}</span>
    <h2 id="mk-geo-report-title"><FileText size={23}/> Relatório de clientes</h2>
-   <p>Contratos {demo?"fictícios com data simulada de fechamento em":"fechados em"} {ano}, {uf?`estado ${uf}`:"Brasil"}, modalidade {canal}. A lista respeita os filtros do mapa. {demo?"Dados simulados, não existem no CRM nem no Supabase.":""}</p>
+   <p>Contratos {demo?"fictícios com data simulada de fechamento em":"fechados em"} {ano}, {uf?`estado ${uf}`:"Brasil"}, modalidade {canal}. A lista respeita os filtros do mapa{origem?`, incluindo a origem ${origem}`:""}. {demo?"Dados simulados, não existem no CRM nem no Supabase.":""}</p>
    <div className="mk-geo-report-controls"><label className="mk-state-search"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} type="search" placeholder="Pesquisar cliente, cidade ou contrato" aria-label="Pesquisar no relatório"/></label><button type="button" disabled={report?.status!=="pronto"||rows.length===0} onClick={exportCsv}><Download size={14}/> Exportar CSV</button></div>
    <div className="mk-geo-report-content">
     {status==="loading"?<p role="status">Consultando registros autorizados…</p>:status==="error"?<p role="alert">{error}</p>:report?.status!=="pronto"?<div className="mk-geo-modal-info"><Info size={19}/><span>A integração do CRM para contratos por ano, cidade e modalidade ainda não está pronta. Os relatórios e exportações serão liberados após validar a origem dos dados; nenhum cadastro fictício é exibido.</span></div>:rows.length? <div className="mk-geo-report-table-wrap"><table><thead><tr><th>Cliente</th><th>Cidade</th><th>Fechamento</th><th>Tipo</th></tr></thead><tbody>{rows.map(r=><tr key={r.contratoId}><td>{r.cliente}<small>{r.contratoId}</small></td><td>{r.municipio}/{r.uf}</td><td>{r.fechadoEm.split("-").reverse().join("/")}</td><td>{r.modalidade}</td></tr>)}</tbody></table></div>:<p role="status">Não há contratos correspondentes aos filtros.</p>}

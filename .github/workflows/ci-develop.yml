@@ -8,6 +8,8 @@ on:
   pull_request:
     branches:
       - main
+      # CI da evolução de Marketing antes de qualquer merge ou produção.
+      - feat/marketing-annual-forecast-ceo
 
 permissions:
   contents: read
