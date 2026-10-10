@@ -1,4 +1,5 @@
 import { imagemRecompensaApi } from "./clube-imagens";
+import { normalizarDataNascimento } from "./cliente-nascimento";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { homeCampanhasApi } from "./home-campanhas";
 import { criarTokenAdmin, criarTokenSessao, getCookie, setAdminSessionCookie, setSessionCookie, clearAdminSessionCookie, clearSessionCookie, verificarTokenAdmin, verificarTokenSessao } from "./session";
@@ -53,13 +54,6 @@ function json(data: unknown, status = 200, headers?: HeadersInit) {
 
 function apenasDigitos(valor: string) {
   return valor.replace(/\D/g, "");
-}
-
-function normalizarDataNascimento(valor: string) {
-  const bruto = valor.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(bruto)) return bruto;
-  const match = bruto.match(/^(\d{2})[\/-](\d{2})[\/-](\d{4})$/);
-  return match ? `${match[3]}-${match[2]}-${match[1]}` : "";
 }
 
 function formatarCpf(cpf: string) {
