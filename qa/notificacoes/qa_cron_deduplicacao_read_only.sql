@@ -32,7 +32,7 @@ select jsonb_build_object(
  'notificacoes_com_chave_dedupe',(select count(*) from public.notificacoes_cliente where chave_dedupe is not null),
  'grupos_dedupe_repetidos',(select count(*) from dupe_key),
  'grupos_mesma_ref_tipo_dia',(select count(*) from same_ref_day),
- 'grupos_multi_evento_legitimos',(select count(*) from same_ref_day where eventos_distintos>1),
+ 'grupos_com_eventos_distintos',(select count(*) from same_ref_day where eventos_distintos>1),
  'grupos_mesmo_evento_sem_chave',(select count(*) from same_ref_day where eventos_distintos=1 and sem_chave>0),
  'grupos_log_mesma_notificacao',(select count(*) from logs_repeated),
  'logs_push_por_status',coalesce((select jsonb_agg(jsonb_build_object('push_status',push_status,'quantidade',quantidade) order by push_status)
