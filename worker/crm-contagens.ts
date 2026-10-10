@@ -97,13 +97,19 @@ export function contar(c: ContagemFunil, deal: Json) {
 }
 
 export async function lerContagens(db: Db): Promise<EstadoContagens | null> {
-  const { data } = await db.from("integracao_catalogos").select("dados").eq("provedor", "rd_station").eq("chave", CHAVE).maybeSingle();
+  const { data, error } = await db.from("integracao_catalogos").select("dados").eq("provedor", "rd_station").eq("chave", CHAVE).maybeSingle();
+  // Falha de leitura não é cursor ausente: não reconstruir estado com dados
+  // incompletos nem recomeçar a varredura dos 15 funis silenciosamente.
+  if (error) throw new Error("CONTAGENS_CURSOR_LEITURA_FALHOU");
   const e = objectValue((data as Json | null)?.dados);
   return typeof e.passada === "string" && Array.isArray(e.funis) ? e as EstadoContagens : null;
 }
 
 async function salvar(db: Db, e: EstadoContagens) {
-  await db.from("integracao_catalogos").upsert({ provedor: "rd_station", chave: CHAVE, dados: e, atualizado_em: new Date().toISOString() }, { onConflict: "provedor,chave" });
+  const { error } = await db.from("integracao_catalogos").upsert({ provedor: "rd_station", chave: CHAVE, dados: e, atualizado_em: new Date().toISOString() }, { onConflict: "provedor,chave" });
+  // PostgREST informa falha no campo error sem rejeitar a promise.
+  // Nunca informar progresso concluído se o cursor não persistiu.
+  if (error) throw new Error("CONTAGENS_CURSOR_GRAVACAO_FALHOU");
 }
 
 async function espelhoVazio(db: Db): Promise<boolean> {
@@ -135,7 +141,9 @@ export async function avancarContagens(env: Env, deps: Deps = {}) {
   const db = deps.db ?? createServiceSupabaseClient(env);
   const relogio = deps.relogio ?? Date.now;
   const prazo = relogio() + (deps.orcamentoMs ?? ORCAMENTO_MS);
-  const { data: trava } = await db.rpc("integracao_tentar_trava", { p_nome: "crm_contagens", p_segundos: 240 });
+  const { data: trava, error: erroTrava } = await db.rpc("integracao_tentar_trava", { p_nome: "crm_contagens", p_segundos: 240 });
+  // A RPC retorna boolean: null + error não equivale a trava adquirida.
+  if (erroTrava || (trava !== true && trava !== false)) throw new Error("CONTAGENS_TRAVA_AQUISICAO_FALHOU");
   if (trava === false) return { executada: false, motivo: "em_andamento" };
   try {
     let e = await lerContagens(db);
@@ -274,7 +282,8 @@ export async function avancarContagens(env: Env, deps: Deps = {}) {
     }
     return { executada: true, modo: e.modo ?? "completa", lidas, contatos: ct.lidos, concluida: Boolean(e.concluidaEm), funil: Math.min(e.indice + 1, e.funis.length), funis: e.funis.length };
   } finally {
-    await db.rpc("integracao_liberar_trava", { p_nome: "crm_contagens" });
+    const { error: erroLiberar } = await db.rpc("integracao_liberar_trava", { p_nome: "crm_contagens" });
+    if (erroLiberar) throw new Error("CONTAGENS_TRAVA_LIBERACAO_FALHOU");
   }
 }
 
