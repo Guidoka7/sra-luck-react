@@ -100,3 +100,15 @@ Há uma **base estática de 162 clientes inteiramente fictícias**, com seis cli
 - **Nenhum INSERT, UPDATE, DELETE, migration, importação de CRM ou alteração de dados reais foi feita.** O modo de demonstração existe somente no frontend em ambiente de desenvolvimento/Preview, sem persistência no Supabase.
 
 **Validação exigida**: testar Focus no desktop/mobile, overlays e Escape, alternar modo real↔demo, conferir 162 fichas/27 UFs, reconciliação das contagens com o filtro anual e com a tabela de clientes, além de TypeScript/build. As métricas reais continuam dependendo da integração de contratos com fechamento comprovado.
+
+
+## Evolução da demonstração: cadastro → ficha da cliente → financeiro (09/10/2026)
+
+A solicitação posterior do responsável ampliou o objetivo da demonstração: as 162 clientes sintéticas não devem servir apenas ao mapa, mas permitir navegar **desde Clientes até o financeiro de cada contrato**, sem misturar a carteira real.
+
+- Acesso em desenvolvimento/Preview: **Clientes → Testar 162 clientes fictícias** ou `/admin/clientes?demo=1`. Abrir ficha exibe parcelas, valores pagos e saldo fictícios; link leva a `/admin/financeiro?demo=1&cliente=DEMO-0001`.
+- **Financeiro → Abrir financeiro fictício**, no mesmo ambiente: lista todos os 162 contratos, com filtro, resumo por cliente, parcelamento completo, vencimentos e simulação local de baixa/estorno. Cada pagamento de teste é **somente uma alteração em localStorage do navegador**, nunca baixa de boleto real.
+- Valores financeiros das parcelas são calculados em **centavos inteiros**, distribuindo resíduos para que a soma corresponda ao total contratado, sem erro acumulado de arredondamento. Datas de vencimento mensais são sintéticas; datas de pagamentos originais são hipóteses e não comprovantes.
+- O botão **Limpar baixas simuladas** apaga apenas alterações financeiras de demonstração do navegador e restaura o estado fictício inicial. **Sair da demonstração** retorna à tela operacional real. A base sintética está versionada no frontend e pode ser removida depois por PR, sem precisar excluir registros do banco.
+- **Limitação importante:** esta fase representa um ambiente de simulação coerente e navegável, **não importa as 162 clientes como registros reais** nem reproduz todos os fluxos operacionais do financeiro (banco, boletos, cobranças, notificações, comprovantes). Para exercitar esses fluxos com persistência, é preciso uma instância operacional DEV separada e homologada, nunca inserir clientes fictícias na produção.
+- Este código não altera Supabase, CRM, integrações, produção ou rotinas de cobrança. **Pendente de validação CI, Preview autenticado e avaliação do usuário**; criação de commits não equivale a homologação.
