@@ -141,7 +141,9 @@ export async function avancarContagens(env: Env, deps: Deps = {}) {
   const db = deps.db ?? createServiceSupabaseClient(env);
   const relogio = deps.relogio ?? Date.now;
   const prazo = relogio() + (deps.orcamentoMs ?? ORCAMENTO_MS);
-  const { data: trava } = await db.rpc("integracao_tentar_trava", { p_nome: "crm_contagens", p_segundos: 240 });
+  const { data: trava, error: erroTrava } = await db.rpc("integracao_tentar_trava", { p_nome: "crm_contagens", p_segundos: 240 });
+  // A RPC retorna boolean: null + error não equivale a trava adquirida.
+  if (erroTrava || (trava !== true && trava !== false)) throw new Error("CONTAGENS_TRAVA_AQUISICAO_FALHOU");
   if (trava === false) return { executada: false, motivo: "em_andamento" };
   try {
     let e = await lerContagens(db);
@@ -280,7 +282,8 @@ export async function avancarContagens(env: Env, deps: Deps = {}) {
     }
     return { executada: true, modo: e.modo ?? "completa", lidas, contatos: ct.lidos, concluida: Boolean(e.concluidaEm), funil: Math.min(e.indice + 1, e.funis.length), funis: e.funis.length };
   } finally {
-    await db.rpc("integracao_liberar_trava", { p_nome: "crm_contagens" });
+    const { error: erroLiberar } = await db.rpc("integracao_liberar_trava", { p_nome: "crm_contagens" });
+    if (erroLiberar) throw new Error("CONTAGENS_TRAVA_LIBERACAO_FALHOU");
   }
 }
 
