@@ -44,7 +44,11 @@ export async function despacharPushPendentes(
     .eq("push_status", "pendente").gte("created_at", desde).order("created_at", { ascending: true }).limit(limite);
   if (opcoes.notificacaoId) consulta = consulta.eq("notificacao_id", opcoes.notificacaoId);
   const { data: pendentes, error } = await consulta;
-  if (error || !pendentes?.length) return { processados: 0, enviados: 0 };
+  if (error) {
+    console.warn("PUSH_PENDENTES_CONSULTA_FALHOU");
+    return { processados: 0, enviados: 0 };
+  }
+  if (!pendentes?.length) return { processados: 0, enviados: 0 };
 
   let processados = 0, enviados = 0;
   for (const log of pendentes as { id: string; cliente_id: string; notificacao_id: string | null; referencia_id: string | null }[]) {
