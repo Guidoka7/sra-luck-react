@@ -42,3 +42,24 @@
 .demo-op-list>footer{padding:12px 23px;font-size:10px;color:#a3adbd;line-height:1.5}
 @media(max-width:1100px){.demo-op-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.demo-op-page{padding:18px 14px 35px}.demo-op-header{display:block}.demo-op-header>a{display:inline-flex;margin-top:12px}.demo-op-metrics,.demo-op-grid,.demo-op-split{grid-template-columns:1fr}.demo-op-filters{flex-wrap:wrap}.demo-op-filters label{width:100%}.demo-op-list-head{align-items:flex-start;flex-direction:column}.demo-op-metric{padding:16px}}
+
+
+.demo-op-open{display:inline-flex;align-items:center;gap:6px;border:1px solid #dcd2eb;background:#faf7fe;color:#79579b;border-radius:8px;padding:8px 10px;font-size:10px;font-weight:750;cursor:pointer;white-space:nowrap}
+.demo-op-open:hover,.demo-op-installment-head button:hover{background:#f0e5fb}
+.demo-op-detail{margin-top:16px;padding:24px}
+.demo-op-detail-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.demo-op-detail-heading h2{font-size:26px;color:#3e485e;letter-spacing:-.05em;margin:8px 0}
+.demo-op-detail-heading p{font-size:11px;color:#9aa5b7}
+.demo-op-detail-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px;margin:20px 0}
+.demo-op-detail-stats .demo-op-metric{background:#faf9fc;box-shadow:none}
+.demo-op-installment-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.demo-op-installment-head h3{color:#46516b;font-size:17px}
+.demo-op-installment-head button{display:inline-flex;align-items:center;gap:6px;border:1px solid #e3dceb;background:white;border-radius:8px;color:#7d6998;padding:9px 12px;font-size:10px;font-weight:750;cursor:pointer}
+.demo-op-disclaimer{font-size:11px;color:#8995a5;line-height:1.65;margin:5px 0 13px}
+.demo-op-installment-scroll{max-height:430px;border:1px solid #eff0f5;border-radius:11px}
+.demo-op-parcel-status{display:inline-flex;padding:5px 9px;border-radius:50px;font-size:10px;font-weight:730}
+.demo-op-parcel-status.paga{background:#e8f6ee;color:#307650}
+.demo-op-parcel-status.vencida{background:#fff0ec;color:#ad5b43}
+.demo-op-parcel-status.a_vencer{background:#f0effb;color:#775db2}
+.demo-op-client-link{display:inline-flex;align-items:center;gap:8px;color:#8764ac;font-size:11px;font-weight:740;margin-top:18px}
+@media(max-width:700px){.demo-op-detail{padding:14px}.demo-op-detail-stats{grid-template-columns:1fr}.demo-op-detail-heading,.demo-op-installment-head{align-items:flex-start;flex-direction:column}}
