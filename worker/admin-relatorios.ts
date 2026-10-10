@@ -6,6 +6,8 @@ import { getCookie, verificarTokenAdmin } from "./session";
 import { buscarColaboradorAdminAtivo, temPermissaoAdmin, PERMISSOES_ADMIN } from "./admin-auth";
 import { forecastLiberacoes } from "./admin-reports";
 import { agoraSaoPaulo, calcularPrazoCirurgicoComAjuste } from "./surgery-release";
+import { hojeSaoPaulo } from "../src/lib/dataCivil";
+import { mesRelatorio } from "./relatorios-mes";
 import { recebimentosValidados } from "./financeiro-relatorios-validados";
 
 type Db = ReturnType<typeof createServiceSupabaseClient>;
@@ -365,7 +367,7 @@ async function executarRelatorio(id: string, db: Db, filtros: Filtros): Promise<
     case "f3":
     case "f4": {
       const boletos = await fetchBoletos(db);
-      const hoje = new Date().toISOString().slice(0, 10);
+      const hoje = hojeSaoPaulo();
       const rows = boletos.filter((b) => {
         const c = rel<any>(b.clientes);
         if (!combinaBusca([c?.nome_completo, c?.cpf], filtros)) return false;
@@ -684,10 +686,7 @@ export async function adminRelatorios(request: Request, env: Env): Promise<Respo
       return json({ erro: "Seu papel não tem permissão para visualizar relatórios." }, 403);
     }
     try {
-      const agora = new Date();
-      const periodo = /^\d{4}-\d{2}$/.test(url.searchParams.get("periodo") ?? "")
-        ? String(url.searchParams.get("periodo"))
-        : agoraSaoPaulo().data.slice(0, 7);
+      const periodo = mesRelatorio(url.searchParams.get("periodo"));
       const [ano, mes] = periodo.split("-").map(Number);
       const inicio = periodo + "-01";
       const proximo = new Date(Date.UTC(ano, mes, 1)).toISOString().slice(0, 10);
