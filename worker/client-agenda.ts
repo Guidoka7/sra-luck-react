@@ -2,6 +2,8 @@ import { regrasOperacionais } from "./regras-operacionais";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { getCookie, verificarTokenSessao } from "./session";
 import { agoraSaoPaulo } from "./surgery-release";
+import { dataCivilValida } from "../src/lib/dataCivil";
+import { filtrarDatasCirurgiaConfirmadas } from "./agenda-disponibilidade-segura";
 
 const COOKIE_NAME = "cliente_session";
 const HORARIOS_VALIDOS = new Set(["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30"]);
@@ -14,7 +16,7 @@ export function json(data: unknown, status = 200) {
 }
 
 function dataValida(valor: string | undefined) {
-  return Boolean(valor && /^\d{4}-\d{2}-\d{2}$/.test(valor));
+  return Boolean(valor && dataCivilValida(valor));
 }
 
 async function sessao(request: Request, env: Env) {
@@ -68,15 +70,17 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
   // Produção: o backend sempre usa a data real de São Paulo. Nenhum cookie
   // ou controle do frontend pode alterar o relógio usado para disponibilidade.
   const hoje = agoraSaoPaulo().data;
-  const { data: datasDisponiveis } = await supabase.from("datas")
+  const { data: datasDisponiveis, error: erroDatasDisponiveis } = await supabase.from("datas")
     .select("id,data,vagas_totais")
     .eq("status", "disponivel")
     .gte("data", hoje)
     .order("data", { ascending: true });
-  const { data: agendamentosAtivos } = await supabase.from("agendamentos").select("data_id").eq("status", "confirmado");
+  const { data: agendamentosAtivos, error: erroOcupacaoTermos } = await supabase.from("agendamentos").select("data_id").eq("status", "confirmado");
   const ocupacao = new Map<string, number>();
   for (const a of agendamentosAtivos ?? []) ocupacao.set(a.data_id, (ocupacao.get(a.data_id) ?? 0) + 1);
-  const datas = (datasDisponiveis ?? []).map((d: any) => ({
+  // Erro na contagem de vagas não equivale a agenda vazia: evitar
+  // exibir vagas potencialmente já ocupadas.
+  const datas = (erroDatasDisponiveis || erroOcupacaoTermos ? [] : (datasDisponiveis ?? [])).map((d: any) => ({
     id: d.id,
     data: d.data,
     vagasRestantes: Math.max(0, d.vagas_totais - (ocupacao.get(d.id) ?? 0)),
@@ -85,13 +89,13 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
   const cirurgicaLiberada = Boolean(agendaCirurgicaLiberarEm) && !agendamentoCorrente?.data_cirurgia;
   let datasCirurgiaDisponiveis: Array<{ id: string; data: string; vagasRestantes: number }> = [];
   if (cirurgicaLiberada) {
-    const { data: datasCirurgia } = await supabase.from("datas_liberacao_financeira")
+    const { data: datasCirurgia, error: erroDatasCirurgia } = await supabase.from("datas_liberacao_financeira")
       .select("id,data,status,fechamento_manual,vagas_totais")
       .eq("status", "disponivel")
       .eq("fechamento_manual", false)
       .gte("data", hoje)
       .order("data", { ascending: true });
-    const { data: cirurgias } = await supabase.from("agendamentos")
+    const { data: cirurgias, error: erroOcupacaoCirurgia } = await supabase.from("agendamentos")
       .select("data_cirurgia")
       .in("status", ["confirmado", "realizado"])
       .not("data_cirurgia", "is", null);
@@ -107,8 +111,13 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
     const mesesDatas = Array.from(new Set((datasCirurgia ?? []).map((d: any) => String(d.data).slice(0, 7))));
     const comprometidoPorMes = new Map<string, number>();
     await Promise.all(mesesDatas.map(async (mes) => {
-      const { data: comprometido } = await supabase.rpc("agenda_comprometimento_mes", { p_mes: `${mes}-01`, p_excluir_cliente: cliente.id });
-      comprometidoPorMes.set(mes, Number(comprometido ?? 0));
+      const { data: comprometido, error: erroComprometido } = await supabase.rpc("agenda_comprometimento_mes", { p_mes: `${mes}-01`, p_excluir_cliente: cliente.id });
+      // Não confundir falha da RPC ou retorno vazio com comprometimento zero:
+      // o mês fica indisponível até a consulta ser confirmada.
+      const valor = Number(comprometido);
+      if (!erroComprometido && comprometido !== null && comprometido !== undefined && Number.isFinite(valor) && valor >= 0) {
+        comprometidoPorMes.set(mes, valor);
+      }
     }));
     // Regra interna (migration_076): só a partir da data dos termos + intervalo
     // configurado (padrão 90 dias). Antes disso, as datas não são enviadas e o
@@ -116,15 +125,15 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
     const { data: dataMinima, error: erroDataMinima } = await supabase.rpc("agenda_data_minima_cirurgia", { p_agendamento_id: agendamentoCorrente.id });
     if (erroDataMinima) console.error("Falha ao calcular a data mínima da cirurgia:", erroDataMinima);
     const primeiraData = typeof dataMinima === "string" ? dataMinima.slice(0, 10) : null;
-    datasCirurgiaDisponiveis = (datasCirurgia ?? [])
-      .filter((d: any) => !primeiraData || String(d.data) >= primeiraData)
-      .filter((d: any) => (comprometidoPorMes.get(String(d.data).slice(0, 7)) ?? 0) + cartaDeCredito <= regrasOperacionais().tetoMensalOperacional)
-      .map((d: any) => ({
-        id: d.id,
-        data: d.data,
-        vagasRestantes: Math.max(0, Number(d.vagas_totais ?? 1) - (ocupacaoCirurgia.get(d.data) ?? 0)),
-      }))
-      .filter((d) => d.vagasRestantes > 0);
+    datasCirurgiaDisponiveis = filtrarDatasCirurgiaConfirmadas(
+      datasCirurgia ?? [],
+      ocupacaoCirurgia,
+      comprometidoPorMes,
+      primeiraData,
+      cartaDeCredito,
+      regrasOperacionais().tetoMensalOperacional,
+      !erroDatasCirurgia && !erroOcupacaoCirurgia && !erroDataMinima,
+    );
   }
 
   const mapAgendamento = (a: any) => a ? {
