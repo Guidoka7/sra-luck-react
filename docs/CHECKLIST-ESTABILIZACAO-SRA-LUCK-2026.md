@@ -44,3 +44,11 @@ Atualizado em **09/10/2026**. Escopo: Sra. Luck React e Dev Console.
 - Projetos legados em outras duas equipes Vercel seguem conectados ao mesmo repositório, gerando status de bloqueio. Mais o projeto Netlify `sraluck`, que produz falha real de build no PR #125. Inventário de IDs, riscos e desligamento por projeto em `docs/LIMPEZA-CI-LEGADO-2026-10-09.md`; as ações de desconexão ainda **não** foram realizadas.
 - Dev Console na Vercel atual usa `DEV_SUPABASE_URL` e `DEV_SUPABASE_PROJECT_REF` apontando para o **banco Sra. Luck Production**, embora exista Supabase dedicado ao Console. Os dois têm `dev_*` com quantidades divergentes. Não trocar referências sem migração e rollback.
 - A rede local da auditoria não conseguiu resolver DNS, mas o GitHub-hosted runner **comprovou HTTP 200 em 4/4 rotas públicas** no workflow `37967384577`. **Testes de login, sessão, RBAC e operações financeiras permanecem pendentes**; HTTP 200 não é homologação de negócio.
+
+## Atualização da implementação — 09/10/2026 (consolidação)
+
+- **React PR #128**: mesclado à `main` em `6d5c5a8253831857a77f3ded76012b8da68bebb1`, CI anterior `38008895108` aprovado (798 testes, TypeScript, build). Corrige falhas silenciosas de leitura/gravação de cursores, valida aquisição e liberação de travas e erro de limpeza do espelho. **Não é homologação do RD em produção**; release Vercel continua pendente.
+- **Console PR #19**: mesclado à `main` em `61def1d264d6e7a227c940c1c8ecc1a6a2539e3c`, workflows de validação e segurança aprovados. Ferramentas de verificação de integridade dos dumps e Storage e runbook estão versionados, mas **não houve exportação/restauração de dados reais**.
+- **React PR #130**: revisão isolada em curso sobre falhas silenciosas no cursor da importação comercial e no histórico de edição local das vendas, sem expandir os nove funis nem sobrescrever escolhas operacionais.
+- A tarefa **02 deploy Vercel** permanece aberta até produção publicar e verificar o commit real, incluindo PR #126 e PR #128. A tarefa **05 backup/restore** permanece aberta. A tarefa **11 RD** permanece aberta até varredura total e reconciliação.
+- **Progresso confirmado: 1/22.** Não antecipar conclusão por PR, CI ou merge.
