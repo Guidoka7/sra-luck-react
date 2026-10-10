@@ -33,10 +33,16 @@ function bancoQueFalha(metodo: "maybeSingle" | "upsert") {
 // Simula RPCs com respostas HTTP de erro sem nunca acessar o banco real.
 function bancoComFalhaRpc(nomeRpc: string, resultado: { data: unknown; error: unknown }) {
   const { db } = bancoFalso();
+  // O utilitário retorna db tipado como 'never' para impedir acesso real;
+  // para compor o fake, usamos uma interface estrutural explicitamente sintética.
+  const original = db as unknown as {
+    from: (nome: string) => Record<string, (...args: unknown[]) => unknown>;
+    rpc: (nome: string, args: Record<string, unknown>) => Promise<unknown>;
+  };
   return {
-    ...db,
+    ...original,
     rpc: async (nome: string, args: Record<string, unknown>) =>
-      nome === nomeRpc ? resultado : db.rpc(nome, args),
+      nome === nomeRpc ? resultado : original.rpc(nome, args),
   } as never;
 }
 
@@ -44,9 +50,12 @@ function bancoComFalhaRpc(nomeRpc: string, resultado: { data: unknown; error: un
 function bancoComFalhaDelete(tabela: string) {
   const { db } = bancoFalso();
   let solicitouContatos = false;
-  const original = db as unknown as { from: (nome: string) => Record<string, (...args: unknown[]) => any> };
+  const original = db as unknown as {
+    from: (nome: string) => Record<string, (...args: unknown[]) => any>;
+    rpc: (nome: string, args: Record<string, unknown>) => Promise<unknown>;
+  };
   const simulado = {
-    ...db,
+    ...original,
     from(nome: string) {
       if (nome === "crm_rd_contatos") solicitouContatos = true;
       const query = original.from(nome);
