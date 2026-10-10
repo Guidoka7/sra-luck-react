@@ -49,7 +49,7 @@ const corta = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? 
 export async function registrarEvento(env: Env, e: EventoJornada, deps: { db?: Db } = {}) {
   try {
     const db = deps.db ?? createServiceSupabaseClient(env);
-    await db.from("eventos_jornada").insert({
+    const { error } = await db.from("eventos_jornada").insert({
       cliente_id: e.clienteId && UUID_RE.test(e.clienteId) ? e.clienteId : null,
       ator: e.ator ?? "cliente",
       area: e.area,
@@ -64,8 +64,12 @@ export async function registrarEvento(env: Env, e: EventoJornada, deps: { db?: D
       request_id: corta(e.requestId, 64),
       detalhes: e.detalhes ?? {},
     });
+    // Supabase não lança erro em HTTP 4xx/5xx: é retornado em `error`.
+    // Não emitir o objeto ou o evento, que podem conter dados privados.
+    if (error) console.warn("JORNADA_EVENTO_GRAVACAO_FALHOU");
   } catch {
-    // A linha do tempo é diagnóstico: nunca impede a ação da cliente.
+    // A linha do tempo é diagnóstico e nunca impede a ação da cliente.
+    console.warn("JORNADA_EVENTO_GRAVACAO_FALHOU");
   }
 }
 
