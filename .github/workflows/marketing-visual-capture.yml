@@ -1,0 +1,101 @@
+name: Capturas reais do Marketing (QA desktop)
+on:
+  pull_request:
+    branches:
+      - feat/marketing-annual-forecast-ceo
+    paths:
+      - "src/features/marketing/**"
+      - ".github/workflows/marketing-visual-capture.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install app and browser test driver
+        run: |
+          npm ci
+          npm install --no-save --ignore-scripts playwright
+      - name: Create disposable Vite entry using the REAL Marketing component
+        shell: bash
+        run: |
+          cat > __marketing_visual_capture.html <<'HTML'
+          <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Sra. Luck — Marketing QA</title></head><body><div id="root"></div><script type="module" src="/__marketing_visual_capture.tsx"></script></body></html>
+          HTML
+          cat > __marketing_visual_capture.tsx <<'TSX'
+          import React from "react";
+          import { createRoot } from "react-dom/client";
+          import MarketingMappingSales from "./src/features/marketing/MarketingMappingSales";
+          import "./src/app/globals.css";
+          import "./src/styles/typography.css";
+          import "./src/styles/admin-desktop.css";
+          import "./src/styles/admin-refinements.css";
+          createRoot(document.getElementById("root")!).render(<MarketingMappingSales/>);
+          TSX
+          cat > __marketing_capture.mjs <<'JS'
+          import { chromium } from "playwright";
+          import fs from "node:fs";
+          import assert from "node:assert/strict";
+          const dir="marketing-screenshots";
+          fs.mkdirSync(dir,{recursive:true});
+          let browser;
+          try {
+            browser=await chromium.launch({channel:"chrome",headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});
+            const page=await browser.newPage({viewport:{width:1600,height:1000},deviceScaleFactor:1});
+            const errors=[];
+            page.on("pageerror",e=>errors.push(e.message));
+            await page.goto("http://127.0.0.1:5173/__marketing_visual_capture.html?demo=1",{waitUntil:"networkidle"});
+            await page.getByText("Onde as vendas").first().waitFor({timeout:30000});
+            await page.getByRole("tab",{name:"Cidades"}).waitFor();
+            await page.waitForTimeout(850);
+            const capture=async name=>{
+              await page.waitForTimeout(360);
+              await page.screenshot({path:dir+"/"+name+".png",fullPage:true,animations:"disabled"});
+              console.log("CAPTURED",name);
+            };
+            await capture("01-mapa-ranking-desktop");
+            await page.getByRole("tab",{name:"Evolução"}).click();
+            await capture("02-evolucao-mensal-desktop");
+            await page.getByRole("tab",{name:"Origens"}).click();
+            await capture("03-origens-desktop");
+            await page.locator('[aria-label="Bahia: selecionar estado"]').click();
+            await page.getByRole("dialog",{name:"Bahia"}).waitFor({timeout:12000});
+            await capture("04-bahia-cidades-com-vendas-desktop");
+            await page.getByRole("button",{name:"Fechar resumo do estado"}).click();
+            await page.getByRole("group",{name:"Camada de inteligência territorial"}).getByRole("button",{name:"Leads"}).click();
+            await capture("05-leads-integracao-pendente-desktop");
+            await page.getByRole("group",{name:"Camada de inteligência territorial"}).getByRole("button",{name:"Investimento"}).click();
+            await capture("06-meta-ads-integracao-pendente-desktop");
+            assert.deepEqual(errors,[],"React render/page errors");
+          } finally {
+            if(browser)await browser.close();
+          }
+          JS
+      - name: Start Vite server and capture rendered component
+        shell: bash
+        run: |
+          npm run dev -- --host 127.0.0.1 > /tmp/marketing-capture-vite.log 2>&1 &
+          VITE_PID=$!
+          trap 'kill "$VITE_PID" 2>/dev/null || true' EXIT
+          for i in $(seq 1 45); do
+            if curl -sf http://127.0.0.1:5173/__marketing_visual_capture.html >/dev/null; then break; fi
+            sleep 2
+          done
+          node __marketing_capture.mjs || { cat /tmp/marketing-capture-vite.log; exit 1; }
+      - name: Upload exact component screenshots
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: marketing-inteligencia-territorial-desktop
+          path: marketing-screenshots/*.png
+          if-no-files-found: warn
+          retention-days: 7
