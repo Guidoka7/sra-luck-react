@@ -25,6 +25,9 @@ export type RegrasOperacionais = {
   percentual48a72x: number;
   appExigeParcela: boolean;
   appExigeProcedimento: boolean;
+  appPinHabilitado: boolean;
+  appLocalizacaoHabilitada: boolean;
+  appLocalizacaoObrigatoria: boolean;
   atualizadoEm: string | null;
   atualizadoPor: string | null;
 };
@@ -38,6 +41,9 @@ export const REGRAS_PADRAO: RegrasOperacionais = {
   percentual48a72x: 80,
   appExigeParcela: true,
   appExigeProcedimento: false,
+  appPinHabilitado: false,
+  appLocalizacaoHabilitada: false,
+  appLocalizacaoObrigatoria: false,
   atualizadoEm: null,
   atualizadoPor: null,
 };
@@ -50,6 +56,9 @@ const COLUNAS: Record<Exclude<keyof RegrasOperacionais, "atualizadoEm" | "atuali
   percentual48a72x: "percentual_48_72x",
   appExigeParcela: "app_exige_parcela",
   appExigeProcedimento: "app_exige_procedimento",
+  appPinHabilitado: "app_pin_habilitado",
+  appLocalizacaoHabilitada: "app_localizacao_habilitada",
+  appLocalizacaoObrigatoria: "app_localizacao_obrigatoria",
 };
 
 let atuais: RegrasOperacionais = REGRAS_PADRAO;
@@ -71,6 +80,9 @@ export function deLinha(linha: Record<string, unknown> | null | undefined): Regr
     percentual48a72x: num(linha.percentual_48_72x, REGRAS_PADRAO.percentual48a72x),
     appExigeParcela: typeof linha.app_exige_parcela === "boolean" ? linha.app_exige_parcela : REGRAS_PADRAO.appExigeParcela,
     appExigeProcedimento: typeof linha.app_exige_procedimento === "boolean" ? linha.app_exige_procedimento : REGRAS_PADRAO.appExigeProcedimento,
+    appPinHabilitado: linha.app_pin_habilitado === true,
+    appLocalizacaoHabilitada: linha.app_localizacao_habilitada === true,
+    appLocalizacaoObrigatoria: linha.app_localizacao_obrigatoria === true,
     atualizadoEm: typeof linha.atualizado_em === "string" ? linha.atualizado_em : null,
     atualizadoPor: typeof linha.atualizado_por === "string" ? linha.atualizado_por : null,
   };
@@ -107,6 +119,9 @@ const LIMITES: Record<Campo, { tipo: "inteiro" | "numero" | "booleano"; min?: nu
   percentual48a72x: { tipo: "numero", min: 1, max: 100, nome: "Percentual 48x, 60x e 72x" },
   appExigeParcela: { tipo: "booleano", nome: "Acesso ao app exige parcela" },
   appExigeProcedimento: { tipo: "booleano", nome: "Acesso ao app exige procedimento" },
+  appPinHabilitado: { tipo: "booleano", nome: "PIN de acesso" },
+  appLocalizacaoHabilitada: { tipo: "booleano", nome: "UF/cidade no cadastro inicial" },
+  appLocalizacaoObrigatoria: { tipo: "booleano", nome: "Localização obrigatória" },
 };
 
 export const CAMPOS_REGRAS = Object.keys(COLUNAS) as Campo[];
@@ -129,6 +144,8 @@ export function validarAlteracaoRegras(body: Record<string, unknown>): { ok: tru
     }
     patch[COLUNAS[chave]] = valor;
   }
+  if (patch.app_localizacao_obrigatoria === true && patch.app_localizacao_habilitada !== true)
+    return { ok: false, erro: "Habilite a coleta de cidade/UF ao exigir a localização." };
   return { ok: true, patch };
 }
 
