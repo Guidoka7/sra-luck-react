@@ -21,7 +21,13 @@
 | Não pagas com `data_pagamento` | 0 |
 | **Pagas sem `valor_recebido`** | **24** |
 
-Somatório de valores nominais no tipo SQL **`numeric`**: **R$ 120.606,72**. Destes, parcelas marcadas como `pago` possuem valor nominal agregado **R$ 54.999,96**, mas isso **não significa recebimento confirmado nesse montante**: todas as 24 baixas têm `data_pagamento` e não possuem `valor_recebido` nem `recebido_em`. Os dados podem refletir uma importação histórica ou fluxo anterior que não preenche esses campos. Não há prova nesta auditoria de valores efetivamente liquidados pelo banco/Conta Azul.
+Somatório dos valores nominais no tipo SQL **`numeric`**: **R$ 120.606,72**. Os 24 boletos marcados como `pago` possuem valor nominal agregado de **R$ 54.999,96**. A primeira consulta mostrou que o campo `boletos.valor_recebido` estava vazio; **isso não era prova de ausência de recebimento**, pois a informação pode estar em `financeiro_recebimentos`.
+
+### Conferência adicional de integridade interna — 10/10/2026
+
+Uma nova consulta somente leitura demonstrou **24 recebimentos com `status_validacao='validado'` somando R$ 54.999,96**, cada qual associado a um dos 24 boletos pagos: **0 boletos pagos sem registro validado, 0 registros validados sem boleto, 0 boletos com múltiplos validados e 0 boletos não pagos com validação**. Também existem **10 recebimentos rejeitados, totalizando R$ 20.833,30**. Isso comprova uma conciliação **interna** de status e valores por conjunto de registros, mas ainda **não** substitui extrato bancário/Conta Azul e não demonstra liquidação externa.
+
+Identificou-se um bug de relatório: indicadores de recebimento incluíam os valores dos registros rejeitados. A correção do [PR #142](https://github.com/Guidoka7/sra-luck-react/pull/142) filtra somente registros `validado` nas métricas de caixa, preservando o relatório de rejeições e comprovantes. A tarefa só é concluída após CI, deploy e homologação.
 
 ## Não corrigir sem comprovação externa
 
