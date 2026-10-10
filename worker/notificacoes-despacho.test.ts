@@ -29,6 +29,26 @@ function overrideFrom(db: unknown, callback: (table: string, builder: Record<str
 afterEach(() => { vi.restoreAllMocks(); enviar.mockClear(); });
 
 describe("despacho de push diante de erros PostgREST", () => {
+  it("erro ao listar pendentes não parece lista vazia sem diagnóstico", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { db, tabela } = fakeBase();
+    const fake = overrideFrom(db, (table, query) => {
+      if (table !== "notificacao_logs") return;
+      const original = query.select;
+      query.select = (...args: unknown[]) => {
+        const builder = original(...args);
+        builder.then = (onSuccess: (value: unknown) => unknown) =>
+          Promise.resolve({ data: null, error: { code: "DB_UNAVAILABLE" } }).then(onSuccess);
+        return builder;
+      };
+    });
+    const result = await despacharPushPendentes(env, {}, { db: fake, enviar: enviar as never });
+    expect(result).toEqual({ processados: 0, enviados: 0 });
+    expect(tabela("notificacao_logs")[0].push_status).toBe("pendente");
+    expect(enviar).not.toHaveBeenCalled();
+    expect(JSON.stringify(warn.mock.calls)).toContain("PUSH_PENDENTES_CONSULTA_FALHOU");
+  });
+
   it("erro na consulta do aviso não vira sem_notificacao nem dispara push", async () => {
     const { db, tabela } = fakeBase();
     const fake = overrideFrom(db, (table, query) => {
