@@ -18,7 +18,7 @@ const encode=(bytes:Uint8Array)=>btoa(Array.from(bytes,b=>String.fromCharCode(b)
 const decode=(s:string)=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
 const utf8=(s:string)=>new TextEncoder().encode(s);
 async function mac(text:string,secret:string) {
- const key=await crypto.subtle.importKey("raw",utf8(secret),"HMAC",{name:"HMAC",hash:"SHA-256"} as any,["sign"]);
+ const key=await crypto.subtle.importKey("raw",utf8(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
  return encode(new Uint8Array(await crypto.subtle.sign("HMAC",key,utf8(text))));
 }
 async function derive(password:string,secret:string,salt:Uint8Array,it:number){
