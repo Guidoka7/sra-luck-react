@@ -30,9 +30,13 @@ export function urlDoDestino(destino: string | null | undefined) {
   return "/agenda?destino=agenda";
 }
 
-export async function despacharPushPendentes(env: Env, opcoes: { limite?: number; notificacaoId?: string } = {}) {
-  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return { processados: 0, enviados: 0 };
-  const db = createServiceSupabaseClient(env);
+export async function despacharPushPendentes(
+  env: Env,
+  opcoes: { limite?: number; notificacaoId?: string } = {},
+  deps: { db?: Db; enviar?: typeof enviarPushParaClienteTodosCanais } = {},
+) {
+  if ((!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) && !deps.db) return { processados: 0, enviados: 0 };
+  const db = deps.db ?? createServiceSupabaseClient(env);
   const limite = Math.min(50, Math.max(1, opcoes.limite ?? 20));
   const desde = new Date(Date.now() - JANELA_HORAS * 60 * 60 * 1000).toISOString();
 
@@ -53,7 +57,7 @@ export async function despacharPushPendentes(env: Env, opcoes: { limite?: number
     }
     if (!reservado) continue;
     processados++;
-    await entregar(env, db, log).then((ok) => { if (ok) enviados++; }).catch(async (erro) => {
+    await entregar(env, db, log, deps.enviar ?? enviarPushParaClienteTodosCanais).then((ok) => { if (ok) enviados++; }).catch(async (erro) => {
       const { error: erroStatus } = await db.from("notificacao_logs").update({
         push_status: "falhou",
         erro_mensagem: erro instanceof Error && erro.message === "PUSH_AVISO_CONSULTA_FALHOU"
@@ -65,7 +69,11 @@ export async function despacharPushPendentes(env: Env, opcoes: { limite?: number
   return { processados, enviados };
 }
 
-async function entregar(env: Env, db: Db, log: { id: string; cliente_id: string; notificacao_id: string | null; referencia_id: string | null }) {
+async function entregar(
+  env: Env, db: Db,
+  log: { id: string; cliente_id: string; notificacao_id: string | null; referencia_id: string | null },
+  enviar: typeof enviarPushParaClienteTodosCanais,
+) {
   const { data: aviso, error: erroConsulta } = await db.from("notificacoes_cliente").select("id,titulo,mensagem,destino").eq("id", log.notificacao_id ?? "").maybeSingle();
   if (erroConsulta) throw new Error("PUSH_AVISO_CONSULTA_FALHOU");
   if (!aviso) {
@@ -73,7 +81,7 @@ async function entregar(env: Env, db: Db, log: { id: string; cliente_id: string;
     if (erroStatus) console.error("PUSH_SEM_AVISO_STATUS_PERSISTENCIA_FALHOU");
     return false;
   }
-  const push = await enviarPushParaClienteTodosCanais(env, db, log.cliente_id, {
+  const push = await enviar(env, db, log.cliente_id, {
     title: String(aviso.titulo),
     body: String(aviso.mensagem),
     url: urlDoDestino(aviso.destino),
