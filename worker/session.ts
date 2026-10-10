@@ -67,6 +67,7 @@ export interface ClienteOnboardingPayload {
 
 export interface ClienteSessionPayload {
   clienteId: string;
+  pinVerificado?: boolean;
   iat: number;
 }
 
@@ -82,8 +83,8 @@ export interface StaffSessionPayload {
   iat: number;
 }
 
-export async function criarTokenSessao(clienteId: string, secret: string): Promise<string> {
-  return assinarPayload({ clienteId, iat: Date.now() }, secret);
+export async function criarTokenSessao(clienteId: string, secret: string, pinVerificado = false): Promise<string> {
+  return assinarPayload({ clienteId, pinVerificado, iat: Date.now() }, secret);
 }
 
 export async function verificarTokenSessao(token: string | null | undefined, secret: string): Promise<ClienteSessionPayload | null> {
