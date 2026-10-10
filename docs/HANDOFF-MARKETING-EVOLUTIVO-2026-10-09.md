@@ -93,3 +93,13 @@ O usuário propôs coletar localização pelo formulário de lead, primeiro logi
 > **Quero continuar o projeto Sra. Luck exatamente de onde paramos na sexta-feira. Leia o arquivo `docs/HANDOFF-MARKETING-EVOLUTIVO-2026-10-09.md` no repositório `Guidoka7/sra-luck-react`, branch `feat/marketing-annual-forecast-ceo`, junto de `docs/COPILOT-CONTEXTO-MARKETING.md` e `docs/MARKETING-MAPA-VENDAS.md`. A prioridade é evoluir o mapa para leads, origem/campanha, coleta de cidade e eficiência de investimento Meta x CRM. Não mexa na produção e não execute nada sem verificar o estado atual.**
 
 Este documento é o *handoff* estruturado. A interface de ChatGPT não garante que a nova conversa mostre literalmente todo o histórico antigo; o arquivo de repositório preserva as decisões para uso futuro.
+
+
+## 9. Continuação solicitada: da aba Clientes ao Financeiro fictício (mesma carteira)
+Após a retomada, o usuário esclareceu que a demonstração precisa começar **na aba Clientes**, seguindo até o **financeiro fictício de cada cliente**; deseja remover os registros de teste depois. Em resposta, a branch passou a conter uma evolução **isolada, sem gravar registros no banco**:
+- Acessos visíveis apenas em DEV/Preview, nas telas operacionais de Clientes e Financeiro, para abrir a demonstração de 162 clientes.
+- Ficha individual no catálogo com contrato, status, modalidade, município, resumo financeiro e link direto ao extrato demonstrativo.
+- Financeiro de demonstração por cliente com todas as parcelas, seus vencimentos, status, totais exatos em centavos, baixa/estorno *fictícios* persistidos apenas no localStorage do navegador, e comando para limpar simulações financeiras.
+- O mapa, o cadastro e o financeiro utilizam a **mesma fonte estática de 162 fichas** em `src/features/marketing/marketing-demo-clients.json`. Nenhum cadastro real, CRM, Supabase, boleto, cobrança ou Conta Azul foi alterado.
+- A ação de limpar simulações remove apenas alterações locais, **não apaga a fonte estática do repositório**. A remoção definitiva da demonstração deverá ser feita em código mediante autorização. Se a intenção futura for testar os fluxos operacionais reais (e não apenas telas de demonstração), primeiro configurar e validar uma base DEV operacional completamente isolada, com plano de limpeza por lote; nunca inserir fake data no PROD.
+- Referências: `src/features/marketing/marketing-demo-finance.ts`, `marketing-demo-finance.test.ts`, `DemoClientsCatalog.tsx`, `DemoOperationsView.tsx`. Esta é uma **entrega de código em homologação**, não uma entrega validada; conferir CI, SHA, Preview e testes autenticados antes de marcar concluído.
