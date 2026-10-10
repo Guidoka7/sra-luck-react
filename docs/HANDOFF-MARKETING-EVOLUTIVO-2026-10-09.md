@@ -103,3 +103,43 @@ Após a retomada, o usuário esclareceu que a demonstração precisa começar **
 - O mapa, o cadastro e o financeiro utilizam a **mesma fonte estática de 162 fichas** em `src/features/marketing/marketing-demo-clients.json`. Nenhum cadastro real, CRM, Supabase, boleto, cobrança ou Conta Azul foi alterado.
 - A ação de limpar simulações remove apenas alterações locais, **não apaga a fonte estática do repositório**. A remoção definitiva da demonstração deverá ser feita em código mediante autorização. Se a intenção futura for testar os fluxos operacionais reais (e não apenas telas de demonstração), primeiro configurar e validar uma base DEV operacional completamente isolada, com plano de limpeza por lote; nunca inserir fake data no PROD.
 - Referências: `src/features/marketing/marketing-demo-finance.ts`, `marketing-demo-finance.test.ts`, `DemoClientsCatalog.tsx`, `DemoOperationsView.tsx`. Esta é uma **entrega de código em homologação**, não uma entrega validada; conferir CI, SHA, Preview e testes autenticados antes de marcar concluído.
+
+
+## 10. Snapshot atualizado para retomada em novo chat — sábado, 10/10/2026
+
+### Por que este registro foi reforçado
+O usuário informou que **as mensagens antigas desapareceram da interface do ChatGPT** e pediu para preservar *todo o planejamento*, sobretudo o evolutivo territorial, para abrir uma nova conversa. O histórico visual do aplicativo não pode ser restaurado por este documento; este handoff versionado é o ponto confiável de continuidade. Não presumir que um chat novo importe automaticamente todo o histórico da interface.
+
+### Último estado efetivamente consultado em GitHub/Vercel
+- Repositório `Guidoka7/sra-luck-react`; branch `feat/marketing-annual-forecast-ceo`.
+- **HEAD observado:** `2cc1614644673b4749264e4dfaaca018593c3a3f` — validação GitHub Actions **concluída com sucesso** para esse SHA.
+- PR **#129** permanece **OPEN, DRAFT, não mesclado**, destino `main`; nenhuma promoção à produção foi autorizada.
+- **Último deploy Preview READY encontrado** na consulta: `5fddb687d093`, URL `https://sra-luck-react-bsfwsnhzp-juntoapp.vercel.app`. **É anterior ao HEAD `2cc1614`** e não prova publicação dos commits finais. Nunca declarar que o último refinamento está no Preview sem verificar novo deploy correspondente.
+- Há melhorias recentes adicionais na mesma branch para **Previsão Anual** (calendários e proporções iOS) e mapa; preservar ambas, sem regressão.
+- Verificação **não equivale** a QA visual/autenticado end-to-end. Confirmar portal, API, modo DEMO, relatórios e modais no Preview antes de marcar funcionalidades concluídas.
+
+### Mudança visual posterior ao primeiro mapa
+- O mapa também possui **coroplético estadual contínuo**: estados sem movimento permanecem cinza, estados com maior concentração passam por escala progressiva de **laranja-claro → laranja → vermelho**, relativa ao maior estado no mesmo ano/modalidade.
+- Arquivo `src/features/marketing/marketing-state-heat.ts` agrega vendas por UF a partir dos municípios e fixa o pico no recorte nacional; **selecionar uma UF não altera artificialmente a escala nacional**.
+- O refinamento recente removeu hotspots intermitentes/piscantes em favor de calor estadual contínuo; o desejo antigo de ondas por **cidade** continua como requisito de evolução, mas não sobrescrever o design atual sem aprovação. Se forem reintroduzidas ondas municipais, integrá-las com parcimônia, sem piscadas incômodas ou localização residencial.
+- Comparação online/presencial, modal estadual com cidades, ano de **fechamento comprovado**, relatório de clientes e **modo foco** devem permanecer funcionando.
+
+### Base fictícia verificada e limites
+- **162 clientes sintéticas** na fonte `src/features/marketing/marketing-demo-clients.json`, exatamente **6 por cada uma das 27 UFs**; tipos online/presencial, diferentes anos, status e situações financeiras fictícias.
+- Mesmo conjunto é usado por `marketing-demo-data.ts`, `DemoClientsCatalog.tsx`, `DemoOperationsView.tsx` e `marketing-demo-finance.ts`. Em ambiente DEV/Preview, modo DEMO em `/admin/marketing/mapeamento-vendas?demo=1`, `/admin/clientes?demo=1` e `/admin/financeiro?demo=1` (além das demais telas simuladas onde disponíveis).
+- A simulação financeira guarda apenas alterações fictícias no **localStorage**; não efetua baixa bancária real, importação, escrita em Supabase, CRM, Conta Azul, notificações ou cobranças.
+- **Não existe cadastro fictício no banco de produção.** A demonstração local integrada visualmente **não é prova** de operações reais ponta a ponta.
+- Testes devem cobrir dados sintéticos, resumos financeiros calculados em centavos e filtros de ano, estado, cidade, status e modalidade. Qualquer limpeza deve preservar o banco real. Quando o usuário autorizar remoção, excluir os dados estáticos por commit/PR; limpar o localStorage só restaura simulações, **não remove as 162 fichas**.
+
+### Visão estratégica do usuário — preservar integralmente
+1. **Leads e contratos históricos** são universos distintos que alimentam visualizações territoriais coerentes: leads por data de entrada; contratos por data comprovada de fechamento, inclusive atualmente ativos, cancelados e demais status oficiais.
+2. **Fonte e Campanha** automáticas no formulário/CRM, filtros dinâmicos orgânico/pago e Instagram/Meta/Google/indicação, aplicados a mapa, gráficos, relatórios, cidade e UF.
+3. **Cidade/UF** declaradas pela cliente no formulário e eventualmente confirmadas no primeiro login, com cadastro histórico reconciliado; não usar GPS exato ou IP como residência automaticamente. Usar centroide IBGE municipal na visualização, LGPD e minimização.
+4. **Investimento Meta versus retorno** por região/campanha: encontrar onde há gastos sem leads qualificados/contratos e onde a empresa cresce, para decidir redistribuição de orçamento e expansão. Separar dado de gasto Meta Ads de dado de lead RD Station/CRM e contratos Sra. Luck; verificar quais breakdowns geográficos são realmente fornecidos, sem imputar gasto por cidade por suposição.
+5. **Métricas desejadas**: volume e crescimento de leads/contratos por município/UF, fonte, campanha, modalidade, status, reuniões, conversões, valor contratado versus recebido, CPL, CAC e ROI/ROAS quando definição da atribuição e custo estiver validada; dados ausentes devem permanecer evidenciados.
+6. **Estética**: Apple/executiva cinematográfica, mapa preciso e foco visual central, poucos cards, interações realmente funcionais, sem sobrecarga e sem perder originalidade do Sra. Luck.
+7. **Sequência de trabalho**: retomar na segunda-feira com auditoria de branch, ambientes e dados; decidir modelo de CRM + coleta de localização, depois implementar leads, fonte/campanha e Meta Ads de forma gradual. **Não iniciar integração nova sem pedido específico**.
+
+### Mensagem de entrada recomendada para o próximo chat
+> Continue exatamente o projeto Sra. Luck Marketing da sexta-feira. Leia no GitHub `Guidoka7/sra-luck-react`, branch `feat/marketing-annual-forecast-ceo`, o arquivo `docs/HANDOFF-MARKETING-EVOLUTIVO-2026-10-09.md`. Preserve o mapa de calor, modo foco, 162 clientes fictícias em DEV e o planejamento Leads × Contratos × Meta Ads por região. Primeiro audite o estado atual/PR/Preview; não altere produção. Vamos definir a próxima etapa de integração de cidade/UF, origem/campanha e conversão regional.
+
