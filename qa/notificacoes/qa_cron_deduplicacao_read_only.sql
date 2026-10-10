@@ -15,7 +15,10 @@ with jobs as (
   select cliente_id,chave_dedupe,count(*) n from public.notificacoes_cliente
   where chave_dedupe is not null group by 1,2 having count(*)>1
 ), same_ref_day as (
-  select cliente_id,tipo,referencia_id,date_trunc('day',created_at) dia,count(*) n
+  select cliente_id,tipo,referencia_id,date_trunc('day',created_at) dia,
+    count(*) n,
+    count(distinct coalesce(evento,'(sem evento)')) as eventos_distintos,
+    count(*) filter(where chave_dedupe is null) as sem_chave
   from public.notificacoes_cliente where referencia_id is not null
   group by 1,2,3,4 having count(*)>1
 ), logs_repeated as (
@@ -29,6 +32,8 @@ select jsonb_build_object(
  'notificacoes_com_chave_dedupe',(select count(*) from public.notificacoes_cliente where chave_dedupe is not null),
  'grupos_dedupe_repetidos',(select count(*) from dupe_key),
  'grupos_mesma_ref_tipo_dia',(select count(*) from same_ref_day),
+ 'grupos_multi_evento_legitimos',(select count(*) from same_ref_day where eventos_distintos>1),
+ 'grupos_mesmo_evento_sem_chave',(select count(*) from same_ref_day where eventos_distintos=1 and sem_chave>0),
  'grupos_log_mesma_notificacao',(select count(*) from logs_repeated),
  'logs_push_por_status',coalesce((select jsonb_agg(jsonb_build_object('push_status',push_status,'quantidade',quantidade) order by push_status)
    from (select coalesce(push_status,'nao_informado') push_status,count(*) quantidade from public.notificacao_logs group by 1) x),'[]'::jsonb)
