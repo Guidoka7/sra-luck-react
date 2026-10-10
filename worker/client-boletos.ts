@@ -1,6 +1,7 @@
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { getCookie, verificarTokenSessao } from "./session";
 import { pseudonymizeActorId, requestLogger } from "./logger";
+import { metricasBoletosConfiaveis } from "./boletos-metricas";
 
 const COOKIE_NAME = "cliente_session";
 const BUCKET = "boletos-clientes";
@@ -53,16 +54,25 @@ export async function handleClienteBoletos(request: Request, env: Env, boletoId?
       return json({ erro: "Erro ao buscar boletos." }, 500);
     }
 
-    const { data: porcentagem } = await supabase.rpc("porcentagem_pagamento", { p_cliente_id: cliente.id });
-    const { data: podeAgendar } = await supabase.rpc("pode_agendar", { p_cliente_id: cliente.id });
-    const { data: agendaLiberada } = await supabase.rpc("agenda_liberada", { p_cliente_id: cliente.id });
+    const [percentual, agendamento, liberacao] = await Promise.all([
+      supabase.rpc("porcentagem_pagamento", { p_cliente_id: cliente.id }),
+      supabase.rpc("pode_agendar", { p_cliente_id: cliente.id }),
+      supabase.rpc("agenda_liberada", { p_cliente_id: cliente.id }),
+    ]);
+    const metricas = metricasBoletosConfiaveis(percentual, agendamento, liberacao);
+    if (!metricas) {
+      log.error("Falha ao consultar indicadores de boletos", {
+        action: "client.boletos.list", eventCode: "BOLETOS_METRICAS_RPC_FALHOU", statusCode: 503,
+      });
+      return json({ erro: "Não foi possível atualizar seus indicadores financeiros agora. Tente novamente." }, 503, { "Cache-Control": "no-store" });
+    }
     const parcelasPagas = (boletos ?? []).filter((b: { status: string }) => b.status === "pago").length;
 
     return json({
       cliente_id: cliente.id,
       quantidade_parcelas: cliente.quantidade_parcelas ?? (boletos?.[0]?.total_parcelas ?? 12),
-      porcentagem_pagamento: Number(porcentagem ?? 0),
-      pode_agendar: Boolean(podeAgendar), agenda_liberada: Boolean(agendaLiberada),
+      porcentagem_pagamento: metricas.porcentagem,
+      pode_agendar: metricas.podeAgendar, agenda_liberada: metricas.agendaLiberada,
       status_revisao_financeira: cliente.status_revisao_financeira ?? null,
       data_atingiu_percentual: cliente.data_atingiu_percentual ?? null,
       observacao_revisao_financeira: cliente.observacao_revisao_financeira ?? null,
