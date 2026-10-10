@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, ArrowUpRight, ChartNoAxesCombined, CheckCircle2, CircleDollarSign, Database, FileText, MapPin, Search, Users, X } from "lucide-react";
 import { DEMO_CLIENTS, DEMO_LABEL, demoFilteredClients, type DemoClient } from "./marketing-demo-data";
+import { carregarSimulacoesFinanceiras, moedaDemo, resumoFinanceiroDemo } from "./marketing-demo-finance";
 import "./marketing-demo-clients.css";
 const ALL_YEARS=[2026,2025,2024,2023,2022];
 const states=Array.from(new Set(DEMO_CLIENTS.map(c=>c.uf))).sort();
@@ -17,6 +18,8 @@ export default function DemoClientsCatalog(){
  const cancelled=visible.filter(c=>c.situacao==="cancelado").length;
  const amount=visible.reduce((v,c)=>v+c.valorContrato,0);
  const countryCount=new Set(visible.map(c=>c.uf)).size;
+ const finSelected = selected ? resumoFinanceiroDemo(selected, carregarSimulacoesFinanceiras()) : null;
+ const destaques = finSelected ? (finSelected.parcelas.filter(p=>!p.pago).length ? finSelected.parcelas.filter(p=>!p.pago).slice(0,6) : finSelected.parcelas.slice(-6)) : [];
  return <main className="demo-catalog">
  <div className="demo-catalog-shell">
  <header className="demo-catalog-top"><a href="/admin/marketing/mapeamento-vendas?demo=1"><ArrowLeft size={15}/> Mapa de vendas</a><span className="demo-catalog-crest">S.</span><span className="demo-catalog-top-label">SRA. LUCK · AMBIENTE DE TESTES</span></header>
@@ -42,6 +45,31 @@ export default function DemoClientsCatalog(){
  <footer className="demo-catalog-tablefoot"><span>{visible.length} clientes exibidas · dados exclusivamente sintéticos</span><a href="/admin/marketing/mapeamento-vendas?demo=1">Voltar ao mapa</a></footer>
  </section>
  </div>
- <AnimatePresence>{selected&&<motion.div className="demo-client-overlay" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} onMouseDown={e=>{if(e.target===e.currentTarget)setSelected(null)}}><motion.div role="dialog" aria-modal="true" aria-labelledby="demo-client-detail-title" className="demo-client-dialog" initial={reduce?false:{opacity:0,y:18,scale:.98}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:8}}><button type="button" className="demo-client-close" onClick={()=>setSelected(null)} aria-label="Fechar ficha"><X size={17}/></button><span className="demo-catalog-eyebrow">FICHA FICTÍCIA · SOMENTE LEITURA</span><h2 id="demo-client-detail-title">{selected.nome}</h2><p>{selected.id} · {selected.municipio}/{selected.uf}</p><div className="demo-client-grid"><div><small>CONTRATO</small><strong>{money(selected.valorContrato)}</strong></div><div><small>FECHAMENTO</small><strong>{selected.fechadoEm.split("-").reverse().join("/")}</strong></div><div><small>MODALIDADE</small><strong>{selected.modalidade}</strong></div><div><small>SITUAÇÃO</small><strong>{situation[selected.situacao]}</strong></div><div><small>PARCELAS</small><strong>{selected.parcelasPagas} de {selected.parcelasTotal}</strong></div><div><small>ORIGEM</small><strong>{selected.origem}</strong></div></div><div className="demo-client-dialog-info"><FileText size={16}/> Perfil fictício apenas para validar a experiência de cadastro, relatórios, financeiro resumido e geografia. Não existe cliente nem parcela no banco operacional.</div><button type="button" className="demo-client-done" onClick={()=>setSelected(null)}>Fechar ficha</button></motion.div></motion.div>}</AnimatePresence>
+ <AnimatePresence>{selected&&finSelected&&<motion.div className="demo-client-overlay" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} onMouseDown={e=>{if(e.target===e.currentTarget)setSelected(null)}}>
+ <motion.div role="dialog" aria-modal="true" aria-labelledby="demo-client-detail-title" className="demo-client-dialog" initial={reduce?false:{opacity:0,y:18,scale:.98}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:8}}>
+  <button type="button" className="demo-client-close" onClick={()=>setSelected(null)} aria-label="Fechar ficha"><X size={17}/></button>
+  <span className="demo-catalog-eyebrow">CADASTRO E FINANCEIRO FICTÍCIOS · SOMENTE DEMONSTRAÇÃO</span>
+  <h2 id="demo-client-detail-title">{selected.nome}</h2><p>{selected.id} · {selected.municipio}/{selected.uf}</p>
+  <div className="demo-client-grid">
+   <div><small>CONTRATO</small><strong>{money(selected.valorContrato)}</strong></div>
+   <div><small>FECHAMENTO</small><strong>{selected.fechadoEm.split("-").reverse().join("/")}</strong></div>
+   <div><small>MODALIDADE</small><strong>{selected.modalidade}</strong></div>
+   <div><small>SITUAÇÃO</small><strong>{situation[selected.situacao]}</strong></div>
+   <div><small>PARCELAS PAGAS SIMULADAS</small><strong>{finSelected.pagas} de {selected.parcelasTotal}</strong></div>
+   <div><small>ORIGEM</small><strong>{selected.origem}</strong></div>
+   <div><small>TOTAL QUITADO (DEMO)</small><strong>{moedaDemo(finSelected.pagoCentavos)}</strong></div>
+   <div><small>SALDO FICTÍCIO</small><strong>{moedaDemo(finSelected.abertoCentavos)}</strong></div>
+  </div>
+  <section className="demo-client-installments" aria-label="Próximas parcelas simuladas">
+   <h3>Parcelamento fictício</h3>
+   <p>{finSelected.vencidas} parcela(s) simuladas vencidas · valores calculados em centavos exatos.</p>
+   <div className="demo-client-installments-scroll"><table><thead><tr><th>Nº</th><th>Vencimento</th><th>Valor</th><th>Situação</th></tr></thead>
+    <tbody>{destaques.map(p=><tr key={p.numero}><td>{p.numero}/{selected.parcelasTotal}</td><td>{p.vencimento.split("-").reverse().join("/")}</td><td>{moedaDemo(p.valorCentavos)}</td><td>{p.situacao==="paga"?"Paga (demo)":p.situacao==="vencida"?"Vencida (demo)":"A vencer"}</td></tr>)}</tbody>
+   </table></div>
+   <a className="demo-client-finance-link" href={`/admin/financeiro?demo=1&cliente=${encodeURIComponent(selected.id)}`}>Abrir financeiro completo desta cliente <ArrowUpRight size={15}/></a>
+  </section>
+  <div className="demo-client-dialog-info"><FileText size={16}/> Cliente, contrato, parcelas e pagamentos são exemplos isolados. Nenhum boleto, cobrança, baixa ou cliente é criado no sistema real.</div>
+  <button type="button" className="demo-client-done" onClick={()=>setSelected(null)}>Fechar ficha</button>
+ </motion.div></motion.div>}</AnimatePresence>
  </main>;
 }
