@@ -1,4 +1,6 @@
 const COOKIE_NAME = "cliente_session";
+const ONBOARDING_COOKIE_NAME = "cliente_onboarding";
+const ONBOARDING_MAX_AGE_SECONDS = 10 * 60;
 const ADMIN_COOKIE_NAME = "admin_session";
 const STAFF_COOKIE_NAME = "staff_session";
 const MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
@@ -57,8 +59,15 @@ async function verificarPayload<T extends object>(token: string | null | undefin
   }
 }
 
+export interface ClienteOnboardingPayload {
+  clienteId: string;
+  pinVerificado: boolean;
+  iat: number;
+}
+
 export interface ClienteSessionPayload {
   clienteId: string;
+  pinVerificado?: boolean;
   iat: number;
 }
 
@@ -74,13 +83,29 @@ export interface StaffSessionPayload {
   iat: number;
 }
 
-export async function criarTokenSessao(clienteId: string, secret: string): Promise<string> {
-  return assinarPayload({ clienteId, iat: Date.now() }, secret);
+export async function criarTokenSessao(clienteId: string, secret: string, pinVerificado = false): Promise<string> {
+  return assinarPayload({ clienteId, pinVerificado, iat: Date.now() }, secret);
 }
 
 export async function verificarTokenSessao(token: string | null | undefined, secret: string): Promise<ClienteSessionPayload | null> {
   const payload = await verificarPayload<ClienteSessionPayload>(token, secret, MAX_AGE_SECONDS);
   return payload?.clienteId ? payload : null;
+}
+
+export async function criarTokenOnboarding(clienteId: string, secret: string, pinVerificado = false): Promise<string> {
+  return assinarPayload({ clienteId, pinVerificado, iat: Date.now() }, secret);
+}
+
+export async function verificarTokenOnboarding(token: string | null | undefined, secret: string): Promise<ClienteOnboardingPayload | null> {
+  const p = await verificarPayload<ClienteOnboardingPayload>(token, secret, ONBOARDING_MAX_AGE_SECONDS);
+  return p?.clienteId ? p : null;
+}
+
+export function setOnboardingCookie(token: string, secure: boolean): string {
+  return `${ONBOARDING_COOKIE_NAME}=${token}; Max-Age=${ONBOARDING_MAX_AGE_SECONDS}; Path=/api/cliente; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
+}
+export function clearOnboardingCookie(secure: boolean): string {
+  return `${ONBOARDING_COOKIE_NAME}=; Max-Age=0; Path=/api/cliente; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
 }
 
 export async function criarTokenAdmin(adminId: string, secret: string): Promise<string> {
@@ -134,4 +159,4 @@ export function clearStaffSessionCookie(secure: boolean): string {
   return `${STAFF_COOKIE_NAME}=; Max-Age=0; Path=/api/equipe; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
 }
 
-export { COOKIE_NAME, ADMIN_COOKIE_NAME, STAFF_COOKIE_NAME, MAX_AGE_SECONDS, ADMIN_MAX_AGE_SECONDS, STAFF_MAX_AGE_SECONDS };
+export { COOKIE_NAME, ONBOARDING_COOKIE_NAME, ADMIN_COOKIE_NAME, STAFF_COOKIE_NAME, MAX_AGE_SECONDS, ADMIN_MAX_AGE_SECONDS, STAFF_MAX_AGE_SECONDS };

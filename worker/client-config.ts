@@ -1,6 +1,7 @@
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { getCookie, verificarTokenSessao } from "./session";
 import { obterCredencial } from "./integrations-credenciais";
+import { atualizarRegrasOperacionais } from "./regras-operacionais";
 
 const COOKIE_NAME = "cliente_session";
 const PROFILE_BUCKET = "clientes-perfil";
@@ -55,7 +56,12 @@ export async function clientConfigApi(request: Request, env: Env): Promise<Respo
       .maybeSingle();
     if (error) { console.error("Falha ao carregar configuração pública:", error); return json({ erro: "Não foi possível carregar as informações de atendimento." }, 500); }
 
-    return json({ whatsappContato: data?.whatsapp_contato || null });
+    const regras = await atualizarRegrasOperacionais(env,true);
+    return json({ whatsappContato: data?.whatsapp_contato || null,
+      appPinHabilitado: regras.appPinHabilitado,
+      appLocalizacaoHabilitada: regras.appLocalizacaoHabilitada,
+      appLocalizacaoObrigatoria: regras.appLocalizacaoObrigatoria
+    });
   }
 
   if (url.pathname === "/api/cliente/perfil/foto") {

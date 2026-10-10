@@ -1,7 +1,7 @@
 import { imagemRecompensaApi } from "./clube-imagens";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { homeCampanhasApi } from "./home-campanhas";
-import { criarTokenAdmin, criarTokenSessao, getCookie, setAdminSessionCookie, setSessionCookie, clearAdminSessionCookie, clearSessionCookie, verificarTokenAdmin, verificarTokenSessao } from "./session";
+import { criarTokenAdmin, criarTokenSessao, criarTokenOnboarding, getCookie, setAdminSessionCookie, setSessionCookie, setOnboardingCookie, clearAdminSessionCookie, clearSessionCookie, verificarTokenAdmin, verificarTokenSessao } from "./session";
 import { buscarColaboradorAdminAtivo, exigirAdmin, PERMISSOES_ADMIN } from "./admin-auth";
 import { agenda, agendar, agendarCirurgia, remarcarAgendamento, solicitarLiberacaoEtapa1, solicitarLiberacaoFinanceira, json as apiJson } from "./client-agenda";
 import { clienteAgendamentoAcao, adminAgendamentoAcao } from "./agendamento-acoes";
@@ -14,6 +14,7 @@ import { adminParcelas } from "./admin-parcelas";
 import { adminNotificacoes } from "./admin-notificacoes";
 import { agendarDespacho } from "./notificacoes-despacho";
 import { atualizarRegrasOperacionais, regrasOperacionaisApi } from "./regras-operacionais";
+import { clientOnboardingApi, verifyPin } from "./client-onboarding";
 import { rotaExclusivaDoDev } from "./admin-rotas-dev";
 import { DEV_CONSOLE_ADMIN_PREFIX } from "./dev-console-auth";
 import { adminFinance } from "./admin-finance";
@@ -177,7 +178,7 @@ async function loginCliente(request: Request, env: Env) {
   const bad = bloquearCrossSite(request);
   if (bad) return bad;
 
-  let body: { cpf?: string; dataNascimento?: string };
+  let body: { cpf?: string; dataNascimento?: string; pin?: string };
   try {
     body = await request.json();
   } catch {
@@ -266,7 +267,37 @@ async function loginCliente(request: Request, env: Env) {
       return json({ erro: "Seu acesso ao aplicativo não está disponível. Fale com a Sra. Luck." }, 403);
     }
 
-    const token = await criarTokenSessao(cliente.id, env.CLIENTE_SESSION_SECRET);
+    // Rollout conservador: as novas credenciais só são consultadas quando flags
+    // explícitas foram ativadas após migration/testes; modo padrão é idêntico.
+    const onboardingRules=await atualizarRegrasOperacionais(env,true);
+    if(onboardingRules.appPinHabilitado||onboardingRules.appLocalizacaoHabilitada){
+      const {data:cred,error:credError}=onboardingRules.appPinHabilitado
+        ? await supabase.from("cliente_pin_credenciais").select("salt,hash,iterations").eq("cliente_id",cliente.id).maybeSingle()
+        : {data:null,error:null};
+      if(credError){
+        clientLog.error("Não foi possível consultar PIN", {eventCode:"CLIENT_PIN_LOOKUP_FAILED",statusCode:503});
+        return json({erro:"Não foi possível validar o acesso agora."},503);
+      }
+      const hasPin=Boolean(cred);
+      if(hasPin && !(await verifyPin(String(body.pin||""),env.CLIENTE_SESSION_SECRET,cred as {salt:string;hash:string;iterations:number}))){
+        await registrar({tipo:"erro_sistema",motivo:"PIN informado inválido."});
+        return json({erro:"Dados de acesso inválidos. Confira seu PIN."},401);
+      }
+      let semCidade=false;
+      if(onboardingRules.appLocalizacaoHabilitada){
+        const {data:profile,error:profileError}=await supabase.from("clientes").select("municipio_ibge").eq("id",cliente.id).maybeSingle();
+        if(profileError)return json({erro:"Não foi possível carregar o cadastro."},503);
+        semCidade=!profile?.municipio_ibge;
+      }
+      const precisaPin=onboardingRules.appPinHabilitado&&!hasPin;
+      if(precisaPin||semCidade){
+        const tokenDeCadastro=await criarTokenOnboarding(cliente.id,env.CLIENTE_SESSION_SECRET,hasPin);
+        const response=json({ok:true,onboarding:true,necessitaPin:precisaPin,localizacaoHabilitada:onboardingRules.appLocalizacaoHabilitada,localizacaoObrigatoria:onboardingRules.appLocalizacaoObrigatoria});
+        response.headers.append("Set-Cookie",setOnboardingCookie(tokenDeCadastro,new URL(request.url).protocol==="https:"));
+        return response;
+      }
+    }
+    const token = await criarTokenSessao(cliente.id, env.CLIENTE_SESSION_SECRET, onboardingRules.appPinHabilitado);
     const response = new Response(JSON.stringify({ ok: true }), {
       status: 200,
       headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
@@ -380,6 +411,15 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil?: (p:
     if (grande) return grande;
     return loginCliente(request, env);
   }
+  if (url.pathname === "/api/cliente/onboarding" && request.method === "POST") {
+    const crossSite = bloquearCrossSite(request);if(crossSite)return crossSite;
+    const grande = bloquearJsonGrande(request, 16_384);if(grande)return grande;
+    return (await clientOnboardingApi(request,env))!;
+  }
+  if (url.pathname === "/api/cliente/localidades" && request.method === "GET") {
+    return (await clientOnboardingApi(request,env))!;
+  }
+
   if (url.pathname === "/api/admin/auth" && request.method === "POST") {
     const grande = bloquearJsonGrande(request, 16_384);
     if (grande) return grande;
@@ -447,6 +487,22 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil?: (p:
   if (monitor) return monitor;
   const jornada = await jornadaApi(request, env);
   if (jornada) return jornada;
+
+  // Troca de regra não pode manter uma sessão antiga sem PIN como acesso válido.
+  // Verificação do claim assinado antes de qualquer rota de dados da cliente.
+  const rotaClienteProtegida=url.pathname.startsWith("/api/cliente/")
+    && !["/api/cliente/auth","/api/cliente/onboarding","/api/cliente/localidades",
+      "/api/cliente/config-publica","/api/cliente/logout"].includes(url.pathname);
+  if(rotaClienteProtegida && env.CLIENTE_SESSION_SECRET){
+    const oldToken=await verificarTokenSessao(getCookie(request,COOKIE_NAME),env.CLIENTE_SESSION_SECRET);
+    if(oldToken){
+      const flags=await atualizarRegrasOperacionais(env);
+      if(flags.appPinHabilitado && oldToken.pinVerificado!==true){
+        if(url.pathname==="/api/cliente/session")return json({autenticado:false,codigo:"PIN_REVALIDACAO"},200,{"Cache-Control":"no-store","Set-Cookie":clearSessionCookie(secure)});
+        return json({erro:"Para sua segurança, entre novamente usando o PIN.",codigo:"PIN_REVALIDACAO"},401,{"Cache-Control":"no-store","Set-Cookie":clearSessionCookie(secure)});
+      }
+    }
+  }
 
   if (url.pathname === "/api/cliente/session" && request.method === "GET") {
     if (!env.CLIENTE_SESSION_SECRET) return json({ autenticado: false }, 503, { "Cache-Control": "no-store" });
