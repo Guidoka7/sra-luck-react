@@ -157,20 +157,20 @@ export default function MarketingMappingSales(){
     </div>
     <div className="mk-geo-year" role="group" aria-label="Filtrar contratos por ano de fechamento">
       <button type="button" onClick={()=>changeYear(year-1)} disabled={year<=2020} aria-label="Ano anterior"><ChevronLeft size={17}/></button>
-      <label><CalendarDays size={15}/><span>FECHAMENTO</span><select aria-label="Ano de fechamento do contrato" value={year} onChange={e=>changeYear(Number(e.target.value))}>
+      <label><CalendarDays size={15}/><span>{layer==="contratos"?"FECHAMENTO":"PERÍODO"}</span><select aria-label="Ano de fechamento do contrato" value={year} onChange={e=>changeYear(Number(e.target.value))}>
        {Array.from({length:presentYear-2019},(_,i)=>presentYear-i).map(y=><option key={y} value={y}>{y}</option>)}
       </select></label>
       <button type="button" onClick={()=>changeYear(year+1)} disabled={year>=presentYear} aria-label="Próximo ano"><ChevronRight size={17}/></button>
      </div>
-    <div className="mk-geo-command-right"><span className={`mk-geo-data-status ${ready?"has-data":""}`}><span/>{state==="loading"?"Consultando dados":state==="error"?"Consulta indisponível":demo?"Demonstração fictícia":ready?"Dados disponíveis":"Integração pendente"}</span><button type="button" onClick={()=>setRev(n=>n+1)} aria-label="Atualizar indicadores" title="Atualizar indicadores"><RefreshCw size={16} className={state==="loading"?"mk-geo-spin":""}/></button></div>
+    <div className="mk-geo-command-right"><span className={`mk-geo-data-status ${layer==="contratos"&&ready?"has-data":""}`}><span/>{layer!=="contratos"?"Integração pendente":state==="loading"?"Consultando dados":state==="error"?"Consulta indisponível":demo?"Demonstração fictícia":ready?"Dados disponíveis":"Integração pendente"}</span><button type="button" onClick={()=>setRev(n=>n+1)} aria-label="Atualizar indicadores" title="Atualizar indicadores"><RefreshCw size={16} className={state==="loading"?"mk-geo-spin":""}/></button></div>
    </div>
    <div className="mk-geo-layout">
-    <motion.section className="mk-geo-map-card" initial={reduce?false:{opacity:0,scale:.985}} animate={{opacity:1,scale:1}} transition={{duration:.65}} aria-label="Mapa interativo de vendas por estado no Brasil">
+    <motion.section className="mk-geo-map-card" initial={reduce?false:{opacity:0,scale:.985}} animate={{opacity:1,scale:1}} transition={{duration:.65}} aria-label={`Mapa interativo de ${layer==="contratos"?"vendas":layer==="leads"?"leads":"investimento"} por estado no Brasil`}>
       <div className="mk-geo-map-top"><div><span className="mk-geo-caption">DISTRIBUIÇÃO TERRITORIAL</span><h2>{layer==="contratos"?"Mapa de calor":layer==="leads"?"Mapa de leads":"Mapa de investimento"} <span>/ Brasil</span></h2></div><div className="mk-geo-map-top-right">
       <button type="button" className="mk-geo-focus-btn" onClick={toggleFocus} aria-label={focus?"Sair do modo foco do mapa":"Ampliar mapa em modo foco"} title={focus?"Reduzir mapa":"Modo foco"}>{focus?<Minimize2 size={15}/>:<Maximize2 size={15}/>}<span>{focus?"Sair do foco":"Modo foco"}</span></button>
       <span className="mk-geo-map-mapnote"><MousePointer2 size={13}/> Toque em qualquer estado</span>{uf&&<button type="button" onClick={()=>{setUf(null);setCity(null);setModalUf(null);}}><RotateCcw size={13}/> Ver Brasil</button>}</div></div>
       {focus&&<div className="mk-geo-focus-tools">
-       <span><b>{demo?"DEMONSTRAÇÃO":"MAPEAMENTO"}</b> · Contratos fechados em</span>
+       <span><b>{demo?"DEMONSTRAÇÃO":"MAPEAMENTO"}</b> · {layer==="contratos"?"Contratos fechados em":layer==="leads"?"Leads captados em":"Investimento em"}</span>
        <select aria-label="Ano no modo foco" value={year} onChange={e=>changeYear(Number(e.target.value))}>{Array.from({length:presentYear-2019},(_,i)=>presentYear-i).map(y=><option key={y} value={y}>{y}</option>)}</select>
        <div role="group" aria-label="Modalidade no modo foco">{CHANNELS.map(opt=><button key={opt.value} type="button" onClick={()=>chooseChannel(opt.value)} aria-pressed={channel===opt.value} className={channel===opt.value?"is-on":""}>{opt.label}</button>)}</div>
        <div className="mk-geo-focus-zoom" role="group" aria-label="Controle de aproximação do mapa"><button type="button" aria-label="Reduzir zoom" title="Afastar" disabled={zoom<=1} onClick={()=>changeZoom(-.25)}><ZoomOut size={15}/></button><span>{Math.round(zoom*100)}%</span><button type="button" aria-label="Aumentar zoom" title="Aproximar" disabled={zoom>=3} onClick={()=>changeZoom(.25)}><ZoomIn size={15}/></button><button type="button" title="Restaurar" aria-label="Restaurar ampliação" onClick={()=>{setZoom(1);setPan({x:0,y:0});}}><RotateCcw size={13}/></button></div>
