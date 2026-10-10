@@ -6,6 +6,7 @@ import { ADMIN_COOKIE_NAME, getCookie, verificarTokenAdmin, type AdminSessionPay
 import { buscarColaboradorAdminAtivo, temPermissaoAdmin, PERMISSOES_ADMIN } from "./admin-auth";
 import { detectarTipoArquivo as detectarTipoComprovante } from "./arquivos";
 import { hojeSaoPaulo, intervaloDiaOperacionalUtc } from "../src/lib/dataCivil";
+import { dataFinanceiraValida as dataValida, periodoFinanceiro as periodo } from "./financeiro-periodo";
 import { dinheiro, indiceRecebimentos, realizacaoDaParcela, receitaAdministrativaDoValor, relacao } from "./financeiro-calculos";
 
 type Json = Record<string, any>;
@@ -26,18 +27,7 @@ async function lerBody(request: Request): Promise<Json> {
 }
 
 function hojeIso() { return hojeSaoPaulo(); }
-function dataValida(value: unknown): value is string { return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value); }
 function texto(value: unknown) { return typeof value === "string" ? value.trim() : ""; }
-
-
-function periodo(url: URL) {
-  const now = new Date();
-  const defaultEnd = hojeIso();
-  const defaultStart = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;
-  const inicio = dataValida(url.searchParams.get("inicio")) ? url.searchParams.get("inicio")! : defaultStart;
-  const fim = dataValida(url.searchParams.get("fim")) ? url.searchParams.get("fim")! : defaultEnd;
-  return inicio <= fim ? { inicio, fim } : { inicio: fim, fim: inicio };
-}
 
 function statusCalculado(boleto: any) {
   if (boleto.suspensa) return "suspensa";
