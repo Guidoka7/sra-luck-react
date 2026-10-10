@@ -6,6 +6,7 @@ import { getCookie, verificarTokenAdmin } from "./session";
 import { buscarColaboradorAdminAtivo, temPermissaoAdmin, PERMISSOES_ADMIN } from "./admin-auth";
 import { forecastLiberacoes } from "./admin-reports";
 import { agoraSaoPaulo, calcularPrazoCirurgicoComAjuste } from "./surgery-release";
+import { recebimentosValidados } from "./financeiro-relatorios-validados";
 
 type Db = ReturnType<typeof createServiceSupabaseClient>;
 
@@ -386,17 +387,17 @@ async function executarRelatorio(id: string, db: Db, filtros: Filtros): Promise<
       return { colunas: ["Status de validação", "Quantidade", "Valor total"], linhas, resumo: resumoContagem(rows.length), totalRegistros: rows.length };
     }
     case "f7": {
-      const rows = (await fetchRecebimentos(db)).filter((r) => dentroPeriodo(r.data_pagamento, filtros) && combinaBusca([rel<any>(r.clientes)?.nome_completo], filtros));
+      const rows = recebimentosValidados(await fetchRecebimentos(db)).filter((r) => dentroPeriodo(r.data_pagamento, filtros) && combinaBusca([rel<any>(r.clientes)?.nome_completo], filtros));
       return { colunas: ["Pagamento", "Cliente", "Vendedora", "Forma", "Valor recebido"], linhas: rows.map((r) => { const c = rel<any>(r.clientes); return [dataBr(r.data_pagamento), c?.nome_completo ?? "—", c?.consultora ?? "—", r.forma_pagamento ?? "—", moeda(r.valor_recebido)]; }), resumo: resumoContagem(rows.length, [{ label: "Total recebido", value: moeda(rows.reduce((s, r) => s + Number(r.valor_recebido ?? 0), 0)) }]), totalRegistros: rows.length };
     }
     case "f8": {
-      const rows = (await fetchRecebimentos(db)).filter((r) => dentroPeriodo(r.data_pagamento, filtros));
+      const rows = recebimentosValidados(await fetchRecebimentos(db)).filter((r) => dentroPeriodo(r.data_pagamento, filtros));
       const grupos = agrupar(rows, (r) => rel<any>(r.clientes)?.consultora ?? "Sem vendedora");
       const linhas = [...grupos.entries()].map(([vendedora, itens]) => [vendedora, String(itens.length), moeda(itens.reduce((s, r) => s + Number(r.valor_recebido ?? 0), 0))]);
       return { colunas: ["Vendedora", "Recebimentos", "Valor total"], linhas, resumo: resumoContagem(rows.length), totalRegistros: rows.length };
     }
     case "f9": {
-      const rows = (await fetchRecebimentos(db)).filter((r) => dentroPeriodo(r.data_pagamento, filtros));
+      const rows = recebimentosValidados(await fetchRecebimentos(db)).filter((r) => dentroPeriodo(r.data_pagamento, filtros));
       const grupos = agrupar(rows, (r) => r.forma_pagamento ?? "Não informado");
       const linhas = [...grupos.entries()].map(([forma, itens]) => [forma, String(itens.length), moeda(itens.reduce((s, r) => s + Number(r.valor_recebido ?? 0), 0))]);
       return { colunas: ["Forma de pagamento", "Quantidade", "Valor total"], linhas, resumo: resumoContagem(rows.length), totalRegistros: rows.length };
@@ -713,7 +714,7 @@ export async function adminRelatorios(request: Request, env: Env): Promise<Respo
       );
       const ids = new Set(clientes.map((c: any) => String(c.id)));
       const boletos = boletosRaw.filter((b: any) => ids.has(String(b.cliente_id)));
-      const recebimentos = recebimentosRaw.filter((r: any) => ids.has(String(r.cliente_id)));
+      const recebimentos = recebimentosValidados(recebimentosRaw.filter((r: any) => ids.has(String(r.cliente_id))));
       const agendamentos = agendamentosRaw.filter((a: any) => ids.has(String(a.cliente_id)));
       const logs = logsRaw.filter((l: any) => ids.has(String(l.entidade_id)));
 
