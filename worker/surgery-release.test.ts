@@ -171,3 +171,33 @@ describe("agendaCirurgicaLiberada", () => {
     ).toBe(false);
   });
 });
+
+describe("proteção contra datas inexistentes e dias fracionários", () => {
+  it("rejeita 30 de fevereiro e mês 13 sem deslocar a janela de liberação", () => {
+    expect(dataSaoPaulo("2026-02-30")).toBeNull();
+    expect(dataSaoPaulo("2026-13-01")).toBeNull();
+    expect(dataSaoPaulo("2026-02-30T12:30:00Z")).toBeNull();
+    expect(() => adicionarDiasUteis("2026-02-30", 5)).toThrow("DATA_INVALIDA");
+    expect(() => adicionarDiasCorridos("2026-02-30", 5)).toThrow("DATA_INVALIDA");
+    expect(() => ehDiaUtil("2026-02-30")).toThrow("DATA_INVALIDA");
+  });
+
+  it("mantém 29 de fevereiro apenas em ano bissexto", () => {
+    expect(dataSaoPaulo("2024-02-29")).toBe("2024-02-29");
+    expect(dataSaoPaulo("2025-02-29")).toBeNull();
+    expect(adicionarDiasCorridos("2024-02-29", 1)).toBe("2024-03-01");
+  });
+
+  it("não calcula liberação a partir de uma data inexistente", () => {
+    expect(calcularLiberacaoCirurgica("2026-02-30", "2026-03-01")).toBeNull();
+    expect(calcularLiberacaoCirurgica("2026-03-01", "2026-02-30")).toBeNull();
+  });
+
+  it("rejeita contagens decimais e não finitas sem alterar contagens inteiras", () => {
+    for (const invalido of [0.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => adicionarDiasUteis("2026-09-11", invalido)).toThrow("DIAS_INVALIDOS");
+      expect(() => adicionarDiasCorridos("2026-09-11", invalido)).toThrow("DIAS_INVALIDOS");
+    }
+    expect(adicionarDiasUteis("2026-09-11", 5)).toBe("2026-09-18");
+  });
+});
