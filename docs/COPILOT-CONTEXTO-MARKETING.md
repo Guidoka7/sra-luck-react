@@ -131,3 +131,11 @@ URLs locais: <http://localhost:5173/admin/marketing> e <http://localhost:5173/ad
 - Código adicional: `src/features/marketing/MarketingStateModal.tsx`, `MarketingClientsReport.tsx`, `marketing-state-city-data.ts`, testes respectivos. Documentação e critérios em `docs/MARKETING-MAPA-VENDAS.md`.
 - **NÃO afirmar que os registros de fechamento foram integrados**: ambos `vendas-mapa` e `vendas-relatorio` retornam `aguardando_integracao` até validação da fonte. Ondas reais, percentuais e cliente no relatório só aparecerão após essa fase.
 - O status técnico do commit e o Preview devem ser consultados novamente na branch antes de dizer que estão prontos. Production nunca liberada por este pedido.
+
+
+## Registro principal de continuidade entre chats — sexta-feira 09/10/2026
+**LEITURA OBRIGATÓRIA PARA RETOMAR O EVOLUTIVO:** `docs/HANDOFF-MARKETING-EVOLUTIVO-2026-10-09.md`.
+
+O usuário pretende retomar a partir de segunda-feira e pediu para preservar especialmente estas ideias: (1) manter mapa cinematográfico com modo foco, 27 UFs e 5.571 municípios; (2) exibir leads **e** contratos históricos/ativos/cancelados em camadas separadas; (3) obter UF e cidade no formulário de leads e confirmar no primeiro login, preferindo declaração voluntária a GPS/IP automático; (4) filtros de Fonte, Campanha, orgânico/pago e canal, por exemplo Instagram, aplicados ao mapa; (5) correlacionar investimento do Meta com leads, conversões e contratos por região para localizar gastos sem resultado e oportunidades de expansão; (6) preservar 162 clientes sintéticas somente em DEMO e isoladas do banco real. A integração de CRM/Meta e gastos regionais **ainda é proposta**, não funcionalidade concluída.
+
+Não implementar o roadmap sem o usuário retomar e definir o próximo passo. Conferir primeiro o estado atual da branch/Preview. O handoff registra a visão de produto e o plano de prioridades, com separação explícita de dados reais, sintéticos e não disponíveis.
