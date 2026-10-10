@@ -434,3 +434,34 @@ describe("processamento real de um evento", () => {
     expect(tabela("novas_vendas").map((v) => v.rd_station_id)).toEqual(["U1"]);
   });
 });
+
+
+describe("trava do processamento de webhooks RD", () => {
+  it("não inicia processamento quando a RPC não confirma aquisição", async () => {
+    for (const error of [null, { code: "DB_UNAVAILABLE" }]) {
+      const { db } = filaFalsa();
+      const base = db.rpc.bind(db);
+      db.rpc = async (name: string, args: Linha) => name === "integracao_tentar_trava"
+        ? { data: null, error }
+        : base(name, args);
+      const log = loggerFalso();
+      const r = await drenarFilaRd(env, { origem: "agendada", orcamentoMs: 5000 },
+        { db, logger: log.logger });
+      expect(r).toMatchObject({ executada: false, motivo: "trava_indisponivel" });
+      expect(log.codigos()).toContain("RD_WEBHOOK_LOCK_FAILED");
+    }
+  });
+
+  it("registra falha de liberação em vez de mascará-la", async () => {
+    const { db } = filaFalsa();
+    const base = db.rpc.bind(db);
+    db.rpc = async (name: string, args: Linha) => name === "integracao_liberar_trava"
+      ? { data: null, error: { code: "DB_UNAVAILABLE" } }
+      : base(name, args);
+    const log = loggerFalso();
+    const r = await drenarFilaRd(env, { origem: "agendada", orcamentoMs: 5000 },
+      { db, logger: log.logger });
+    expect(r.executada).toBe(true);
+    expect(log.codigos()).toContain("RD_WEBHOOK_LOCK_RELEASE_FAILED");
+  });
+});

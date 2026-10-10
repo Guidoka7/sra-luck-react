@@ -362,7 +362,12 @@ export async function drenarFilaRd(env: Env, opcoes: { orcamentoMs: number; orig
   try { db = deps.db ?? createServiceSupabaseClient(env); } catch { return { ...resumo, motivo: "banco_nao_configurado" }; }
 
   const { data: trava, error: erroTrava } = await db.rpc("integracao_tentar_trava", { p_nome: TRAVA_FILA, p_segundos: TRAVA_SEGUNDOS });
-  if (erroTrava) return { ...resumo, motivo: "trava_indisponivel", duracaoMs: relogio() - inicio };
+  // PostgREST pode resolver com { data: null, error: ... } ou sem valor.
+  // Só true significa aquisição confirmada; não criar drenagem concorrente.
+  if (erroTrava || (trava !== true && trava !== false)) {
+    log.error("Não foi possível confirmar a trava do webhook RD", { eventCode: "RD_WEBHOOK_LOCK_FAILED" });
+    return { ...resumo, motivo: "trava_indisponivel", duracaoMs: relogio() - inicio };
+  }
   if (trava === false) return { ...resumo, motivo: "outra_drenagem_em_andamento", duracaoMs: relogio() - inicio };
   resumo.executada = true;
 
@@ -432,7 +437,13 @@ export async function drenarFilaRd(env: Env, opcoes: { orcamentoMs: number; orig
       }
     }
   } finally {
-    try { await db.rpc("integracao_liberar_trava", { p_nome: TRAVA_FILA }); } catch { /* a trava expira sozinha */ }
+    try {
+      const { error } = await db.rpc("integracao_liberar_trava", { p_nome: TRAVA_FILA });
+      if (error) log.error("Não foi possível liberar trava do webhook RD", { eventCode: "RD_WEBHOOK_LOCK_RELEASE_FAILED" });
+    } catch {
+      // A trava possui TTL, mas uma falha deve constar nos logs.
+      log.error("Falha de rede ao liberar trava do webhook RD", { eventCode: "RD_WEBHOOK_LOCK_RELEASE_FAILED" });
+    }
   }
   resumo.duracaoMs = relogio() - inicio;
   return resumo;
