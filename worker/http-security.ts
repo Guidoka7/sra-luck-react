@@ -63,6 +63,9 @@ export async function protectRequest(request: Request): Promise<Request | Respon
 
 /** Never use the database/provider error message as an HTTP response. */
 export function publicError(error: unknown, fallback = "Não foi possível concluir a operação agora."): string {
-  console.error("Falha interna na operação:", error);
+  // Mensagens de provedores podem conter URLs com tokens, payloads ou PII.
+  // O corpo HTTP continua genérico e o console não recebe o objeto bruto.
+  void error;
+  console.error("PUBLIC_ERROR_BACKEND: falha interna; detalhes sensíveis omitidos.");
   return fallback;
 }
