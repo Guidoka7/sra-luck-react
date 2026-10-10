@@ -16,6 +16,7 @@
 import { classificarStatusPush } from "./admin-notificacoes";
 import { enviarPushParaClienteTodosCanais } from "./push-multicanal";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { avisoConsultado, estadoPushConfirmado } from "./notificacoes-integridade";
 
 type Db = ReturnType<typeof createServiceSupabaseClient>;
 
@@ -40,12 +41,20 @@ export async function despacharPushPendentes(env: Env, opcoes: { limite?: number
     .eq("push_status", "pendente").gte("created_at", desde).order("created_at", { ascending: true }).limit(limite);
   if (opcoes.notificacaoId) consulta = consulta.eq("notificacao_id", opcoes.notificacaoId);
   const { data: pendentes, error } = await consulta;
-  if (error || !pendentes?.length) return { processados: 0, enviados: 0 };
+  if (error) {
+    console.error("PUSH_FILA_CONSULTA_FALHOU");
+    return { processados: 0, enviados: 0 };
+  }
+  if (!pendentes?.length) return { processados: 0, enviados: 0 };
 
   let processados = 0, enviados = 0;
   for (const log of pendentes as { id: string; cliente_id: string; notificacao_id: string | null; referencia_id: string | null }[]) {
-    const { data: reservado } = await db.from("notificacao_logs").update({ push_status: "enviando" })
+    const { data: reservado, error: erroReserva } = await db.from("notificacao_logs").update({ push_status: "enviando" })
       .eq("id", log.id).eq("push_status", "pendente").select("id").maybeSingle();
+    if (erroReserva) {
+      console.error("PUSH_RESERVA_ATOMICA_FALHOU");
+      continue;
+    }
     if (!reservado) continue;
     processados++;
     await entregar(env, db, log).then((ok) => { if (ok) enviados++; }).catch(async (erro) => {
@@ -56,9 +65,10 @@ export async function despacharPushPendentes(env: Env, opcoes: { limite?: number
 }
 
 async function entregar(env: Env, db: Db, log: { id: string; cliente_id: string; notificacao_id: string | null; referencia_id: string | null }) {
-  const { data: aviso } = await db.from("notificacoes_cliente").select("id,titulo,mensagem,destino").eq("id", log.notificacao_id ?? "").maybeSingle();
+  const consultaAviso = await db.from("notificacoes_cliente").select("id,titulo,mensagem,destino").eq("id", log.notificacao_id ?? "").maybeSingle();
+  const aviso = avisoConsultado(consultaAviso);
   if (!aviso) {
-    await db.from("notificacao_logs").update({ push_status: "sem_notificacao" }).eq("id", log.id);
+    estadoPushConfirmado(await db.from("notificacao_logs").update({ push_status: "sem_notificacao" }).eq("id", log.id));
     return false;
   }
   const push = await enviarPushParaClienteTodosCanais(env, db, log.cliente_id, {
@@ -70,12 +80,12 @@ async function entregar(env: Env, db: Db, log: { id: string; cliente_id: string;
     installmentId: log.referencia_id,
     destino: aviso.destino ?? "agenda",
   });
-  await db.from("notificacao_logs").update({
+  estadoPushConfirmado(await db.from("notificacao_logs").update({
     push_enviadas: push.enviadas,
     push_falhas: push.falhas,
     push_status: classificarStatusPush(push),
     erro_mensagem: push.erros.length ? push.erros.join(" | ").slice(0, 1000) : null,
-  }).eq("id", log.id);
+  }).eq("id", log.id));
   return push.enviadas > 0;
 }
 
