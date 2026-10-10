@@ -297,7 +297,7 @@ async function loginCliente(request: Request, env: Env) {
         return response;
       }
     }
-    const token = await criarTokenSessao(cliente.id, env.CLIENTE_SESSION_SECRET);
+    const token = await criarTokenSessao(cliente.id, env.CLIENTE_SESSION_SECRET, onboardingRules.appPinHabilitado);
     const response = new Response(JSON.stringify({ ok: true }), {
       status: 200,
       headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
@@ -487,6 +487,22 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil?: (p:
   if (monitor) return monitor;
   const jornada = await jornadaApi(request, env);
   if (jornada) return jornada;
+
+  // Troca de regra não pode manter uma sessão antiga sem PIN como acesso válido.
+  // Verificação do claim assinado antes de qualquer rota de dados da cliente.
+  const rotaClienteProtegida=url.pathname.startsWith("/api/cliente/")
+    && !["/api/cliente/auth","/api/cliente/onboarding","/api/cliente/localidades",
+      "/api/cliente/config-publica","/api/cliente/logout"].includes(url.pathname);
+  if(rotaClienteProtegida && env.CLIENTE_SESSION_SECRET){
+    const oldToken=await verificarTokenSessao(getCookie(request,COOKIE_NAME),env.CLIENTE_SESSION_SECRET);
+    if(oldToken){
+      const flags=await atualizarRegrasOperacionais(env);
+      if(flags.appPinHabilitado && oldToken.pinVerificado!==true){
+        if(url.pathname==="/api/cliente/session")return json({autenticado:false,codigo:"PIN_REVALIDACAO"},200,{"Cache-Control":"no-store","Set-Cookie":clearSessionCookie(secure)});
+        return json({erro:"Para sua segurança, entre novamente usando o PIN.",codigo:"PIN_REVALIDACAO"},401,{"Cache-Control":"no-store","Set-Cookie":clearSessionCookie(secure)});
+      }
+    }
+  }
 
   if (url.pathname === "/api/cliente/session" && request.method === "GET") {
     if (!env.CLIENTE_SESSION_SECRET) return json({ autenticado: false }, 503, { "Cache-Control": "no-store" });
