@@ -44,11 +44,12 @@ function Markers({d}:{d:CalendarDay}){
 function MiniMonth({m,index,onOpen,today}:{m:MarketingMonth;index:number;onOpen:()=>void;today:string}){
  const days=useMemo(()=>calendarDays(m),[m]);
  const events=days.filter(x=>x.inMonth&&active(x)).length;
- return <motion.button type="button" layoutId={"mk-month-"+m.mes} className="mk-mini" onClick={onOpen} aria-label={"Abrir "+MONTHS[index]+" de "+m.mes.slice(0,4)} title={"Abrir "+MONTHS[index]}>
-  <span className="mk-mini-heading"><strong>{MONTHS[index]}</strong><ChevronRight size={14}/></span>
-  <span className="mk-mini-fin mk-mini-dual"><span className="mk-mini-flow mk-mini-in"><strong>{shortMoney(m.recebimentosPrevistos)}</strong><small>A receber</small></span><span className="mk-mini-flow mk-mini-outflow"><strong>{shortMoney(m.liberacoesPrevistas)}</strong><small>Liberações</small></span></span>
-  <span className="mk-mini-week">{WEEKDAYS.map((w,i)=><span key={i}>{w.slice(0,1)}</span>)}</span>
-  <span className="mk-mini-days">{days.map(d=><span key={d.iso} className={"mk-mini-day"+(!d.inMonth?" mk-mini-out":"")+(d.iso===today?" mk-mini-today":"")} title={d.inMonth?dateBr(d.iso)+": "+d.receiptCount+" a receber, "+d.confirmedCount+" recebidos, "+d.eligibleCount+" elegíveis, "+d.surgeriesCount+" cirurgias":""}>
+ const isCurrent=today.slice(0,7)===m.mes;
+ return <motion.button type="button" layoutId={"mk-month-"+m.mes} className={"mk-mini"+(isCurrent?" mk-mini-current":"")} onClick={onOpen} aria-label={"Abrir "+MONTHS[index]+" de "+m.mes.slice(0,4)+". A receber: "+money(m.recebimentosPrevistos)+". Liberações: "+money(m.liberacoesPrevistas)+". "+events+" dias com movimento."} title={"Abrir "+MONTHS[index]}>
+  <span className="mk-mini-heading"><strong>{MONTHS[index]}</strong><span className="mk-mini-heading-end">{isCurrent&&<small className="mk-mini-current-label">Mês atual</small>}<ChevronRight size={15}/></span></span>
+  <span className="mk-mini-fin mk-mini-dual"><span className="mk-mini-flow mk-mini-in" title={"Valor exato a receber: "+money(m.recebimentosPrevistos)}><strong>{shortMoney(m.recebimentosPrevistos)}</strong><small>A receber</small></span><span className="mk-mini-flow mk-mini-outflow" title={"Valor exato de liberações: "+money(m.liberacoesPrevistas)}><strong>{shortMoney(m.liberacoesPrevistas)}</strong><small>Liberações</small></span></span>
+  <span className="mk-mini-week">{WEEKDAYS.map((w,i)=><span key={i} title={w}>{w.slice(0,1)}</span>)}</span>
+  <span className="mk-mini-days">{days.map(d=><span key={d.iso} className={"mk-mini-day"+(!d.inMonth?" mk-mini-out":"")+(d.iso===today?" mk-mini-today":"")} title={d.inMonth?dateBr(d.iso)+": "+d.receiptCount+" a receber, "+d.confirmedCount+" recebidos, "+d.overdueCount+" vencidos, "+d.eligibleCount+" elegíveis, "+d.surgeriesCount+" cirurgias":""}>
     {d.inMonth&&<><span className="mk-mini-number">{d.day}</span><Markers d={d}/></>}
    </span>)}</span>
   <span className="mk-mini-bottom">{events} {events===1?"dia com movimento":"dias com movimento"} <ChevronRight size={13}/></span>
