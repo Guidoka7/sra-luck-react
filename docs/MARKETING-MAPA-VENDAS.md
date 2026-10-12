@@ -127,3 +127,23 @@ A solicitação posterior do responsável ampliou o objetivo da demonstração: 
 **Qualidade:** funções analíticas puras em `marketing-territorial-intelligence.ts`, testes de coorte e verificações TypeScript/CI; sem migrações, novas tabelas, gravação de fakes ou modificação de contas reais. O Preview Vercel precisa ser validado assim que superar o bloqueio diário 402; CI não substitui QA autenticado.
 
 **Fase seguinte (não declarar como pronta):** contratos reais reconciliados → captura e normalização IBGE de leads no formulário/CRM → filtros Fonte/Campanha auditados → dados reais de Meta Ads por divisão geográfica que a API fornecer → métricas CPL/CAC/retorno com atribuição/denominador verificáveis. Não dividir artificialmente gastos por cidade.
+
+
+## Evolução do mapa de calor territorial — 10/10/2026
+
+**Mudança aprovada:** substituir pontos coloridos piscantes sobre municípios por **pintura do território inteiro da UF** (mapa coroplético), com cores em sequência contínua **laranja-claro → laranja → vermelho**, conforme o número de contratos no ano de fechamento e canal selecionados.
+
+- Cada cidade continua registrada com UF e código IBGE; ela alimenta a soma da UF e continua disponível no modal estadual para consulta detalhada. A tela principal **não desenha pontos nem ondas pulsantes**, mesmo em modo foco.
+- A cor é calculada por `src/features/marketing/marketing-state-heat.ts`, somando os volumes municipais: `total_UF = Σ vendas_municípios_UF`. O **estado com mais movimento no Brasil naquele ano e modalidade** estabelece `pico = max(total_UF)`; para qualquer UF, `intensidade = total_UF/pico`.
+- O máximo é recalculado quando mudam o **ano de fechamento**, a **modalidade online/presencial/ambos** ou a futura dimensão de movimento (leads/contratos). **Não** recalibrar o pico ao selecionar uma UF ou abrir o modal: isso tornaria cores incomparáveis.
+- Zero validado: cinza. **Sem integração**: todos os estados cinza, com mensagem de dados pendentes. Apenas contagens superiores a zero recebem cor quente. O maior movimento relativo à seleção é vermelho intenso, sempre com **quantidade absoluta e UF líder na legenda**, para evitar confundir maior proporção relativa com grande volume absoluto.
+- A mudança de filtros pode animar gradualmente o preenchimento uma vez. **Sem piscar, pulsar, círculos sobre clientes nem movimentos repetitivos.** Respeitar `prefers-reduced-motion`.
+- A cor ainda representa **contratos fechados**; o filtro de leads, crescimento regional e investimentos em Meta Ads é um evolutivo planejado, **não implementado**, que exigirá métricas separadas para não somar leads e contratos incorretamente.
+- O modo de demonstração continua isolado e sinalizado, compartilhando os mesmos 162 registros fictícios entre mapa, cadastros, financeiro e relatório. Dados reais da API continuam com estado de integração pendente.
+- A malha real e os modais clicáveis das 27 UFs permanecem, inclusive lista de municípios e acesso ao relatório.
+
+**Critério de validação:** testes de agregação e cores, TypeScript, build, clique nos 27 estados, modo foco, mudança de ano/modalidade, relatório e comparação com a mesma base. Não marcar validação visual nem publicação em Preview sem teste autenticado e verificação do SHA.
+
+
+### Conciliação com a inteligência territorial compacta (12/10/2026)
+A escala deve agregar a mesma fonte filtrada por ano, modalidade e origem utilizada nas análises, mas não recalibrar ao abrir somente um estado. Camadas sem integração validada permanecem cinza. Esta implementação ainda exige CI e homologação visual.
