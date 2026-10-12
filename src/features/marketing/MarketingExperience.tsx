@@ -75,7 +75,7 @@ function MonthRecords({m,tab,query,filter,surgeryFilter,eligibilityFilter}:{m:Ma
  </div>;
 }
 type DonutInput={m:MarketingMonth;filter:ReceiptStatus|null;onPick:(status:ReceiptStatus)=>void;reduce:boolean|null};
-const DONUT_COLOR:Record<ReceiptStatus,string>={previsto:"#6a81d7",vencido:"#e36167",confirmado:"#27b38f"};
+const DONUT_COLOR:Record<ReceiptStatus,string>={previsto:"#b58b50",vencido:"#e36167",confirmado:"#27b38f"};
 function ReceiptDonut({m,filter,onPick,reduce}:DonutInput){
  const projection=useMemo(()=>monthlyReceiptProjection(m),[m]);
  const circumference=2*Math.PI*80;
@@ -84,7 +84,7 @@ function ReceiptDonut({m,filter,onPick,reduce}:DonutInput){
   <div className="mk-donut-heading"><span className="mk-kicker">PREVISÃO FINANCEIRA</span><h3>Panorama de recebimentos</h3><p>Distribuição dos valores registrados para o mês.</p></div>
   <div className="mk-donut-graphic"><svg viewBox="0 0 240 240" role="img" aria-label={"A receber "+money(projection.slices[0].amount)+", vencidos "+money(projection.slices[1].amount)+", recebidos "+money(projection.slices[2].amount)}>
    <defs><filter id="mk-donut-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter></defs>
-   <circle cx="120" cy="120" r="80" fill="none" stroke="#edf0f6" strokeWidth="24"/>
+   <circle cx="120" cy="120" r="80" fill="none" stroke="#f3e7e8" strokeWidth="24"/>
    {projection.total>0&&projection.slices.map(s=>{
     const dash=circumference*s.amount/projection.total;
     const myOffset=offset;offset+=dash;

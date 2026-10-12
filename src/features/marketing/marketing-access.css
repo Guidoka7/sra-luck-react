@@ -77,3 +77,11 @@
 @media(max-width:850px){.mk-access-shell{display:block}.mk-access-world{min-height:248px;padding:22px;overflow:hidden}.mk-access-editorial{margin:23px 0 10px;max-width:460px;transform:none}.mk-access-editorial h1{font-size:40px;margin:10px 0}.mk-access-editorial p{display:none}.mk-access-overline{font-size:8px}.mk-access-constellation{left:83%;top:50%;transform:translate(-50%,-50%) scale(.54);opacity:.55}.mk-access-world-bottom{display:none}.mk-access-entry{min-height:calc(100dvh - 248px)}.mk-access-center{padding:30px 25px}.mk-access-entry-head{padding:21px 25px 0}.mk-access-entry-footer{padding:19px 25px}}
 @media(max-width:470px){.mk-access-world{min-height:205px;padding:17px 20px}.mk-access-brand img{width:37px;height:37px}.mk-access-brand span{font-size:22px}.mk-access-top-meta{font-size:7px}.mk-access-editorial{margin-top:18px}.mk-access-editorial h1{font-size:32px;max-width:340px}.mk-access-constellation{left:86%;transform:translate(-50%,-50%) scale(.38)}.mk-access-entry{min-height:calc(100dvh - 205px)}.mk-access-entry-head{padding:18px 22px 0}.mk-access-center{align-items:start;padding:36px 22px 26px}.mk-access-form-card h2{font-size:38px;margin-top:15px}.mk-access-sub{font-size:11.5px;margin-bottom:19px}.mk-access-product{margin-bottom:22px}.mk-access-password-box{height:53px}.mk-access-entry-footer{padding:17px 22px}}
 @media(prefers-reduced-motion:reduce){.mk-access-stage *,.mk-access-stage *:before,.mk-access-stage *:after{animation:none!important;transition:none!important}}
+
+
+/* Portal de Marketing · detalhes metálicos dourados sem alterar autenticação. */
+.mk-access-stage{--mk-gold:#b58a4c;--mk-gold-light:#e8d1a3}
+.mk-access-entry-brand i,.mk-access-kicker{color:#9a7037}
+.mk-access-entry-badge{border-color:#dcc39b}
+.mk-access-button{box-shadow:0 14px 26px #62243e25,0 0 0 1px #c49e652a}
+.mk-access-button:focus-visible,.mk-access-form input:focus-visible{outline:2px solid #b88e4d;outline-offset:3px}
