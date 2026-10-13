@@ -17,3 +17,15 @@ Data: 13/10/2026
 - Para criar/reconstruir o mapa em ambiente novo, aplicar migration 141 antes do deploy da API. Em produção, **não executar novamente migration sem verificar estado de schema**.
 - Sem importação forçada, edição de clientes, dados fictícios ou autorização OAuth automática. Produção não deve sofrer mutação neste PR.
 - A branch é **dependente do PR #166**, cujo importador normaliza o campo RD; mergear #166 primeiro e este PR em seguida, após validações.
+
+## Operação de configuração RD concluída (separada deste PR)
+- Em 13/10/2026, os **oito funis que ignoravam modalidade foram alterados**, na configuração de importação do Supabase de produção, para `deal:tipo-de-agendamento-presencial-ou-online`. O nono já possuía esse mapeamento.
+- Alteração **atômica com precondição da versão 33**, atualização para a versão **34**, somente da chave `mapeamento.tipo_venda` por funil. Releitura independente verificou **9/9 explícitos, 0/9 ignorando** e existência de entrada auditada `configurou_modalidade_rd_funis`. Demais filtros, etapas, orçamentos e configurações permaneceram idênticos.
+- Antes/depois, as vendas persistidas permaneciam com **0 `tipo_venda` preenchidos entre 1.123 vendas**. **Não executamos reimportação/backfill**. O banco real não foi usado para criar ou alterar clientes QA.
+- Os valores históricos existem no payload bruto de uma parte das vendas, mas **o preenchimento retrospectivo exige plano de migração com preview, consentimento e rollback separado**; não é objeto deste PR.
+- A configuração isolada não comprova que a sincronização futura já alcançou Clientes/Marketing: os handlers que transferem a modalidade e os endpoints agregados continuam nesta branch, sem merge nem deploy.
+
+## QA integrado em fixtures artificiais
+- `worker/qa-rd-cliente-marketing.test.ts`: simula o caminho completo `deal RD (campo literal) → normalizarDealRd → aplicarMapeamento → modalidadeComprovada → validarGeografiaDoPerfil → agruparLocalizacao`, com Online, Presencial, ausente, local desconhecido e negócio duplicado/ganho.
+- Esse teste é automatizado e sem banco: **não substitui** um E2E com duas contas/permissões reais, registro isolado, versão implantada da API e leitura autenticada do Marketing.
+- Após os dois PRs implantados num ambiente QA e migration 141 aplicada, testar 1 negociação controlada de cada modalidade e confrontar três evidências: `novas_vendas.tipo_venda`, `clientes.modalidade_venda`, e `marketing/vendas-mapa`. Não usar CPF real nem executar importação em massa.
