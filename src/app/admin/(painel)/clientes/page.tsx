@@ -248,7 +248,7 @@ export default function ClientesPage() {
   function OrigemResumo({registro}:{registro:Cliente|NovaVenda}) {
     const venda="tipo_venda" in registro;
     const canal=venda
-      ? (registro.modalidade_venda_manual ?? modalidadeVendaCrm(registro.tipo_venda))
+      ? (registro.modalidade_venda_manual ?? modalidadeVendaCrm(registro.tipo_agendamento_crm))
       : registro.modalidade_venda;
     const cidade=[registro.cidade_origem,registro.uf_origem].filter(Boolean).join(" / ");
     const modalidade=canal==="online"?"Online":canal==="presencial"?"Presencial":"Não informada";

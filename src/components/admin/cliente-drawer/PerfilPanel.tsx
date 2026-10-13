@@ -133,7 +133,7 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
           <Field label="Vendedora" id="perfil-vend"><input id="perfil-vend" className={styles.input} value={cad.consultora} onChange={(e) => cad.setConsultora(e.target.value)} /></Field>
           <Field label="Campanha / Origem"><div className={styles.modalValue}>{cad.cliente?.origem_venda || cad.preCadastro?.origem_venda || "—"}</div></Field>
           <Field label="Banco"><div className={styles.modalValue}>{cad.cliente?.banco || "—"}</div></Field>
-          <div style={{gridColumn:"1/-1"}}><OrigemVendaFields value={cad.origemVendaDados} onChange={cad.setOrigemVendaDados} crmTipo={cad.preCadastro?.tipo_venda}/></div>
+          <div style={{gridColumn:"1/-1"}}><OrigemVendaFields value={cad.origemVendaDados} onChange={cad.setOrigemVendaDados} crmTipo={cad.preCadastro?.tipo_agendamento_crm}/></div>
         </div> : <div className={styles.saleGrid}>
           <Info label="Vendedora" value={cad.consultora} />
           <Info label="Campanha / Origem" value={cad.cliente?.origem_venda ?? cad.preCadastro?.origem_venda ?? ""} />
