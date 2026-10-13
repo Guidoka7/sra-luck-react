@@ -68,8 +68,10 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
   async function salvarPlano() {
     if (!editandoPlano && boletos.length) return;
     if (boletos.length && cad.quantidade !== qtdOriginal.current) { setModal({ tipo: "ajuste" }); return; }
-    await cad.gerarOuAjustarParcelas();
+    const sucesso = await cad.gerarOuAjustarParcelas();
+    if (!sucesso) return;
     qtdOriginal.current = cad.quantidade;
+    cad.setVencimento("");
     setEditandoPlano(false);
   }
   useImperativeHandle(ref, () => ({ salvar: salvarPlano, editando: () => editandoPlano || boletos.length === 0 }));
@@ -442,7 +444,7 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
 
     {modal?.tipo === "ajuste" && <Shell titulo="Ajustar quantidade de parcelas" onClose={() => !cad.salvandoFin && setModal(null)}>
       <div className={styles.warning}>A quantidade de parcelas foi alterada de {qtdOriginal.current} para {cad.quantidade}. O ajuste mantém as parcelas pagas e em conferência intactas e recalcula as abertas.</div>
-      <div className={styles.modalActions}><button className={`${styles.modalBtn} ${styles.secondary}`} type="button" onClick={() => setModal(null)}>Cancelar</button><button className={`${styles.modalBtn} ${styles.primary}`} type="button" disabled={cad.salvandoFin} onClick={async () => { await cad.gerarOuAjustarParcelas(); qtdOriginal.current = cad.quantidade; setModal(null); setEditandoPlano(false); }}>{cad.salvandoFin ? "Salvando..." : "Ajustar plano"}</button></div>
+      <div className={styles.modalActions}><button className={`${styles.modalBtn} ${styles.secondary}`} type="button" onClick={() => setModal(null)}>Cancelar</button><button className={`${styles.modalBtn} ${styles.primary}`} type="button" disabled={cad.salvandoFin} onClick={async () => { const sucesso=await cad.gerarOuAjustarParcelas(); if(!sucesso)return; qtdOriginal.current = cad.quantidade; cad.setVencimento(""); setModal(null); setEditandoPlano(false); }}>{cad.salvandoFin ? "Salvando..." : "Ajustar plano"}</button></div>
     </Shell>}
   </div>;
 });

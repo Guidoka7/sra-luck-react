@@ -221,9 +221,9 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   }
 
   async function gerarOuAjustarParcelas() {
-    if (!cliente?.id) return;
-    if (cartaNumero <= 0) return toast.error("Informe a carta de crédito.");
-    if (parcelaNumero <= 0) return toast.error("Informe o valor da parcela.");
+    if (!cliente?.id) return false;
+    if (cartaNumero <= 0) { toast.error("Informe a carta de crédito."); return false; }
+    if (parcelaNumero <= 0) { toast.error("Informe o valor da parcela."); return false; }
     setSalvandoFin(true);
     try {
       const jaTemFinanceiro = boletos.length > 0;
@@ -232,7 +232,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
       const body = jaTemFinanceiro
         ? { ...base, recalcularAbertas: true, primeiroVencimento: vencimento || undefined }
         : { ...base, primeiroVencimento: vencimento };
-      if (!jaTemFinanceiro && !vencimento) return toast.error("Informe o 1º vencimento para gerar as parcelas.");
+      if (!jaTemFinanceiro && !vencimento) { toast.error("Informe o 1º vencimento para gerar as parcelas."); return false; }
       const r = await fetch(url, { method: jaTemFinanceiro ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const d = await r.json();
       if (!r.ok) throw new Error(d.erro ?? "Não foi possível salvar o plano financeiro.");
@@ -241,8 +241,10 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
       toast.success(jaTemFinanceiro ? "Parcelamento atualizado." : "Financeiro criado.");
       void carregarBoletos();
       onSalvo();
+      return true;
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Erro ao salvar plano financeiro.");
+      return false;
     } finally {
       setSalvandoFin(false);
     }

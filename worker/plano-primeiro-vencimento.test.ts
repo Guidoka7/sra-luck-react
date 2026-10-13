@@ -3,6 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 const sql=fs.readFileSync(path.join(process.cwd(),"supabase/migration_146_plano_primeira_parcela_em_aberto.sql"),"utf8");
 const api=fs.readFileSync(path.join(process.cwd(),"worker/admin-parcelas.ts"),"utf8");
+const panel=fs.readFileSync(path.join(process.cwd(),"src/components/admin/cliente-drawer/FinanceiroPanel.tsx"),"utf8");
+const hook=fs.readFileSync(path.join(process.cwd(),"src/components/admin/useClienteCadastro.ts"),"utf8");
 
 function somarMeses(iso:string,quantidade:number):string {
  const [ano,mes,dia]=iso.split("-").map(Number);
@@ -34,6 +36,13 @@ describe("primeiro vencimento em aberto - contrato existente",()=>{
  });
  it("bloqueia reagendamento sem parcela ajustável",()=>{
   expect(()=>reagendar([1,2,3],3,"2026-08-30")).toThrow();
+ });
+ it("erro da API não fecha o editor nem descarta a data selecionada",()=>{
+  expect(panel).toContain("if (!sucesso) return;");
+  expect(panel).toContain("if(!sucesso)return;");
+  expect(panel).toContain('cad.setVencimento("");');
+  expect(hook).toContain("return false;");
+  expect(hook).toContain("return true;");
  });
  it("migração usa primeira ajustável, data mensal ancorada e conferência transacional",()=>{
   expect(sql).toContain("generate_series(1, p_quantidade)");
