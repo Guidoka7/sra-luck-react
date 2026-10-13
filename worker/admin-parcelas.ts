@@ -134,21 +134,32 @@ async function salvarPlanoDoDrawer(
     return json({ erro: "Informe o 1º vencimento para gerar o financeiro." }, 400);
   }
 
-  if (valorContrato !== null && Math.abs(Number(clienteAtual.valor_contrato ?? 0) - valorContrato) > 0.009) {
+  const reagendar = jaTinhaPlano && primeiroVencimento !== null;
+  if (reagendar && body.recalcularAbertas === false) {
+    return json({ erro: "Ao mudar a data, recalcule as parcelas em aberto." }, 400);
+  }
+  // Reagendamento: v2 obrigatória, nunca voltar para a RPC que soma meses
+  // a partir da parcela #1 paga. Carta e parcelas são transacionais na v2.
+  if (!reagendar && valorContrato !== null && Math.abs(Number(clienteAtual.valor_contrato ?? 0) - valorContrato) > 0.009) {
     const { error: erroCarta } = await db.from("clientes").update({ valor_contrato: valorContrato }).eq("id", clienteId);
     if (erroCarta) return json({ erro: publicError(erroCarta) }, 500);
   }
-
-  const { data, error } = await db.rpc("salvar_plano_financeiro_cliente", {
+  const parametros = {
     p_cliente_id: clienteId,
     p_quantidade: quantidade,
     p_valor_parcela: valorParcela,
     p_primeiro_vencimento: primeiroVencimento,
     p_taxa_percentual: taxa,
     p_recalcular_abertas: body.recalcularAbertas !== false,
-  });
+  };
+  const { data, error } = reagendar
+    ? await db.rpc("salvar_plano_financeiro_cliente_v2", { ...parametros, p_valor_contrato: valorContrato })
+    : await db.rpc("salvar_plano_financeiro_cliente", parametros);
 
   if (error) {
+    if (reagendar && (error.code === "PGRST202" || /salvar_plano_financeiro_cliente_v2/i.test(String(error.message ?? "")))) {
+      return json({ erro: "Reagendamento não habilitado: migração financeira pendente. Nenhuma parcela foi alterada." }, 409);
+    }
     const mensagem = String(error.message || "Não foi possível salvar o plano financeiro.")
       .replace(/^P0001:\s*/i, "")
       .replace(/^ERROR:\s*/i, "");
@@ -167,6 +178,7 @@ async function salvarPlanoDoDrawer(
       quantidade_parcelas: quantidade,
       valor_parcela: valorParcela,
       primeiro_vencimento: primeiroVencimento,
+      aplicacao_data: reagendar ? 'primeira_em_aberto' : 'primeira_do_plano',
       taxa_percentual: taxa,
       preservou_parcelas_pagas: true,
     },
