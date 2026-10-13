@@ -430,7 +430,7 @@ describe("processamento real de um evento", () => {
     tabela("integracoes_config").push({ provedor: "rd_station", funcao: "importacao", config: { todosFunis: true, status: "qualquer" }, versao: 1 });
     const contatos = async (ids: string[]) => ({ contatos: new Map(ids.map((id) => [id, { id, name: "Última Tentativa", phones: [{ phone: "61 95555-3333" }], emails: [] }])), falhas: new Set<string>() });
     const lerDeal = async () => { throw new Error("RD_HTTP_503"); };
-    tabela("integracao_fila").push({ id: "job-U1", provedor: "rd_station", operacao: "webhook_negociacao", grupo: "U1", chave_idempotencia: "u1", estado: "pendente", tentativas: 5, max_tentativas: 6, proxima_tentativa_em: new Date(Date.now() - 1).toISOString(), created_at: new Date().toISOString(), payload: { evento: "crm_deal_updated", deal_id: "U1", transaction_uuid: "tx-u1", webhook: evento("U1", "tx-u1") } });
+    tabela("integracao_fila").push({ id: "job-U1", provedor: "rd_station", operacao: "webhook_negociacao", grupo: "U1", chave_idempotencia: "u1", estado: "pendente", tentativas: 5, max_tentativas: 6, proxima_tentativa_em: new Date(Date.now() - 1).toISOString(), created_at: new Date().toISOString(), payload: { evento: "crm_deal_updated", deal_id: "U1", transaction_uuid: "tx-u1", webhook: { ...evento("U1", "tx-u1"), document: { ...evento("U1", "tx-u1").document, win: true } } } });
     const resumo = await drenarFilaRd(env, { orcamentoMs: 5_000, origem: "agendada" }, { db, lerDeal, contatos });
     expect(resumo).toMatchObject({ concluidos: 1, falhas: 0 });
     expect(tabela("novas_vendas").map((v) => v.rd_station_id)).toEqual(["U1"]);

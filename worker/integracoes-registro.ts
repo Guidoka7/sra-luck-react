@@ -343,7 +343,7 @@ export type ConfigCrm = {
   frequenciaMinutos: number;
   /**
    * Configuração nova: vários funis, cada um com etapas e mapeamento próprios.
-   * Vazio = todos os funis usando o mapeamento padrão.
+   * Vazio = nenhuma importação (exceto seleção explícita de todosFunis).
    */
   funis: ConfigCrmFunil[];
   /** Lê todos os funis/etapas; funis selecionados conservam apenas mapeamentos próprios. */
@@ -354,7 +354,7 @@ export type ConfigCrm = {
    */
   pipelineId: string | null;
   etapas: string[];
-  status: "won" | "ongoing" | "qualquer";
+  status: "won" | "lost" | "ambas" | "ongoing" | "qualquer";
   /** Padrão/fallback quando não há override por funil. */
   mapeamento: Record<CampoCrm, FonteCampoCrm>;
   deduplicarPor: { cpf: boolean; telefone: boolean; email: boolean };
@@ -427,8 +427,8 @@ export function validarConfigCrm(bruto: unknown): Validacao<ConfigCrm> {
   }
 
   if (c.status !== undefined && c.status !== null) {
-    if (!["won", "ongoing", "qualquer"].includes(String(c.status))) return { ok: false, erro: "Status inválido." };
-    out.status = c.status as ConfigCrm["status"];
+    if (!["won", "lost", "ambas", "qualquer"].includes(String(c.status))) return { ok: false, erro: "Selecione Ganhas, Perdidas ou Ambas. Leads em andamento não são importados." };
+    out.status = c.status === "qualquer" ? "ambas" : c.status as ConfigCrm["status"];
   }
 
   const mapaPadrao = validarMapaCrm(c.mapeamento, MAPEAMENTO_CRM_PADRAO());
@@ -617,11 +617,11 @@ const ROTULO_CAMPO_CRM: Record<CampoCrm, string> = {
 
 const CAMPOS_CRM_FORM: CampoFormulario[] = [
   { chave: "ativo", rotulo: "Importação automática ligada", tipo: "booleano", ajuda: "A importação manual e o webhook funcionam mesmo desligada." },
-  { chave: "todosFunis", rotulo: "Trazer todas as clientes de todos os funis e etapas", tipo: "booleano", ajuda: "Os funis abaixo continuam com seu preenchimento próprio. Os demais usam o preenchimento padrão; nenhum filtro de etapa ou responsável limita a importação." },
+  { chave: "todosFunis", rotulo: "Selecionar explicitamente todos os funis", tipo: "booleano", ajuda: "Deixe desligado para sincronizar somente os funis marcados abaixo. O filtro Ganhas/Perdidas/Ambas sempre vale; leads em andamento nunca entram." },
   { chave: "frequenciaMinutos", rotulo: "Frequência", tipo: "selecao", opcoes: FREQUENCIAS_CRM.map((m) => ({ valor: String(m), rotulo: m < 60 ? `${m} min` : m < 1440 ? `${m / 60} h` : "1 vez por dia" })) },
-  { chave: "status", rotulo: "Status da negociação", tipo: "selecao", opcoes: [{ valor: "won", rotulo: "Ganhas" }, { valor: "ongoing", rotulo: "Em andamento" }, { valor: "qualquer", rotulo: "Qualquer status" }] },
+  { chave: "status", rotulo: "Negociações encerradas", tipo: "selecao", opcoes: [{ valor: "won", rotulo: "Ganhas" }, { valor: "lost", rotulo: "Perdidas" }, { valor: "ambas", rotulo: "Ambas (ganhas e perdidas)" }], ajuda: "O status real do RD determina a seleção. A data de fechamento preenche a data da venda; uma data sozinha não transforma um lead em venda." },
   { chave: "mapeamento", rotulo: "Preenchimento padrão", tipo: "mapeamento", opcoesDe: "rd_campos", itens: CAMPOS_CRM.map((c) => ({ chave: c, rotulo: ROTULO_CAMPO_CRM[c] })), ajuda: "Fallback para todos os funis. Cada funil selecionado pode sobrescrever este preenchimento campo a campo." },
-  { chave: "funis", rotulo: "Funis sincronizados", tipo: "rd_funis", camposLivres: true, filtrosPorFunil: true, opcoesDe: "rd_funis", itens: CAMPOS_CRM.map((c) => ({ chave: c, rotulo: ROTULO_CAMPO_CRM[c] })), ajuda: "Marque vários funis. Dentro de cada um, escolha etapas, filtros (vendedora, fonte, campanha, campos de opção) e a origem de cada dado. Nenhum funil marcado = todos os funis usando o preenchimento padrão." },
+  { chave: "funis", rotulo: "Funis sincronizados", tipo: "rd_funis", camposLivres: true, filtrosPorFunil: true, opcoesDe: "rd_funis", itens: CAMPOS_CRM.map((c) => ({ chave: c, rotulo: ROTULO_CAMPO_CRM[c] })), ajuda: "Somente os funis marcados, com suas etapas, filtros e preenchimento. Sem seleção, nada é importado. A carga inicial percorre todas as páginas de cada funil, na ordem; depois busca apenas negociações novas ou alteradas." },
   { chave: "deduplicarPor", rotulo: "Duplicatas por telefone", tipo: "grupo_booleano", itens: [{ chave: "telefone", rotulo: "Mesmo telefone (com ou sem +55, DDD e zero)" }], ajuda: "Só o telefone identifica a mesma pessoa. Entre duplicatas, fica a negociação mais completa; ela completa o que faltar na venda pendente." },
 ];
 
