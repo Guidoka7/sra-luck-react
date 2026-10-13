@@ -197,6 +197,12 @@ export function AgendaPage() {
   const recarregarNotificacoes = notificacoesState.carregar;
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    if (params.get("configuracoes") === "app") {
+      setMaisSubTelaInicial("configuracoes");
+      setAba("mais");
+      params.delete("configuracoes");
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${params.size ? `?${params}` : ""}`);
+    }
     const destinoInicial = destinoDaUrl(window.location.href);
     if (destinoInicial) {
       abrirDestino(destinoInicial);

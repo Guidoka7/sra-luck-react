@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ADMIN_MAX_AGE_SECONDS,
+  clienteSessionExpiresAt,
   criarTokenAdmin,
   criarTokenSessao,
   setAdminSessionCookie,
@@ -16,6 +17,17 @@ afterEach(() => {
 });
 
 describe("sessões assinadas do Worker", () => {
+  it("a expiração informada corresponde ao limite realmente imposto à sessão cliente", async () => {
+    const inicio = 1_800_000_000_000;
+    vi.spyOn(Date, "now").mockReturnValue(inicio);
+    const token = await criarTokenSessao("cliente-123", SEGREDO);
+    const payload = await verificarTokenSessao(token, SEGREDO);
+    const expiry = Date.parse(clienteSessionExpiresAt(payload!.iat));
+    vi.spyOn(Date, "now").mockReturnValue(expiry - 1);
+    expect(await verificarTokenSessao(token, SEGREDO)).not.toBeNull();
+    vi.spyOn(Date, "now").mockReturnValue(expiry + 1);
+    expect(await verificarTokenSessao(token, SEGREDO)).toBeNull();
+  });
   it("aceita token válido e rejeita token adulterado ou com segmento extra", async () => {
     const token = await criarTokenSessao("cliente-123", SEGREDO);
     expect((await verificarTokenSessao(token, SEGREDO))?.clienteId).toBe("cliente-123");

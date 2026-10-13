@@ -2,6 +2,7 @@ const COOKIE_NAME = "cliente_session";
 const ADMIN_COOKIE_NAME = "admin_session";
 const STAFF_COOKIE_NAME = "staff_session";
 const MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
+export const clienteSessionExpiresAt = (issuedAt: number) => new Date(issuedAt + MAX_AGE_SECONDS * 1000).toISOString();
 const ADMIN_MAX_AGE_SECONDS = 60 * 60 * 8;
 const STAFF_MAX_AGE_SECONDS = 60 * 60 * 12;
 
