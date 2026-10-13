@@ -24,10 +24,13 @@ describe("contrato renegociado separado do histórico",()=>{
   expect(guard).toBeLessThan(exec);
   expect(api).toContain("p_parcelas_em_aberto: null");
  });
- it("a API não permite a alteração de quantidade com parcelas quitadas via RPC v2",()=>{
+ it("a renegociação usa nova RPC com ciclo distinto, nunca a v2 que soma parcelas",()=>{
   expect(api).toContain('if (solicitouRenegociacao) {');
+  expect(api).toContain('db.rpc("renegociar_parcelamento_cliente"');
+  expect(api).toContain('p_quantidade:renegociarParaParcelas');
+  expect(api).toContain('p_parcelas_em_aberto: null');
   expect(api).toContain("if (jaTinhaPlano && quantidade !== totalAnterior && pagasOuConferencia > 0) {");
-  expect(hook).toContain('renegociarParaParcelas');
+  expect(hook).toContain('chaveIdempotencia: crypto.randomUUID()');
  });
  it("a UI apresenta o total do NOVO contrato, sem somar os ciclos",()=>{
   expect(formulario).toContain("Novo contrato (total de parcelas)");
