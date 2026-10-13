@@ -281,7 +281,8 @@ export const processarJobRd: ProcessarJob = async (job, contexto) => {
     provedor: "rd_station", external_deal_id: dealId, transaction_uuid: transacao, event_name: evento,
     cliente_nome: snapshot?.nomeOriginal ?? null, cliente_cpf: snapshot?.cpfOriginal ?? null, cliente_email: snapshot?.emailOriginal ?? null,
     cliente_telefone: snapshot?.telefoneOriginal ?? null, campanha: snapshot?.campanhaOriginal ?? null, origem: snapshot?.origemOriginal ?? null,
-    vendedor: snapshot?.vendedoraOriginal ?? null, valor_contrato: snapshot?.valorOriginal ?? null, payload: webhook,
+    vendedor: snapshot?.vendedoraOriginal ?? null, valor_contrato: snapshot?.valorOriginal ?? null,
+    modalidade: snapshot?.tipoVendaOriginal ?? null, payload: webhook,
     status: statusEntradaWebhook(["criada", "atualizada", "ignorada", "erro"].includes(resultado.resultado) ? resultado.resultado : null),
   });
   if (erroEntrada && (erroEntrada as { code?: string }).code !== "23505") {
