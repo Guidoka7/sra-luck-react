@@ -68,7 +68,7 @@ export function CampoDataNascimento({ value, onChange }: { value: string; onChan
           placeholder="DD/MM/AAAA"
           inputMode="numeric"
           autoComplete="bday"
-          className="w-full rounded-[14px] border border-[#E6DAD6] bg-white py-[15px] pl-4 pr-[58px] text-[16px] text-[#2E2422] outline-none focus:border-[#6B1F2E]"
+          className="sl-login-light-input w-full rounded-[14px] border border-[#E6DAD6] bg-white py-[15px] pl-4 pr-[58px] text-[16px] text-[#2E2422] outline-none focus:border-[#6B1F2E]"
           required
         />
         <span className="absolute right-[6px] top-1/2 h-[42px] w-[42px] -translate-y-1/2">
