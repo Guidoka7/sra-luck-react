@@ -24,6 +24,18 @@ describe("Perfil — origem territorial e modalidade explícitas", () => {
  });
 });
 
+describe("Perfil — região opcional",()=>{
+ it("aceita RA válida e preserva edições parciais",()=>{
+  expect(validarGeografiaDoPerfil({ufOrigem:"DF",cidadeOrigem:"Brasília",regiaoOrigem:"Águas Claras"}))
+   .toEqual({ok:true,patch:{uf_origem:"DF",cidade_origem:"Brasília",regiao_origem:"Águas Claras",municipio_ibge:"5300108"}});
+  expect(validarGeografiaDoPerfil({regiaoOrigem:"Bela Vista"})).toEqual({ok:true,patch:{regiao_origem:"Bela Vista"}});
+ });
+ it("rejeita combinações incompatíveis e permite omitir código IBGE",()=>{
+  expect(validarGeografiaDoPerfil({ufOrigem:"DF",cidadeOrigem:"Goiânia"}).ok).toBe(false);
+  expect(validarGeografiaDoPerfil({ufOrigem:"DF",cidadeOrigem:"Brasília",regiaoOrigem:"Região inexistente"}).ok).toBe(false);
+ });
+});
+
 describe("Marketing — contratos agregados sem PII e sem localização presumida",()=>{
  it("só agrega clientes com carta, não canceladas e com UF/cidade declaradas",()=>{
   const r=agruparLocalizacao([
