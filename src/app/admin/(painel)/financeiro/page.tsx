@@ -15,7 +15,8 @@ import { PainelOperacaoIntegracao } from "@/features/admin/PainelOperacaoIntegra
 import { ContaAzulOperacao } from "@/features/admin/IntegracoesOperacao";
 import { useAcessoTotalAdmin } from "@/lib/adminAccess";
 import { adicionarDiasCivil, hojeSaoPaulo } from "@/lib/dataCivil";
-import { demoAllowed } from "@/features/marketing/marketing-demo-data";
+import { demoAllowed, demoRequested } from "@/features/marketing/marketing-demo-data";
+import DemoOperationsView from "@/features/marketing/DemoOperationsView";
 
 /**
  * Financeiro — padrão visual aprovado (referência k338) sobre o funil real
@@ -84,6 +85,14 @@ function bucketClass(b: FunilClienteBucket) {
 }
 
 export default function FinanceiroPage() {
+  // Hidratação segura: não executa hooks nem requisições operacionais enquanto
+  // a rota DEMO não for identificada no cliente.
+  const [mode,setMode]=useState<"pending"|"demo"|"real">("pending");
+  useEffect(()=>{setMode(demoRequested()?"demo":"real");},[]);
+  if(mode==="pending")return null;
+  return mode==="demo"?<DemoOperationsView section="financeiro"/>:<FinanceiroRealPage/>;
+}
+function FinanceiroRealPage() {
   // Operação de integração (RD / Conta Azul): somente o cargo Administrativo.
   const acessoTotal = useAcessoTotalAdmin();
   const { theme } = useTheme();

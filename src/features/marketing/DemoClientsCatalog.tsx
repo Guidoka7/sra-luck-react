@@ -6,7 +6,7 @@ import { carregarSimulacoesFinanceiras, moedaDemo, resumoFinanceiroDemo } from "
 import "./marketing-demo-clients.css";
 const ALL_YEARS=[2026,2025,2024,2023,2022];
 const states=Array.from(new Set(DEMO_CLIENTS.map(c=>c.uf))).sort();
-const situation:Record<DemoClient["situacao"],string>={ativo:"Ativa",cancelado:"Cancelada",suspenso:"Suspensa",negativado:"Negativada",aguardando_financeiro:"Aguardando financeiro"};
+const situation:Record<DemoClient["situacao"],string>={ativo:"Ativa",inadimplente:"Inadimplente",cancelado:"Cancelada",suspenso:"Suspensa",negativado:"Negativada",aguardando_financeiro:"Aguardando financeiro"};
 const money=(n:number)=>n.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const qty=(n:number)=>n.toLocaleString("pt-BR");
 export default function DemoClientsCatalog(){
@@ -23,7 +23,7 @@ export default function DemoClientsCatalog(){
  return <main className="demo-catalog">
  <div className="demo-catalog-shell">
  <header className="demo-catalog-top"><a href="/admin/marketing/mapeamento-vendas?demo=1"><ArrowLeft size={15}/> Mapa de vendas</a><span className="demo-catalog-crest">S.</span><span className="demo-catalog-top-label">SRA. LUCK · AMBIENTE DE TESTES</span></header>
- <div className="demo-catalog-banner"><CheckCircle2 size={17}/><span>{DEMO_LABEL} · Base isolada, sem qualquer cadastro no CRM, financeiro ou Supabase. Nenhuma ação é salva na operação real.</span><a href="/admin/clientes">Voltar aos clientes reais <ArrowUpRight size={13}/></a></div>
+ <div className="demo-catalog-banner"><CheckCircle2 size={17}/><span>{DEMO_LABEL} · Registros fictícios espelhados do esquema privado sra_demo_500. Nenhuma ação modifica clientes, CRM, financeiro ou agenda reais.</span><a href="/admin/clientes">Voltar aos clientes reais <ArrowUpRight size={13}/></a></div>
  <section className="demo-catalog-title"><div><span className="demo-catalog-eyebrow">CADASTRO • VISÃO GERAL</span><h1>Clientes <em>&</em> contratos</h1><p>Explore as mesmas clientes fictícias utilizadas no mapa de calor e nos relatórios. Dados simulados para avaliar comportamento, filtros e jornadas.</p></div><span className="demo-catalog-total">{qty(DEMO_CLIENTS.length)}<small>CLIENTES FICTÍCIAS NA BASE</small></span></section>
  <div className="demo-catalog-metrics">
  <div><Users size={19}/><small>NO RECORTE</small><strong>{qty(visible.length)}</strong><span>Clientes e contratos</span></div>

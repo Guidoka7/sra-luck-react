@@ -21,7 +21,7 @@ describe("financeiro demonstrativo isolado", () => {
   expect(cliente.parcelasPagas).toBe(1);
  });
  it("reconcilia todas as parcelas da carteira do mapa, clientes e financeiro", () => {
-  expect(DEMO_CLIENTS.length).toBe(162);
+  expect(DEMO_CLIENTS.length).toBe(500);
   for(const c of DEMO_CLIENTS){
    const resumo=resumoFinanceiroDemo(c,{},"2026-10-09");
    expect(resumo.parcelas.length).toBe(c.parcelasTotal);

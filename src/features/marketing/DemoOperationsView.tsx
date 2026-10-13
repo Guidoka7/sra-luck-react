@@ -3,6 +3,7 @@ import { ArrowUpRight, BarChart3, CircleDollarSign, CalendarDays, FileText, Sear
 import { DEMO_CLIENTS, DEMO_LABEL, demoFilteredClients, type DemoClient } from "./marketing-demo-data";
 import { carregarSimulacoesFinanceiras, limparBaixasSimuladas, moedaDemo, registrarBaixaSimulada, resumoFinanceiroDemo } from "./marketing-demo-finance";
 import "./marketing-demo-operations.css";
+import DemoAgendaPanel from "./DemoAgendaPanel";
 
 type Section="geral"|"financeiro"|"agenda";
 const n=(x:number)=>x.toLocaleString("pt-BR");
@@ -12,7 +13,7 @@ const tabs:{id:Section;name:string;Icon:typeof Users}[]=[
  {id:"agenda",name:"Jornada",Icon:CalendarDays},
 ];
 const statusName:Record<DemoClient["situacao"],string>={
- ativo:"Ativo",cancelado:"Cancelado",suspenso:"Suspenso",negativado:"Negativado",aguardando_financeiro:"Aguardando financeiro",
+ ativo:"Ativo",inadimplente:"Inadimplente",cancelado:"Cancelado",suspenso:"Suspenso",negativado:"Negativado",aguardando_financeiro:"Aguardando financeiro",
 };
 const dataBR=(value:string)=>value.split("-").reverse().join("/");
 function Metric({label,value,description}:{label:string;value:string;description:string}){
@@ -32,6 +33,7 @@ export default function DemoOperationsView({section}:{section:Section}){
  const soma=(f:(c:typeof invoice[number])=>number)=>invoice.reduce((v,c)=>v+f(c),0);
  const counts={
   ativos:invoice.filter(c=>c.situacao==="ativo").length,
+  inadimplentes:invoice.filter(c=>c.situacao==="inadimplente").length,
   cancelados:invoice.filter(c=>c.situacao==="cancelado").length,
   suspensos:invoice.filter(c=>c.situacao==="suspenso").length,
   negativados:invoice.filter(c=>c.situacao==="negativado").length
@@ -49,7 +51,7 @@ export default function DemoOperationsView({section}:{section:Section}){
   if(registrarBaixaSimulada(cliente,numero,pago))setRevision(x=>x+1);
  }
  function resetarSimulacao(){
-  if(!window.confirm("Limpar apenas as baixas simuladas deste navegador? Os 162 contratos fictícios padrão continuarão disponíveis em DEMO. Nenhum dado real será afetado."))return;
+  if(!window.confirm(`Limpar apenas as baixas simuladas deste navegador? Os ${DEMO_CLIENTS.length} contratos fictícios padrão continuarão disponíveis em DEMO. Nenhum dado real será afetado.`))return;
   if(limparBaixasSimuladas())setRevision(x=>x+1);
  }
  return <main className="demo-op-page">
@@ -77,7 +79,7 @@ export default function DemoOperationsView({section}:{section:Section}){
   </section>
   <div className="demo-op-grid">
    <section className="demo-op-card"><div className="demo-op-card-title"><BarChart3 size={18}/><div><small>COMPOSIÇÃO DA CARTEIRA</small><h2>Situação contratual</h2></div></div>
-    <div className="demo-op-bars">{Object.entries(counts).map(([s,q])=><div className="demo-op-bar" key={s}><span>{s==="ativos"?"Ativos":s==="cancelados"?"Cancelados":s==="suspensos"?"Suspensos":"Negativados"}</span><i><b style={{width:`${all.length?100*q/all.length:0}%`}}/></i><strong>{n(q)}</strong></div>)}</div>
+    <div className="demo-op-bars">{Object.entries(counts).map(([s,q])=><div className="demo-op-bar" key={s}><span>{s==="ativos"?"Ativos":s==="cancelados"?"Cancelados":s==="suspensos"?"Suspensos":s==="inadimplentes"?"Inadimplentes":"Negativados"}</span><i><b style={{width:`${all.length?100*q/all.length:0}%`}}/></i><strong>{n(q)}</strong></div>)}</div>
     <p>Situações de contrato simuladas para testar filtros e telas; não correspondem a eventos financeiros reais.</p>
    </section>
    <section className="demo-op-card"><div className="demo-op-card-title"><CircleDollarSign size={18}/><div><small>PARCELAS DEMONSTRATIVAS</small><h2>Acompanhamento financeiro</h2></div></div>
@@ -86,8 +88,9 @@ export default function DemoOperationsView({section}:{section:Section}){
     <p>Valores calculados sem arredondamento acumulado: a soma de todas as parcelas de cada contrato corresponde exatamente ao valor contratado.</p>
    </section>
   </div>
+  {section==="agenda"&&<DemoAgendaPanel/>}
   <section className="demo-op-card demo-op-list">
-   <div className="demo-op-list-head"><div><small>{section==="agenda"?"JORNADA FICTÍCIA":"CARTEIRA FICTÍCIA"}</small>
+  <div className="demo-op-list-head"><div><small>{section==="agenda"?"JORNADA FICTÍCIA":"CARTEIRA FICTÍCIA"}</small>
     <h2>{section==="financeiro"?"Financeiro por cliente e contrato":section==="agenda"?"Etapas da jornada":"Clientes e contratos em acompanhamento"}</h2></div>
     <a href="/admin/clientes?demo=1"><FileText size={14}/> Abrir cadastro fictício <ArrowUpRight size={13}/></a>
    </div>

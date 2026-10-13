@@ -14,7 +14,7 @@ import styles from "@/components/admin/lista/AdminLista.module.css";
 import { PainelOperacaoIntegracao } from "@/features/admin/PainelOperacaoIntegracao";
 import { CrmOperacao } from "@/features/admin/IntegracoesOperacao";
 import { useAcessoTotalAdmin } from "@/lib/adminAccess";
-import { demoAllowed, demoRequested } from "@/features/marketing/marketing-demo-data";
+import { demoAllowed, demoRequested, DEMO_CLIENTS } from "@/features/marketing/marketing-demo-data";
 import DemoClientsCatalog from "@/features/marketing/DemoClientsCatalog";
 
 /**
@@ -107,10 +107,12 @@ export function clienteComCadastroCompleto(cliente: Pick<Cliente, "ativo" | "sta
 }
 
 export default function ClientesPage() {
- // Explicit synthetic demo mode bypasses ALL operational API, CRM and finance hooks.
- // Never mix fictitious records with the client list returned from Supabase.
- if (demoRequested()) return <DemoClientsCatalog />;
- return <ClientesOperacionais />;
+ // A mesma checagem DEMO de Financeiro/Agenda: não há chamadas às APIs reais
+ // antes de decidir o modo. O estado pendente evita diferenças de SSR/hidratação.
+ const [mode,setMode]=useState<"pending"|"demo"|"real">("pending");
+ useEffect(()=>{setMode(demoRequested()?"demo":"real");},[]);
+ if(mode==="pending")return null;
+ return mode==="demo"?<DemoClientsCatalog/>:<ClientesOperacionais/>;
 }
 function ClientesOperacionais() {
   // Operação de integração (RD / Conta Azul): somente o cargo Administrativo.
@@ -262,7 +264,7 @@ function ClientesOperacionais() {
         <p className={styles.pageSub}>Gerencie clientes recebidas pelo CRM e acompanhe o processo de cadastro.</p>
       </div>
       <div className={styles.pageHeadRight}>
-        <div className={styles.headButtons}>{demoAllowed()&&<a href="/admin/clientes?demo=1" style={{display:"inline-flex",alignItems:"center",padding:"9px 13px",border:"1px solid #bfa8dd",borderRadius:10,background:"#f5eefc",color:"#75539b",fontWeight:700,fontSize:11,textDecoration:"none"}}>Testar 162 clientes fictícias</a>}{acessoTotal && <PainelOperacaoIntegracao rotulo="Importações do RD" titulo="Importações do RD Station" descricao="Importar negociações e revisar possíveis duplicidades. Toda venda nova entra em Aguardando cadastro."><CrmOperacao modo="equipe" /></PainelOperacaoIntegracao>}<button className={styles.primaryBtn} type="button" onClick={() => abrir(null, "profile", null)}><Svg d={ICON.plus} />Nova cliente</button></div>
+        <div className={styles.headButtons}>{demoAllowed()&&<a href="/admin/clientes?demo=1" style={{display:"inline-flex",alignItems:"center",padding:"9px 13px",border:"1px solid #bfa8dd",borderRadius:10,background:"#f5eefc",color:"#75539b",fontWeight:700,fontSize:11,textDecoration:"none"}}>Testar {DEMO_CLIENTS.length} clientes fictícias</a>}{acessoTotal && <PainelOperacaoIntegracao rotulo="Importações do RD" titulo="Importações do RD Station" descricao="Importar negociações e revisar possíveis duplicidades. Toda venda nova entra em Aguardando cadastro."><CrmOperacao modo="equipe" /></PainelOperacaoIntegracao>}<button className={styles.primaryBtn} type="button" onClick={() => abrir(null, "profile", null)}><Svg d={ICON.plus} />Nova cliente</button></div>
         <div className={styles.decorative}><span className={styles.decorativeLine} /><span className={styles.decorativeText}>Organização que<br />transforma.</span></div>
       </div>
     </section>
