@@ -108,7 +108,13 @@ export function adaptarMapaGeograficoReal(raw:unknown,ano:number):SalesMapRespon
  const cities=nomesMunicipios as Record<string,string>;
  const stateTotals=new Map<string,SalesUnlocatedState>();
  const points:SalesMapPoint[]=[];
- const norm=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+ const norm=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/\s+/g," ");
+ const catalog=new Map<string,string>();
+ for(const [code,name] of Object.entries(cities)){
+  if(typeof name!=="string")continue;
+  const prefix=code.slice(0,2);
+  catalog.set(prefix+":"+norm(name),code);
+ }
  const prefixes:Record<string,string>={AC:"12",AL:"27",AM:"13",AP:"16",BA:"29",CE:"23",DF:"53",ES:"32",GO:"52",MA:"21",MG:"31",MS:"50",MT:"51",PA:"15",PB:"25",PE:"26",PI:"22",PR:"41",RJ:"33",RN:"24",RO:"11",RR:"14",RS:"43",SC:"42",SE:"28",SP:"35",TO:"17"};
  let semCanal=0,semGeolocalizacao=0;
  for(const item of data.pontos){
@@ -119,15 +125,21 @@ export function adaptarMapaGeograficoReal(raw:unknown,ano:number):SalesMapRespon
    !count(p.semModalidade)||!count(p.clientes)||
    p.online+p.presencial+p.semModalidade!==p.clientes)return null;
   semCanal+=p.semModalidade;
-  const id=typeof p.municipioIbge==="string"?p.municipioIbge:"";
+  // Código IBGE é opcional no cadastro; resolver pelo catálogo oficial já embarcado.
+  const informado=typeof p.municipioIbge==="string"?p.municipioIbge:"";
+  const id=catalog.get(prefixes[p.uf]+":"+norm(p.cidade))??informado;
   const official=cities[id],coord=centroids[id];
   const valid=/^\d{7}$/.test(id)&&prefixes[p.uf]===id.slice(0,2)&&
    typeof official==="string"&&norm(official)===norm(p.cidade)&&
    Array.isArray(coord)&&coord.length===2&&
    coord.every(Number.isFinite)&&coord[0]>=-34&&coord[0]<=6&&coord[1]>=-74.5&&coord[1]<=-34;
   if(valid){
-   if(p.online+p.presencial)points.push({municipioId:id,municipio:official,uf:p.uf,
-    latitude:coord[0],longitude:coord[1],online:p.online,presencial:p.presencial});
+   if(p.online+p.presencial){
+    const existente=points.find(x=>x.municipioId===id);
+    if(existente){existente.online+=p.online;existente.presencial+=p.presencial;}
+    else points.push({municipioId:id,municipio:official,uf:p.uf,
+      latitude:coord[0],longitude:coord[1],online:p.online,presencial:p.presencial});
+   }
   }else{
    semGeolocalizacao+=p.clientes;
    const totals=stateTotals.get(p.uf)||{uf:p.uf,online:0,presencial:0};
