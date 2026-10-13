@@ -412,9 +412,11 @@ describe("importação", () => {
       const r1 = await importarCrm(env, { origem: "agendada", ator: "sistema" }, { db, config: cfg, fontes: f, relogio: () => t });
       // Páginas seguintes começam no segundo da última lida (3 por segundo): 100 + 99 + 99.
       expect(r1).toMatchObject({ ok: true, criadas: 298, passada: { concluida: false, lidas: 298 } });
+      expect(tabela("integracao_importacoes").at(-1)?.status).toBe("parcial"); // Rodada, não toda a passada.
       t = 0;
       const r2 = await importarCrm(env, { origem: "agendada", ator: "sistema" }, { db, config: cfg, fontes: f, relogio: () => t });
       expect(r2).toMatchObject({ ok: true, criadas: 52, passada: { concluida: true, lidas: 350, execucoes: 2 } });
+      expect(tabela("integracao_importacoes").at(-1)?.status).toBe("concluida");
       const importadas = tabela("novas_vendas").filter((v) => String(v.rd_station_id).startsWith("E"));
       expect(importadas).toHaveLength(350);
       expect(new Set(importadas.map((v) => v.rd_station_id)).size).toBe(350);
@@ -425,6 +427,28 @@ describe("importação", () => {
       t = 0;
       const r3 = await importarCrm(env, { origem: "agendada", ator: "sistema" }, { db, config: cfg, fontes: f, relogio: () => t });
       expect(r3).toMatchObject({ ok: true, criadas: 0, passada: { concluida: false, execucoes: 1 } });
+    });
+
+    it("oito funis/etapas configurados: percorre todos, preserva filtros e não duplica ao reler",async()=>{
+      const {db,tabela}=cenario();
+      const filtros=Array.from({length:8},(_,i)=>({
+        pipelineId:String(i+1).repeat(24).slice(0,24),
+        etapas:[String.fromCharCode(97+i).repeat(24)],
+        mapeamento:{...PADRAO_CRM.mapeamento},
+      }));
+      const deals=filtros.flatMap((f,i)=>[
+        deal("IN-"+i,{pipeline_id:f.pipelineId,stage_id:f.etapas[0],contact_ids:[],created_at:"2026-08-01T10:00:00Z"}),
+        deal("OUT-"+i,{pipeline_id:f.pipelineId,stage_id:"f".repeat(24),contact_ids:[],created_at:"2026-08-02T10:00:00Z"}),
+      ]);
+      const cfg=config({status:"qualquer",funis:filtros,todosFunis:false});
+      const page=fontes(deals,[]);
+      const first=await importarCrm(env,{origem:"manual",ator:"admin:qa"},{db,config:cfg,fontes:page});
+      expect(first.passada).toMatchObject({concluida:true,funis:8});
+      expect(tabela("novas_vendas").filter((v)=>String(v.rd_station_id).startsWith("IN-"))).toHaveLength(8);
+      expect(tabela("novas_vendas").filter((v)=>String(v.rd_station_id).startsWith("OUT-"))).toHaveLength(0);
+      const again=await importarCrm(env,{origem:"manual",ator:"admin:qa"},{db,config:cfg,fontes:page});
+      expect(again.criadas).toBe(0);
+      expect(new Set(tabela("novas_vendas").map((v)=>v.rd_station_id)).size).toBe(tabela("novas_vendas").length);
     });
 
     it("mais de 100 negociações no mesmo segundo: avança pela página, sem laço infinito", async () => {
