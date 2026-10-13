@@ -438,7 +438,7 @@ describe("importação", () => {
       }));
       const deals=filtros.flatMap((f,i)=>[
         deal("IN-"+i,{pipeline_id:f.pipelineId,stage_id:f.etapas[0],contact_ids:[],created_at:"2026-08-01T10:00:00Z"}),
-        deal("OUT-"+i,{pipeline_id:f.pipelineId,stage_id:"f".repeat(24),contact_ids:[],created_at:"2026-08-02T10:00:00Z"}),
+        deal("OUT-"+i,{pipeline_id:f.pipelineId,stage_id:"z".repeat(24),contact_ids:[],created_at:"2026-08-02T10:00:00Z"}),
       ]);
       const cfg=config({status:"qualquer",funis:filtros,todosFunis:false});
       const page=fontes(deals,[]);
