@@ -5,7 +5,7 @@ import { createServiceSupabaseClient, type Env } from "./supabase";
 import { atualizarCatalogoCrm } from "./crm-catalogo";
 import { configDaFuncao, type ConfigCrm } from "./integracoes-registro";
 import { listarNegociacoesDoFunil } from "./crm-origem-geral";
-import { descartarRevisao, funisConfigurados, importarCrm, importarMesmoAssim, itensDaImportacao, lerProgresso, listarImportacoes, opcoesCrm, ORCAMENTO_RODADA_MS, revisarEmLote, usarPerfilDaDuplicata, type AcaoRevisaoLote } from "./crm-importacao";
+import { descartarRevisao, funisConfigurados, importarCrm, importarMesmoAssim, itensDaImportacao, lerProgresso, listarImportacoes, segmentosDaImportacao, opcoesCrm, ORCAMENTO_RODADA_MS, revisarEmLote, usarPerfilDaDuplicata, type AcaoRevisaoLote } from "./crm-importacao";
 import { createLogger, requestLogger } from "./logger";
 import { receberEventoWebhookRd } from "./rd-webhook-fila";
 
@@ -948,16 +948,17 @@ async function rotasCrm(request: Request, env: Env, adminId: string, path: strin
         configDaFuncao<ConfigCrm>(env,"rd_station","importacao",{db}),lerProgresso(db),
       ]);
       const funis=funisConfigurados(config);
-      const concluida=Boolean(p?.concluidaEm),indice=p?.indice??0;
+      const mudouConfiguracao=Boolean(p&&p.assinatura!==segmentosDaImportacao(config).join(" || "));
+      const concluida=Boolean(p?.concluidaEm)&&!mudouConfiguracao,indice=mudouConfiguracao?0:p?.indice??0;
       const funisResumo=funis.map((f,i)=>({
         pipelineId:f.pipelineId,etapasSelecionadas:f.etapas.length,ordem:i+1,
-        estado:!p?"nao_iniciado":concluida||i<indice?"lido":
+        estado:!p?"nao_iniciado":mudouConfiguracao?"reinicio_pendente":concluida||i<indice?"lido":
           i===indice?"em_andamento":"aguardando",
       }));
       return json({
         configurados:funis.length,ativo:config.ativo,passadaConcluida:concluida,
-        importacaoIniciada:!!p,proximoFunil:concluida?null:Math.min(indice+1,funis.length),
-        lidas:p?.lidas??0,execucoes:p?.execucoes??0,
+        importacaoIniciada:!!p,configuracaoAlterada:mudouConfiguracao,proximoFunil:concluida?null:Math.min(indice+1,funis.length),
+        lidas:mudouConfiguracao?0:p?.lidas??0,execucoes:mudouConfiguracao?0:p?.execucoes??0,
         funis:funisResumo,
         mensagem:concluida?"Todas as etapas selecionadas foram percorridas.":
           "A sincronização continua por páginas. Rodada parcial não é conclusão.",
