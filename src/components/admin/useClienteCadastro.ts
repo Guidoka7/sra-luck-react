@@ -198,6 +198,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
       const d = await r.json();
       if (!r.ok) throw new Error(d.erro ?? "Não foi possível salvar.");
       toast.success(editando ? "Perfil atualizado." : origemCrm ? "Pré-cadastro concluído. Cliente vinculada ao CRM." : "Cliente cadastrada. Configure o financeiro na aba Financeiro.");
+      if (typeof window !== "undefined") window.dispatchEvent(new Event("sra-luck:localizacao-atualizada"));
       onSalvo(d.cliente ?? undefined);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Erro ao salvar.");
