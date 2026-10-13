@@ -101,7 +101,8 @@ begin
      raise exception 'Parcela do contrato anterior está arquivada; use conciliação específica';
    end if;
  end if;
- return case when tg_op='DELETE' then old else new end;
+ if tg_op='DELETE' then return old; end if;
+ return new;
 end;
 $$;
 drop trigger if exists trg_bloquear_alteracao_boleto_historico on public.boletos;
