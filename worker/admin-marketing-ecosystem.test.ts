@@ -20,7 +20,7 @@ describe("Perfil — origem territorial e modalidade explícitas", () => {
   expect(validarGeografiaDoPerfil({})).toEqual({ok:true,patch:{}});
  });
  it("apagar cidade remove IBGE anterior sem inferir novo município",()=>{
-  expect(validarGeografiaDoPerfil({cidadeOrigem:""})).toEqual({ok:true,patch:{cidade_origem:null,municipio_ibge:null}});
+  expect(validarGeografiaDoPerfil({cidadeOrigem:""})).toEqual({ok:true,patch:{cidade_origem:null,municipio_ibge:null,regiao_origem:null}});
  });
 });
 
