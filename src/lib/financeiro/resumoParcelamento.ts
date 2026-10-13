@@ -1,4 +1,4 @@
-import type {Boleto,LogAlteracao} from "@/types/database";
+import type {Boleto,LogAlteracao} from "../../types/database";
 const protegida=(p:Pick<Boleto,"status">)=>p.status==="pago"||p.status==="pendente_confirmacao";
 const inteiroPositivo=(v:unknown):number|null=>{
  const n=Number(v);return Number.isInteger(n)&&n>0?n:null;

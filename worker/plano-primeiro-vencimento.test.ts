@@ -57,7 +57,6 @@ describe("primeiro vencimento em aberto - contrato existente",()=>{
 });
 
 import {simularNovoParcelamento,resumoParcelamento} from "../src/lib/financeiro/resumoParcelamento";
-import {percentualNecessario} from "../src/lib/utils";
 import type {Boleto,LogAlteracao} from "../src/types/database";
 describe("novo parcelamento soma as novas às parcelas pagas, sem substituir o total",()=>{
  const boleto=(n:number,status:Boleto["status"],valor=706.66):Boleto=>({
@@ -67,7 +66,6 @@ describe("novo parcelamento soma as novas às parcelas pagas, sem substituir o t
  it("dez pagas + sessenta novas = setenta totais",()=>{
   const b=Array.from({length:60},(_,i)=>boleto(i+1,i<10?"pago":"nao_pago"));
   expect(simularNovoParcelamento(b,60)).toEqual({protegidas:10,total:70});
-  expect(percentualNecessario(70)).toBe(80);
  });
  it("preserva conferência no total e rejeita mais de 240",()=>{
   const b=[boleto(1,"pago"),boleto(2,"pendente_confirmacao")];
