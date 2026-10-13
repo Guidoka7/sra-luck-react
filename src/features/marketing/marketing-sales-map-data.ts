@@ -16,7 +16,7 @@ export type SalesMapPoint = {
 /** Vendas com UF confirmada e município ausente; não atribuir centroide falso. */
 export type SalesUnlocatedState={uf:string;online:number;presencial:number};
 export type SalesMapResponse = {
-  source: "sra_luck_operacional" | "demonstracao_sintetica";
+  source: "sra_luck_operacional";
   ano: number;
   status: "aguardando_integracao" | "pronto";
   atualizadoEm: string | null;
@@ -42,7 +42,7 @@ const count = (v: unknown): v is number => Number.isSafeInteger(v) && typeof v =
 export function isSalesMapResponse(value: unknown): value is SalesMapResponse {
   if (!value || typeof value !== "object") return false;
   const d=value as Record<string,unknown>;
-  if ((d.source!=="sra_luck_operacional" && d.source!=="demonstracao_sintetica") || !Number.isInteger(d.ano) || Number(d.ano)<2020 || Number(d.ano)>2100 || (d.status!=="pronto" && d.status!=="aguardando_integracao") ||
+  if ((d.source!=="sra_luck_operacional") || !Number.isInteger(d.ano) || Number(d.ano)<2020 || Number(d.ano)>2100 || (d.status!=="pronto" && d.status!=="aguardando_integracao") ||
     !Array.isArray(d.pontos) || d.pontos.length>6000 ||
     (d.atualizadoEm!==null && typeof d.atualizadoEm!=="string") ||
     (d.semGeolocalizacao!==null && !count(d.semGeolocalizacao)) ||
