@@ -3,8 +3,9 @@ import { obterCredencial, obterCredencialParaValidacao, salvarCredencialInterna 
 import { getCookie, verificarTokenAdmin } from "./session";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { atualizarCatalogoCrm } from "./crm-catalogo";
+import { configDaFuncao, type ConfigCrm } from "./integracoes-registro";
 import { listarNegociacoesDoFunil } from "./crm-origem-geral";
-import { descartarRevisao, importarCrm, importarMesmoAssim, itensDaImportacao, listarImportacoes, opcoesCrm, ORCAMENTO_RODADA_MS, revisarEmLote, usarPerfilDaDuplicata, type AcaoRevisaoLote } from "./crm-importacao";
+import { descartarRevisao, descreverProgressoFunis, importarCrm, importarMesmoAssim, itensDaImportacao, lerProgresso, listarImportacoes, opcoesCrm, ORCAMENTO_RODADA_MS, revisarEmLote, usarPerfilDaDuplicata, type AcaoRevisaoLote } from "./crm-importacao";
 import { createLogger, requestLogger } from "./logger";
 import { receberEventoWebhookRd } from "./rd-webhook-fila";
 
@@ -940,6 +941,14 @@ async function rotasCrm(request: Request, env: Env, adminId: string, path: strin
       await db.from("logs_alteracoes").insert({ usuario: `admin:${adminId}`, acao: "atualizou_catalogo_rd_station", entidade: "integracoes", entidade_id: "rd_station", detalhes: { funis: r.funis.length, duracaoMs: r.catalogo.duracaoMs, escritaNoRd: false } });
       return json(r);
     } catch (error) { return json(erroOpcoesRd(error), 502); }
+  }
+  if (path.endsWith("/importacoes/progresso") && request.method === "GET") {
+    try{
+      const [config,p]=await Promise.all([
+        configDaFuncao<ConfigCrm>(env,"rd_station","importacao",{db}),lerProgresso(db),
+      ]);
+      return json(descreverProgressoFunis(config,p));
+    }catch{return json({erro:"Não foi possível consultar o progresso real da importação."},503);}
   }
   if (path.endsWith("/importacoes") && request.method === "GET") return json(await listarImportacoes(db, Number(url.searchParams.get("limite") || 30), url.searchParams.get("webhook") === "1"));
   if (path.endsWith("/importacoes/revisao") && request.method === "GET") return json({ itens: await itensDaImportacao(db, null, true) });
