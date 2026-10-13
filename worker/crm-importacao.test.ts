@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bancoFalso } from "./banco-falso.testutil";
 import {
-  aplicarMapeamento, chaveTelefone, filtroRdql, importacaoAgendadaSeDevida, importarCrm, importarDoWebhook, importarMesmoAssim, passaNoFiltro, revisarEmLote, usarPerfilDaDuplicata,
+  aplicarMapeamento, chaveTelefone, descreverProgressoFunis, filtroRdql, importacaoAgendadaSeDevida, importarCrm, importarDoWebhook, importarMesmoAssim, passaNoFiltro, revisarEmLote, segmentosDaImportacao, usarPerfilDaDuplicata,
 } from "./crm-importacao";
 import { limparCacheConfig, PADRAO_CRM, validarConfigCrm, type ConfigCrm } from "./integracoes-registro";
 import { normalizarDealRd } from "./rd-station-readonly";
@@ -687,4 +687,31 @@ describe("importação", () => {
     expect(await importacaoAgendadaSeDevida(env, { db, fontes: f, agora: new Date("2026-09-24T12:30:00Z") })).toMatchObject({ executada: false, motivo: "ainda_nao_venceu" });
     expect(await importacaoAgendadaSeDevida(env, { db, fontes: f, agora: new Date("2026-09-24T13:00:00Z") })).toMatchObject({ executada: true });
   });
+});
+
+describe("progresso da importação RD: 8 funis e etapas independentes",()=>{
+ const cfg=config({status:"qualquer",funis:Array.from({length:8},(_,i)=>({
+   pipelineId:String(i+1).repeat(24),etapas:[String.fromCharCode(97+i).repeat(24)],
+   mapeamento:{...PADRAO_CRM.mapeamento},
+ }))});
+ it("devolve posição real do 5º funil sem declarar conclusão",()=>{
+  const p={passada:"p1",iniciadaEm:"2026-10-12T00:00:00Z",concluidaEm:null,
+   assinatura:segmentosDaImportacao(cfg).join(" || "),segmentos:segmentosDaImportacao(cfg),
+   indice:4,desde:"2025-03-01 00:00:00",pagina:1,tentativas:0,lidas:1128,execucoes:15};
+  const state=descreverProgressoFunis(cfg,p);
+  expect(state).toMatchObject({configurados:8,proximoFunil:5,lidas:1128,
+   execucoes:15,passadaConcluida:false});
+  expect(state.funis.map(x=>x.estado)).toEqual([
+   "lido","lido","lido","lido","em_andamento","aguardando","aguardando","aguardando"
+  ]);
+ });
+ it("nova seleção ou etapas invalidam cursor anterior sem marcar como concluído",()=>{
+  const p={passada:"p1",iniciadaEm:"2026-10-12T00:00:00Z",concluidaEm:"2026-10-12T01:00:00Z",
+   assinatura:"seleção-antiga",segmentos:["anterior"],indice:8,
+   desde:null,pagina:1,tentativas:0,lidas:26000,execucoes:300};
+  const state=descreverProgressoFunis(cfg,p);
+  expect(state).toMatchObject({configuracaoAlterada:true,passadaConcluida:false,
+   proximoFunil:1,lidas:0,execucoes:0});
+  expect(state.funis.every(x=>x.estado==="reinicio_pendente")).toBe(true);
+ });
 });
