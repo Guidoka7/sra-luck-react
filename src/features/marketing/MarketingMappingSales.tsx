@@ -89,6 +89,15 @@ export default function MarketingMappingSales(){
  const [data,setData]=useState<SalesMapResponse>(EMPTY_SALES_MAP);const [state,setState]=useState<"loading"|"loaded"|"error">("loading");const [error,setError]=useState("");
  const [rev,setRev]=useState(0);
  useEffect(()=>{
+  const atualizar=()=>setRev(v=>v+1);
+  window.addEventListener("sra-luck:cliente-localizacao-atualizada",atualizar);
+  let canal: BroadcastChannel | null=null;
+  try { canal=new BroadcastChannel("sra-luck:cliente-localizacao"); canal.onmessage=atualizar; } catch { /* sem suporte */ }
+  const onFocus=()=>atualizar();
+  window.addEventListener("focus",onFocus);
+  return ()=>{window.removeEventListener("sra-luck:cliente-localizacao-atualizada",atualizar);window.removeEventListener("focus",onFocus);canal?.close();};
+ },[]);
+ useEffect(()=>{
   const controller=new AbortController();setState("loading");setError("");setData({...EMPTY_SALES_MAP,ano:year});
   fetch("/api/admin/marketing/vendas-mapa?ano="+year+"&tipo="+(layer==="clientes"?"clientes":"contratos"),{credentials:"same-origin",cache:"no-store",signal:controller.signal})
   .then(async response=>{const result:unknown=await response.json();if(!response.ok)throw new Error(typeof result==="object"&&result&&"erro" in result?String(result.erro):"Não foi possível carregar o mapa.");const normalized=adaptarMapaGeograficoReal(result,year);if(!normalized)throw new Error("A fonte geográfica ainda não fornece dados validados para o painel.");return normalized;})
