@@ -24,7 +24,6 @@ import "./styles/client-barra-abas.css";
 import "./styles/admin-desktop.css";
 import "./styles/admin-refinements.css";
 import "./styles/staff-real.css";
-import "./styles/client-login.css";
 import { MARK_SRC } from "@/assets/brand";
 import { instalarRecargaDeVersao, moduloDaRota } from "./lib/recargaVersao";
 

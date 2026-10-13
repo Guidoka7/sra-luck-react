@@ -34,8 +34,9 @@ describe("login claro não herda inputs escuros do tema global", () => {
     const fs = await import("node:fs");
     const path = await import("node:path");
     const root = process.cwd();
-    const css = fs.readFileSync(path.join(root, "src/styles/client-login.css"), "utf8");
+    const css = fs.readFileSync(path.join(root, "src/app/globals.css"), "utf8");
     const imports = fs.readFileSync(path.join(root, "src/main.tsx"), "utf8");
+    expect(css).toContain("@tailwind base;");
     expect(css).toContain("@layer base");
     expect(css).toContain("html.dark .client-app .sl-login-light-input");
     expect(css).toContain('html[data-tema-cliente="escuro"] .client-app .sl-login-light-input');
@@ -43,6 +44,6 @@ describe("login claro não herda inputs escuros do tema global", () => {
     expect(css).toContain("color: #2e2422 !important;");
     expect(css).toContain("color-scheme: light !important;");
     expect(css).toContain(".sl-login-light-input:-webkit-autofill");
-    expect(imports).toContain('import "./styles/client-login.css";');
+    expect(imports).toContain('import "./app/globals.css";');
   });
 });
