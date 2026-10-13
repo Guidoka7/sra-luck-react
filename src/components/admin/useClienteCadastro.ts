@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { formatarCpf } from "@/lib/cpf";
 import { desmascararMoeda, mascararMoedaInput, percentualNecessario } from "@/lib/utils";
@@ -59,6 +59,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   const [salvandoStatus, setSalvandoStatus] = useState(false);
   const [historico, setHistorico] = useState<LogAlteracao[]>([]);
   const [historicoContratos, setHistoricoContratos] = useState<CicloFinanceiroHistorico[]>([]);
+  const chaveRenegociacao = useRef<{assinatura:string;chave:string}|null>(null);
   const [historicoAberto, setHistoricoAberto] = useState(false);
 
   const quantidadeInicial = (cliente?.quantidade_parcelas ?? preCadastro?.quantidade_parcelas ?? 12) as QuantidadeParcelas;
@@ -230,10 +231,16 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
       const jaTemFinanceiro = boletos.length > 0;
       const url = `/api/admin/clientes/${cliente.id}/boletos`;
       const base = { valorContrato: cartaNumero, quantidadeParcelas: quantidade, taxaPercentual: taxaNumero, valorParcela: parcelaNumero };
+      // Uma tentativa repetida com a MESMA proposta deve reutilizar a chave.
+      // Se a proposta mudou, usa chave diferente e obriga nova validação.
+      const assinatura=JSON.stringify([cliente.id,renegociarParaParcelas,cartaNumero,parcelaNumero,taxaNumero,vencimento]);
+      if (renegociarParaParcelas !== undefined && chaveRenegociacao.current?.assinatura!==assinatura) {
+        chaveRenegociacao.current={assinatura,chave:crypto.randomUUID()};
+      }
       const body = jaTemFinanceiro
         ? { ...base, recalcularAbertas: true, primeiroVencimento: vencimento || undefined,
             ...(renegociarParaParcelas !== undefined ? {
-              renegociarParaParcelas, chaveIdempotencia: crypto.randomUUID(),
+              renegociarParaParcelas, chaveIdempotencia: chaveRenegociacao.current?.chave,
             } : {}) }
         : { ...base, primeiroVencimento: vencimento };
       if (!jaTemFinanceiro && !vencimento) { toast.error("Informe o 1º vencimento para gerar as parcelas."); return false; }
@@ -241,6 +248,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
       const d = await r.json();
       if (!r.ok) throw new Error(d.erro ?? "Não foi possível salvar o plano financeiro.");
       setBoletos(d.boletos ?? []);
+      if (renegociarParaParcelas !== undefined) chaveRenegociacao.current=null;
       if (d.plano?.quantidadeParcelas) setQuantidade(Number(d.plano.quantidadeParcelas));
       setParcelaManual(true);
       toast.success(jaTemFinanceiro ? "Parcelamento atualizado." : "Financeiro criado.");
