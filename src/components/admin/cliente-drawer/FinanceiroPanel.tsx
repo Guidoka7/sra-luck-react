@@ -299,6 +299,24 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
       </div>
     </article>
 
+    {cad.historicoContratos.length>0 && <article className={`${styles.card} ${styles.financeCard}`}>
+      <div className={styles.cardHead}><div role="heading" aria-level={3} className={styles.cardTitle}><DrawerIcon name="document" aria-hidden="true" />Contratos anteriores</div></div>
+      <div className={styles.cardBody}>
+        {cad.historicoContratos.map(ciclo=><details key={ciclo.versao} style={{marginBottom:10}}>
+          <summary style={{cursor:"pointer",fontSize:12,fontWeight:700}}>Versão {ciclo.versao} · {ciclo.boletos.length} parcelas · Encerrado em {formatDate(ciclo.encerradoEm)}</summary>
+          <p className={styles.muted}>Somente histórico. As parcelas anteriores não fazem parte da cobrança atual.</p>
+          <div className={styles.tableWrap}><table className={styles.table}>
+            <thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Situação histórica</th><th>Pagamento</th><th>Comprovante</th></tr></thead>
+            <tbody>{ciclo.boletos.map(b=><tr key={b.id}>
+              <td>{b.numero_parcela}/{b.total_parcelas}</td><td>{formatDate(b.data_vencimento)}</td><td>{formatCurrency(b.valor)}</td>
+              <td>{b.status==="pago"?"Pago (histórico)":"Encerrada pela renegociação"}</td><td>{formatDate(b.data_pagamento)}</td>
+              <td>{b.comprovante_url?<a className={styles.rowBtn} href={cad.comprovanteHref(b)} target="_blank" rel="noreferrer" aria-label={`Comprovante antigo da parcela ${b.numero_parcela}`}><DrawerIcon name="document"/></a>:"—"}</td>
+            </tr>)}</tbody>
+          </table></div>
+        </details>)}
+      </div>
+    </article>}
+
     {completo && <article className={`${styles.card} ${styles.financeCard}`}>
       <div className={styles.cardHead}>
         <div role="heading" aria-level={3} className={styles.cardTitle}><DrawerIcon name="bank" aria-hidden="true" />Carnês e importações</div>

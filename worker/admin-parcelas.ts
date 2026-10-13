@@ -285,7 +285,23 @@ export async function adminParcelas(request: Request, env: Env): Promise<Respons
       .order("created_at", { ascending: false })
       .limit(100);
 
-    return json({ cliente: plano.cliente, boletos: plano.boletos, parcelas: plano.boletos, historico: historico ?? [] });
+    const { data: antigos, error: erroHistorico } = await db.from("boletos")
+      .select("*,ciclos_parcelamento!inner(versao,ativo,encerrado_em)")
+      .eq("cliente_id",clienteId).eq("ciclos_parcelamento.ativo",false)
+      .order("numero_parcela",{ascending:true}).limit(5000);
+    if(erroHistorico)return json({erro:"Não foi possível carregar histórico de contratos."},503);
+    const grupos=new Map<number,{versao:number;encerradoEm:string|null;boletos:any[]}>();
+    for(const b of antigos??[]){
+      const rel:any=Array.isArray(b.ciclos_parcelamento)?b.ciclos_parcelamento[0]:b.ciclos_parcelamento;
+      if(!rel)continue;
+      const versao=Number(rel.versao);
+      let grupo=grupos.get(versao);
+      if(!grupo){grupo={versao,encerradoEm:rel.encerrado_em??null,boletos:[]};grupos.set(versao,grupo);}
+      const {ciclos_parcelamento:_versao,...resto}=b;
+      grupo.boletos.push({...resto,valor:Number(b.valor)});
+    }
+    return json({cliente:plano.cliente,boletos:plano.boletos,parcelas:plano.boletos,
+      historico:historico??[],historicoContratos:[...grupos.values()].sort((a,b)=>b.versao-a.versao)});
   }
 
   // O drawer de Clientes usa /boletos como rota de criação/ajuste do plano.
