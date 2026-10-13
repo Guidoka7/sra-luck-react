@@ -6,7 +6,7 @@ Data: 13/10/2026
 - O cadastro de cliente criado de `novas_vendas` passa a copiar a modalidade **somente da cópia operacional `tipo_venda` já normalizada**. Não aceita substituí-la silenciosamente no payload de registro do CRM. Modalidade ausente/ambígua continua `null`.
 - O Perfil da Cliente permite editar cidade, UF, IBGE e modalidade, com persistência em `PATCH /api/admin/clientes/:id` sob `CLIENTES_EDITAR`; o hook só envia campos alterados, protegendo edições existentes.
 - `GET /api/admin/clientes` passa a devolver esses dados aos clientes cadastrados, sem novo endpoint de mutação de listagem.
-- `GET /api/admin/marketing/vendas-mapa?ano=YYYY` faz agregação segura das clientes com valor de carta positivo e cidade/UF declaradas, classifica modalidade e devolve apenas contagens por localidade e cobertura, **sem coordenadas inventadas**.
+- `GET /api/admin/marketing/vendas-mapa?ano=YYYY` exige **negociação ganha no RD com `cliente_id` efetivamente vinculado a cliente**, além de valor da carta positivo e cidade/UF declaradas. Devolve apenas agregação por localidade e cobertura, **sem coordenadas inventadas**. Cadastro de carta sem negócio RD ganho não conta como venda.
 - `GET /api/admin/marketing/vendas-relatorio?ano=YYYY` agrega negociações ganhas distintas por origem/campanha/modalidade com base em `novas_vendas`, sem campos pessoais. Ganho no RD não é receita recebida e `clientes_cadastradas_com_carta` não é sinônimo de contratos assinados.
 - Rotas são **GET autenticado e somente leitura**, requerem `relatorios.visualizar`; não exportam CPF, nome ou telefone. Paginação de 1000 itens com teto de 100 páginas e erro explícito se não conseguir ler todos. Sem limite silencioso e sem webhook disparado.
 - `/api/admin/marketing/anual` e `/api/admin/marketing-acesso/config` continuam sem contrato real nesse PR; a homologação completa depende de fechar essas integrações separadamente.
@@ -29,3 +29,8 @@ Data: 13/10/2026
 - `worker/qa-rd-cliente-marketing.test.ts`: simula o caminho completo `deal RD (campo literal) → normalizarDealRd → aplicarMapeamento → modalidadeComprovada → validarGeografiaDoPerfil → agruparLocalizacao`, com Online, Presencial, ausente, local desconhecido e negócio duplicado/ganho.
 - Esse teste é automatizado e sem banco: **não substitui** um E2E com duas contas/permissões reais, registro isolado, versão implantada da API e leitura autenticada do Marketing.
 - Após os dois PRs implantados num ambiente QA e migration 141 aplicada, testar 1 negociação controlada de cada modalidade e confrontar três evidências: `novas_vendas.tipo_venda`, `clientes.modalidade_venda`, e `marketing/vendas-mapa`. Não usar CPF real nem executar importação em massa.
+
+## Integridade: vínculo obrigatório antes de aquecer o mapa
+Consulta agregada de 13/10/2026 identificou 1.123 vendas, **494** com `rd_status=won`, **1** venda vinculada a cliente e **zero** negociações ganhas vinculadas. Por isso o endpoint `vendas-mapa` agora cruza o vínculo `novas_vendas.cliente_id` antes de agregar clientes; até a vinculação ser feita, responde `pontos:[]` e `status:sem_vinculo_rd_cliente`, **não desenha falso calor**.
+O relatório `vendas-relatorio` continua agregando negócios ganhos separadamente; não o confundir com a geografia da cliente e não multiplicar clientes com múltiplos negócios.
+Teste `worker/admin-marketing-vinculo.test.ts` cobre ausência de vínculo, duplicidade de negócios ligados à mesma cliente e referência quebrada. O vínculo nunca é inventado nem atualizado automaticamente.
