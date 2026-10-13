@@ -46,7 +46,7 @@ describe("Renegociação versionada 1/N — modelo e proteção de histórico",(
   expect(sql).toContain("uniq_boleto_cliente_ciclo_numero");
  });
  it("somente o contrato ativo alimenta a área cliente e a previsão de cobrança",()=>{
-  expect(client).toContain('.eq("ciclo_parcelamento_id",cicloAtivo.id)');
+  expect(client).toContain('.eq("ciclo_parcelamento_id",cicloAtivo?.id??"00000000-0000-0000-0000-000000000000")');
   expect(financeiro).toContain("function cicloEstaAtivo(");
   expect(financeiro).toContain(".filter(cicloEstaAtivo)");
   expect(financeiro).toContain("if (emPeriodo && ativo)");
