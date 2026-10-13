@@ -1,3 +1,4 @@
+import { tipoAgendamentoCrmDoDeal } from "./crm-tipo-agendamento";
 /**
  * Importação configurável do CRM (RD Station → novas_vendas).
  *
@@ -425,6 +426,7 @@ function linhaNovaVenda(s: RdDealSnapshot, v: ValoresVenda, importacaoId: string
     valor_parcela: v.valor_parcela,
     taxa_administrativa: v.taxa_administrativa,
     tipo_venda: v.tipo_venda,
+    tipo_agendamento_crm: tipoAgendamentoCrmDoDeal(s.raw),
     procedimento_local: v.procedimento,
     banco_local: v.banco,
     rd_procedimento_original: v.procedimento,
@@ -488,6 +490,8 @@ export async function processarNegociacao(db: Db, entrada: {
 }): Promise<ItemImportacao> {
   const { deal, snapshot: s, contato, config, indice, importacaoId, contatoIndisponivel, contatoAdiado } = entrada;
   const valores = aplicarMapeamento(s, deal, contato, config);
+  const tipoAgendamentoCrm=tipoAgendamentoCrmDoDeal(deal);
+  const canalOriginal=tipoAgendamentoCrm?{tipo_agendamento_crm:tipoAgendamentoCrm}:{};
   const camposSelecionados = extrairCamposSelecionados(s, deal, contato, config);
   const existenteIdx = indice.vendaPorRd.get(s.rdStationId);
   const cacheAnterior = existenteIdx ? indice.vendaPorId?.get(existenteIdx.id)?.contato ?? null : null;
@@ -499,7 +503,7 @@ export async function processarNegociacao(db: Db, entrada: {
   const origem = entrada.origem ? manterAmpliada(entrada.origem, origemGuardada) : origemGuardada;
   if (origem) completarOrigem(valores, origem, funilParaSnapshot(s, config)?.mapeamento ?? config.mapeamento);
   const snapshotSelecionado = { ...s, raw: { ...s.raw, _sra_mapeamento: { pipelineId: s.rdPipelineId, campos: camposSelecionados, valores }, ...(cacheContato ? { _sra_contato: cacheContato } : {}), ...(origem ? { _sra_origem: origem } : {}) } };
-  const dados = { ...valores, camposSelecionados, rdStatus: s.rdStatus, rdPipelineId: s.rdPipelineId, rdStageId: s.rdStageId, dataVenda: s.dataVenda, origemSituacao: origem?.situacao ?? null };
+  const dados = { ...valores, ...canalOriginal, camposSelecionados, rdStatus: s.rdStatus, rdPipelineId: s.rdPipelineId, rdStageId: s.rdStageId, dataVenda: s.dataVenda, origemSituacao: origem?.situacao ?? null };
   const base = { external_id: s.rdStationId, correspondencias: [] as Correspondencia[], nova_venda_id: null as string | null, dados };
 
   // O filtro configurado vale também para vendas já importadas. Caso contrário,
@@ -510,14 +514,14 @@ export async function processarNegociacao(db: Db, entrada: {
   const existente = existenteIdx;
   if (existente && contatoAdiado && !contato) {
     // Sem contato (limite do RD): não remapeia para não apagar telefone/CPF; só o snapshot.
-    const { error } = await db.from("novas_vendas").update(snapshotUpdatePreservandoLocal(snapshotSelecionado)).eq("id", existente.id);
+    const { error } = await db.from("novas_vendas").update({...snapshotUpdatePreservandoLocal(snapshotSelecionado),...canalOriginal}).eq("id", existente.id);
     if (error) return { ...base, resultado: "erro", motivo: "Falha ao atualizar o snapshot do RD." };
     return { ...base, resultado: "atualizada", nova_venda_id: existente.id, motivo: "Contato ainda não lido (limite de consultas do RD); os dados serão atualizados na próxima sincronização." };
   }
   if (existente) {
     if (contatoIndisponivel) {
       // Contato removido no RD e sem cópia guardada: mantém a venda como está (nada é apagado).
-      const { error } = await db.from("novas_vendas").update(snapshotUpdatePreservandoLocal(snapshotSelecionado)).eq("id", existente.id);
+      const { error } = await db.from("novas_vendas").update({...snapshotUpdatePreservandoLocal(snapshotSelecionado),...canalOriginal}).eq("id", existente.id);
       if (error) return { ...base, resultado: "erro", motivo: "Falha ao atualizar o snapshot do RD." };
       return { ...base, resultado: "atualizada", nova_venda_id: existente.id, motivo: "O contato desta negociação não existe mais no RD; os dados da venda foram mantidos." };
     }
@@ -525,7 +529,7 @@ export async function processarNegociacao(db: Db, entrada: {
     const fonteVendedora = funilParaSnapshot(s, config)?.mapeamento.vendedora ?? config.mapeamento.vendedora;
     const patch = venda && pendenteDeCadastro(venda)
       ? patchLocal(venda, valores, indice.editadasNoAdmin?.get(existente.id), false, fonteVendedora === "deal:nome-da-vendedora") : {};
-    const { error } = await db.from("novas_vendas").update({ ...snapshotUpdatePreservandoLocal(snapshotSelecionado), ...patch }).eq("id", existente.id);
+    const { error } = await db.from("novas_vendas").update({ ...snapshotUpdatePreservandoLocal(snapshotSelecionado), ...canalOriginal, ...patch }).eq("id", existente.id);
     if (error) return { ...base, resultado: "erro", motivo: "Falha ao atualizar a venda com os dados do RD." };
     if (venda) { Object.assign(venda.linha, patch); if (cacheContato) venda.contato = cacheContato; if (origem) venda.origem = origem; }
     const colunas = Object.keys(patch);
@@ -1242,7 +1246,7 @@ export async function importarMesmoAssim(db: Db, itemId: string, ator: string) {
     rd_station_id: it.external_id, nome_completo: d.nome, cpf: d.cpf ?? null, telefone: d.telefone ?? null, email: d.email ?? null,
     data_venda: d.dataVenda ?? new Date().toISOString(), vendedora_responsavel: d.vendedora ?? null, valor_contrato: Number(d.valor_contrato ?? 0),
     quantidade_parcelas: d.quantidade_parcelas ?? null, valor_parcela: d.valor_parcela ?? null, taxa_administrativa: d.taxa_administrativa ?? null,
-    tipo_venda: d.tipo_venda ?? null, procedimento_local: d.procedimento ?? null, banco_local: d.banco ?? null,
+    tipo_venda: d.tipo_venda ?? null, tipo_agendamento_crm: d.tipo_agendamento_crm ?? null, procedimento_local: d.procedimento ?? null, banco_local: d.banco ?? null,
     origem_venda: d.origem ?? null, campanha_local: d.campanha ?? null, rd_status: d.rdStatus ?? null, rd_pipeline_id: d.rdPipelineId ?? null, rd_stage_id: d.rdStageId ?? null,
     status: "aguardando_cadastro", importacao_id: it.importacao_id, sincronizado_rd_em: new Date().toISOString(),
   }).select("id").single();

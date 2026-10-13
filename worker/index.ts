@@ -38,6 +38,7 @@ import { getRequestId, herdarRequestId, installConsoleSanitizer, pseudonymizeAct
 import { protectRequest } from "./http-security";
 import { eventoDoLogin, jornadaApi, registrarAcaoCliente, registrarEvento, type MotivoLogin } from "./jornada-eventos";
 import { adminReadPermissions, adminWritePermissions } from "./admin-route-permissions";
+import { marketingPasswordApi, requireMarketingPassword } from "./marketing-password";
 
 const COOKIE_NAME = "cliente_session";
 const MAX_TENTATIVAS = 8;
@@ -408,6 +409,9 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil?: (p:
       const sessaoDev = await verificarTokenAdmin(getCookie(request, "admin_session"), env.CLIENTE_SESSION_SECRET!);
       if (!sessaoDev?.adminId?.startsWith(DEV_CONSOLE_ADMIN_PREFIX)) return json({ erro: "Área exclusiva do Dev.", codigo: "AREA_EXCLUSIVA_DEV" }, 403, { "Cache-Control": "no-store" });
     }
+    // A sessão Admin continua obrigatória, mas não dispensa a senha da aba Marketing.
+    const marketingBlocked=await requireMarketingPassword(request,env);
+    if(marketingBlocked)return marketingBlocked;
     // Regras operacionais (prazo, teto, percentuais) em cache de 1 min, só depois da autenticação.
     await atualizarRegrasOperacionais(env).catch(() => undefined);
   }
@@ -437,6 +441,8 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil?: (p:
     }, 200, { "Cache-Control": "no-store" });
   }
 
+  const marketingAccess = await marketingPasswordApi(request,env);
+  if(marketingAccess)return marketingAccess;
   const monitor = await monitoramentoErros(request, env);
   if (monitor) return monitor;
   const jornada = await jornadaApi(request, env);

@@ -1,3 +1,5 @@
+import { OrigemVendaFields } from "@/features/marketing/OrigemVendaFields";
+import { municipioPorCodigo } from "@/features/marketing/marketing-state-city-data";
 import { useEffect, useState, type ReactNode } from "react";
 import { useRegrasApp } from "@/lib/regrasOperacionais";
 import { formatarCpf } from "@/lib/cpf";
@@ -35,13 +37,13 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
   const acessoComDadosInvalidos = cad.acessoLiberado && !requisitos.canRelease;
 
   function editar(s: Secao) {
-    setSnapshot((a) => ({ ...a, nome: cad.nome, cpf: cad.cpf, nascimento: cad.nascimento, telefone: cad.telefone ?? "", email: cad.email ?? "", procedimento: cad.procedimento ?? "", carta: cad.carta, consultora: cad.consultora, observacoes: cad.observacoes ?? "" }));
+    setSnapshot((a) => ({ ...a, nome: cad.nome, cpf: cad.cpf, nascimento: cad.nascimento, telefone: cad.telefone ?? "", email: cad.email ?? "", procedimento: cad.procedimento ?? "", carta: cad.carta, consultora: cad.consultora, observacoes: cad.observacoes ?? "", ufOrigem:cad.origemVendaDados.uf, municipioIbge:cad.origemVendaDados.municipioId, modalidadeVenda:cad.origemVendaDados.modalidade }));
     setEditando((e) => ({ ...e, [s]: true }));
   }
   function cancelar(s: Secao) {
     if (s === "personal") { cad.setNome(snapshot.nome ?? cad.nome); cad.setCpf(snapshot.cpf ?? cad.cpf); cad.setNascimento(snapshot.nascimento ?? cad.nascimento); cad.setTelefone(snapshot.telefone ?? ""); cad.setEmail(snapshot.email ?? ""); }
     if (s === "procedure") { cad.setProcedimento(snapshot.procedimento ?? ""); if (snapshot.carta != null) cad.atualizarCarta(snapshot.carta); }
-    if (s === "sale") cad.setConsultora(snapshot.consultora ?? "");
+    if (s === "sale") {cad.setConsultora(snapshot.consultora ?? ""); cad.setOrigemVendaDados({uf:snapshot.ufOrigem??"",municipioId:snapshot.municipioIbge??"",modalidade:(snapshot.modalidadeVenda??"") as "online"|"presencial"|""});}
     if (s === "notes") cad.setObservacoes(snapshot.observacoes ?? "");
     setEditando((e) => ({ ...e, [s]: false }));
   }
@@ -124,19 +126,22 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
       </div>
     </article>
 
-    {(!criando || cad.preCadastro) && <article className={styles.card}>
+    {<article className={styles.card}>
       {head("sale", "Informações da venda", "tag")}
       <div className={styles.cardBody}>
         {editando.sale ? <div className={styles.formGrid}>
           <Field label="Vendedora" id="perfil-vend"><input id="perfil-vend" className={styles.input} value={cad.consultora} onChange={(e) => cad.setConsultora(e.target.value)} /></Field>
           <Field label="Campanha / Origem"><div className={styles.modalValue}>{cad.cliente?.origem_venda || cad.preCadastro?.origem_venda || "—"}</div></Field>
           <Field label="Banco"><div className={styles.modalValue}>{cad.cliente?.banco || "—"}</div></Field>
+          <div style={{gridColumn:"1/-1"}}><OrigemVendaFields value={cad.origemVendaDados} onChange={cad.setOrigemVendaDados} crmTipo={cad.preCadastro?.tipo_agendamento_crm}/></div>
         </div> : <div className={styles.saleGrid}>
           <Info label="Vendedora" value={cad.consultora} />
           <Info label="Campanha / Origem" value={cad.cliente?.origem_venda ?? cad.preCadastro?.origem_venda ?? ""} />
+          <Info label="Cidade / UF" value={[municipioPorCodigo(cad.origemVendaDados.municipioId)?.nome,cad.origemVendaDados.uf].filter(Boolean).join(" / ") || "Não informada"} />
+          <Info label="Tipo de agendamento" value={cad.origemVendaDados.modalidade==="online"?"Online":cad.origemVendaDados.modalidade==="presencial"?"Presencial":"Não informada"} />
           <div><span className={styles.label}>Banco</span><div className={`${styles.value} ${styles.inline}`}><DrawerIcon name="bank" className={styles.bank} aria-hidden="true" />{cad.cliente?.banco || "—"}</div></div>
         </div>}
-        <p className={styles.readOnlyNote}>{cad.preCadastro ? "Dados carregados do RD Station. Ajustes feitos aqui ficam somente na Sra. Luck." : "Campanha vem da venda recebida do CRM e o banco vem do carnê registrado no Financeiro."}</p>
+        <p className={styles.readOnlyNote}>{cad.preCadastro ? "Dados carregados do RD Station. Ajustes feitos aqui ficam somente na Sra. Luck." : "Campanha vem do CRM; cidade, UF e modalidade podem ser corrigidas na Sra. Luck e serão usadas no Marketing."}</p>
       </div>
     </article>}
 

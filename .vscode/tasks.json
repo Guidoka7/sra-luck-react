@@ -1,0 +1,32 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Sra. Luck | Preview local automático",
+      "type": "shell",
+      "command": "npm run dev:auto",
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "DEV_SYNC_BRANCH": "feat/marketing-annual-forecast-ceo",
+          "DEV_SYNC_INTERVAL_MS": "10000"
+        }
+      },
+      "isBackground": true,
+      "problemMatcher": [],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": false,
+        "showReuseMessage": false
+      },
+      "runOptions": {
+        "runOn": "folderOpen"
+      }
+    }
+  ]
+}

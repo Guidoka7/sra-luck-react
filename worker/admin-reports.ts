@@ -1,9 +1,12 @@
+import { montarTerritorioClientes, type ClienteMapaTerritorial } from "./marketing-clientes";
+import { montarTerritorioVendas, type ClienteTerritorial, type VendaTerritorial } from "./marketing-territorio";
 import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { getCookie, verificarTokenAdmin } from "./session";
 import { calcularLiberacaoCirurgica } from "./surgery-release";
 import { calcularPrevisaoElegibilidade, REGRAS_ELEGIBILIDADE_V46 } from "./eligibility-forecast";
+import { montarMarketingAnual } from "./marketing-annual";
 import { hojeSaoPaulo } from "../src/lib/dataCivil";
 
 function json(data: unknown, status = 200) {
@@ -270,11 +273,76 @@ export async function forecastLiberacoes(db: ReturnType<typeof createServiceSupa
 
 export async function adminReports(request: Request, env: Env): Promise<Response | null> {
   const url = new URL(request.url);
-  if (!["/api/admin/agenda-mensal", "/api/admin/clientes-agendamentos", "/api/admin/previsao-liberacoes"].includes(url.pathname)) return null;
+  if (!["/api/admin/agenda-mensal", "/api/admin/clientes-agendamentos", "/api/admin/previsao-liberacoes", "/api/admin/marketing/anual", "/api/admin/marketing/vendas-mapa", "/api/admin/marketing/vendas-relatorio"].includes(url.pathname)) return null;
   if (request.method !== "GET") return null;
   const denied = await auth(request, env);
   if (denied) return denied;
+  // Both commercial endpoints require the same authorized administrative session.
+  // The year is the year of the VERIFIED CONTRACT CLOSURE, not client.created_at.
+  // Do not infer contract dates or modalities from customer onboarding metadata.
+  if (url.pathname === "/api/admin/marketing/vendas-mapa" || url.pathname === "/api/admin/marketing/vendas-relatorio") {
+    const ano=Number(url.searchParams.get("ano"));
+    if(!Number.isInteger(ano)||ano<2020||ano>2100)return json({erro:"Ano de fechamento inválido."},400);
+    // Camadas independentes: Clientes por data de cadastro; Contratos por data_venda do CRM.
+    // Nunca classificar cadastro como venda ou usar data de cadastro como fechamento.
+    const db=createServiceSupabaseClient(env);
+    if(url.searchParams.get("tipo")==="clientes"){
+      try{
+        const clientes:ClienteMapaTerritorial[]=[];
+        for(let start=0;start<30000;start+=1000){
+          const {data,error}=await db.from("clientes")
+            .select("id,nome_completo,created_at,uf_origem,municipio_ibge,modalidade_venda,ativo")
+            .gte("created_at",`${ano}-01-01T00:00:00Z`)
+            .lt("created_at",`${ano+1}-01-01T00:00:00Z`)
+            .order("id",{ascending:true}).range(start,start+999);
+          if(error)throw error;
+          clientes.push(...(data??[]));
+          if((data??[]).length<1000)break;
+          if(start===29000)throw new Error("Limite de paginação de clientes excedido");
+        }
+        const resultado=montarTerritorioClientes(ano,clientes);
+        return json(url.pathname.endsWith("/vendas-mapa")?resultado.mapa:resultado.relatorio);
+      }catch(e){
+        console.error("Falha no mapeamento de cadastros",e instanceof Error?e.name:"erro");
+        return json({erro:"Não foi possível consultar a localização das clientes."},503);
+      }
+    }
+    // Camada Contratos: negociações importadas com data_venda, sem fallback para clientes.created_at.
+    try{
+      const vendas:VendaTerritorial[]=[];
+      for(let start=0;start<30000;start+=1000){
+       const {data,error}=await db.from("novas_vendas")
+        .select("id,cliente_id,nome_completo,data_venda,tipo_agendamento_crm,modalidade_venda_manual,uf_origem,municipio_ibge")
+        .gte("data_venda",`${ano}-01-01`).lt("data_venda",`${ano+1}-01-01`)
+        .order("id",{ascending:true}).range(start,start+999);
+       if(error)throw error;
+       vendas.push(...(data??[]));
+       if((data??[]).length<1000)break;
+       if(start===29000)throw new Error("Limite de paginação excedido no mapeamento");
+      }
+      const ids=[...new Set(vendas.map(v=>v.cliente_id).filter((id):id is string=>Boolean(id)))];
+      const clientes:ClienteTerritorial[]=[];
+      for(let i=0;i<ids.length;i+=150){
+       const {data,error}=await db.from("clientes")
+        .select("id,uf_origem,municipio_ibge,modalidade_venda").in("id",ids.slice(i,i+150));
+       if(error)throw error;
+       clientes.push(...(data??[]));
+      }
+      const resultado=montarTerritorioVendas(ano,vendas,clientes);
+      return json(url.pathname.endsWith("/vendas-mapa")?{...resultado.mapa,tipoRegistro:"contratos"}:{...resultado.relatorio,tipoRegistro:"contratos"});
+    }catch(e){
+      console.error("Falha ao consultar dados territoriais do CRM",e instanceof Error?e.name:"erro");
+      return json({erro:"Não foi possível consultar os contratos territoriais."},503);
+    }
+  }
   const db = createServiceSupabaseClient(env);
+
+  if (url.pathname === "/api/admin/marketing/anual") {
+    const ano = Number(url.searchParams.get("ano")) || Number(hojeSaoPaulo().slice(0,4));
+    if (!Number.isInteger(ano) || ano < 2020 || ano > 2100) return json({ erro: "Ano inválido." }, 400);
+    try { return json(await montarMarketingAnual(db, ano)); }
+    catch (error) { console.error("Marketing anual: falha de consulta", error instanceof Error ? error.name : "indefinido"); return json({ erro: "Não foi possível consultar os dados da previsão anual." }, 500); }
+  }
 
   if (url.pathname === "/api/admin/previsao-liberacoes") {
     try {
