@@ -129,10 +129,11 @@ export async function handleClienteBoletos(request: Request, env: Env, boletoId?
 
   if (action === "anexar" && request.method === "POST") {
     const { data: boleto } = await supabase.from("boletos").select("id, cliente_id, numero_parcela, status, comprovante_url, ciclo_parcelamento_id, ciclos_parcelamento(ativo)").eq("id", boletoId).single();
-    const ciclo=(boleto as any)?.ciclos_parcelamento;
-    if (boleto && !(Array.isArray(ciclo)?ciclo[0]?.ativo:ciclo?.ativo))
-      return json({erro:"Parcela histórica não recebe novos comprovantes."},409);
     if (!boleto || boleto.cliente_id !== sessao.clienteId) return json({ erro: "Boleto não encontrado." }, 404);
+    const ciclo=(boleto as any)?.ciclos_parcelamento;
+    if ((boleto as any).ciclo_parcelamento_id &&
+      !(Array.isArray(ciclo)?ciclo[0]?.ativo:ciclo?.ativo))
+      return json({erro:"Parcela histórica não recebe novos comprovantes."},409);
     if (boleto.status === "pago") return json({ erro: "Parcela já paga não aceita novo comprovante." }, 409);
     const { data: clienteAntes } = await supabase.from("clientes").select("status_revisao_financeira").eq("id", sessao.clienteId).single();
 
