@@ -787,7 +787,18 @@ export function normalizarDealRd(deal: Json, refs: {
   const quantidadeParcelasOriginal = numberValue(customFieldValue(deal, ["quantidade de parcelas", "quantidade parcelas", "numero parcelas", "parcelas"])) ?? firstNumber(deal, ["quantidade_parcelas", "numero_parcelas"]);
   const valorParcelaOriginal = numberValue(customFieldValue(deal, ["valor parcela", "parcela valor"])) ?? firstNumber(deal, ["valor_parcela", "parcela_valor"]);
   const taxaAdministrativaOriginal = numberValue(customFieldValue(deal, ["taxa administrativa", "taxa adm"])) ?? firstNumber(deal, ["taxa_administrativa", "taxa_adm"]);
-  const tipoVendaOriginal = stringValue(customFieldValue(deal, ["tipo venda", "modalidade", "tipo contrato"])) || firstString(deal, ["tipo_venda", "modalidade", "contract_type"]) || null;
+  // O campo real do RD é "Tipo de Agendamento (Presencial ou Online)".
+  // Não inferir modalidade pelo funil, origem, unidade ou nome da negociação.
+  // Valor ambíguo fica pendente; não substituir dados da equipe por estimativas.
+  const agendamentoRd = stringValue(customFieldValue(deal, [
+    "tipo de agendamento presencial ou online", "tipo de agendamento", "agendamento presencial ou online",
+  ]));
+  const agendamentoNormalizado = semAcentos(agendamentoRd).replace(/\s+/g, " ");
+  const modalidadeRd = /^(?:agendamento )?(?:on line|online|virtual|remoto)$/.test(agendamentoNormalizado) ? "online"
+    : /^(?:agendamento )?presencial$/.test(agendamentoNormalizado) ? "presencial" : null;
+  const tipoVendaOriginal = modalidadeRd
+    || stringValue(customFieldValue(deal, ["tipo venda", "modalidade", "tipo contrato"]))
+    || firstString(deal, ["tipo_venda", "modalidade", "contract_type"]) || null;
   const dataVenda = stringValue(deal.closed_at) || stringValue(deal.date_closed) || stringValue(deal.created_at) || new Date().toISOString();
   return {
     rdStationId, rdContactId, rdCampaignId, rdSourceId, rdOwnerId, rdPipelineId, rdStageId,
