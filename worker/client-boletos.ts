@@ -50,9 +50,10 @@ export async function handleClienteBoletos(request: Request, env: Env, boletoId?
 
     const { data: cicloAtivo, error: erroCiclo } = await supabase.from("ciclos_parcelamento")
       .select("id").eq("cliente_id",cliente.id).eq("ativo",true).maybeSingle();
-    if (erroCiclo || !cicloAtivo) return json({erro:"Não foi possível identificar o contrato financeiro ativo."},503);
+    if (erroCiclo) return json({erro:"Não foi possível consultar o contrato financeiro ativo."},503);
+    // Cliente sem plano ainda não possui ciclo: retorna lista vazia, sem erro.
     const { data: boletos, error: erroBoletos } = await supabase.from("boletos").select("*")
-      .eq("cliente_id", cliente.id).eq("ciclo_parcelamento_id",cicloAtivo.id)
+      .eq("cliente_id", cliente.id).eq("ciclo_parcelamento_id",cicloAtivo?.id??"00000000-0000-0000-0000-000000000000")
       .order("numero_parcela", { ascending: true });
     if (erroBoletos) {
       log.error("Falha ao carregar boletos", { action: "client.boletos.list", eventCode: "BOLETOS_LIST_FAILED", statusCode: 500, error: erroBoletos });
