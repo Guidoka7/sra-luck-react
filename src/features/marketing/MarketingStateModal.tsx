@@ -5,15 +5,15 @@ import { cidadesOrdenadas, type CityWithSales } from "./marketing-state-city-dat
 import { resumoMapa, type SalesChannel, type SalesMapPoint } from "./marketing-sales-map-data";
 
 type Props={
- uf:string; estado:string; ano:number; canal:SalesChannel; pontos:SalesMapPoint[];
+ uf:string; estado:string; ano:number; canal:SalesChannel; pontos:SalesMapPoint[]; clientes?:boolean;
  pronto:boolean; onClose:()=>void; onSelectCity:(city:CityWithSales)=>void; onOpenReport:()=>void;
- selectedId:string|null; demo?:boolean;
+ selectedId:string|null;
 };
 const format=(n:number)=>n.toLocaleString("pt-BR");
 function makeText(channel:SalesChannel) {
  return channel==="online"?"online":channel==="presencial"?"presencial":"online e presencial";
 }
-export function MarketingStateModal({uf,estado,ano,canal,pontos,pronto,onClose,onSelectCity,onOpenReport,selectedId,demo=false}:Props){
+export function MarketingStateModal({uf,estado,ano,canal,pontos,pronto,clientes=false,onClose,onSelectCity,onOpenReport,selectedId}:Props){
  const reduce=useReducedMotion(), modal=useRef<HTMLDivElement>(null), lastFocus=useRef<HTMLElement|null>(null), closeRef=useRef(onClose);
  useEffect(()=>{closeRef.current=onClose;},[onClose]);
  const [query,setQuery]=useState("");
@@ -46,7 +46,7 @@ export function MarketingStateModal({uf,estado,ano,canal,pontos,pronto,onClose,o
    aria-pressed={selectedId===r.municipioId} onClick={()=>onSelectCity(r)}>
    <span className="mk-state-city-symbol"><MapPin size={13}/></span>
    <span className="mk-state-city-name">{r.nome}<small>{r.municipioId}</small></span>
-   <span className="mk-state-city-value">{volume}<small>{pronto?"contratos":"dados pendentes"}</small></span>
+   <span className="mk-state-city-value">{volume}<small>{pronto?clientes?"clientes":"contratos":"dados pendentes"}</small></span>
    <ArrowUpRight size={14} className="mk-state-city-arrow"/>
   </button>;
  }
@@ -56,27 +56,27 @@ export function MarketingStateModal({uf,estado,ano,canal,pontos,pronto,onClose,o
    className="mk-state-dialog" initial={reduce?false:{opacity:0,x:22,scale:.985}} animate={{opacity:1,x:0,scale:1}}
    exit={reduce?undefined:{opacity:0,x:12}} transition={{duration:.32,ease:[.22,.7,.2,1]}}>
    <div className="mk-state-head">
-    <div><span className="mk-geo-caption"><Sparkles size={12}/> {demo?"DEMONSTRAÇÃO FICTÍCIA":"EXPLORAÇÃO TERRITORIAL"} · {uf}</span>
-     <h2 id="mk-state-name">{estado}</h2><p>{demo?"Contratos fictícios":"Contratos"} fechados em {ano} · modalidade {makeText(canal)}</p></div>
+    <div><span className="mk-geo-caption"><Sparkles size={12}/> EXPLORAÇÃO TERRITORIAL · {uf}</span>
+     <h2 id="mk-state-name">{estado}</h2><p>{clientes?"Clientes cadastradas":"Contratos fechados"} em {ano} · modalidade {makeText(canal)}</p></div>
     <button type="button" className="mk-state-close" onClick={onClose} aria-label="Fechar resumo do estado"><X size={18}/></button>
    </div>
    <div className="mk-state-kpis" aria-label="Indicadores do estado">
-    <div><small>{demo?"VENDAS FICTÍCIAS":"VENDAS MAPEADAS"}</small><strong>{pronto?format(stats.filtradas):"—"}</strong><span>No período selecionado</span></div>
-    <div><small>ONLINE</small><strong>{pronto?format(stats.online):"—"}</strong><span>Contratos digitais</span></div>
+    <div><small>{clientes?"CLIENTES MAPEADAS":"VENDAS MAPEADAS"}</small><strong>{pronto?format(stats.filtradas):"—"}</strong><span>No período selecionado</span></div>
+    <div><small>ONLINE</small><strong>{pronto?format(stats.online):"—"}</strong><span>{clientes?"Agendamento online":"Contratos digitais"}</span></div>
     <div><small>PRESENCIAL</small><strong>{pronto?format(stats.presencial):"—"}</strong><span>Na unidade</span></div>
    </div>
-   <div className="mk-state-city-heading"><div><h3>Cidades com vendas</h3><span>{pronto?`${format(comVendas.length)} cidades com contratos no filtro`:"Contagens ainda não integradas"}</span></div>
+   <div className="mk-state-city-heading"><div><h3>Cidades com {clientes?"clientes":"vendas"}</h3><span>{pronto?`${format(comVendas.length)} cidades com ${clientes?"clientes":"contratos"} no filtro`:"Contagens ainda não integradas"}</span></div>
     <button type="button" onClick={onOpenReport} className="mk-state-report-link">Relatório de clientes <ArrowUpRight size={13}/></button></div>
    <label className="mk-state-search"><Search size={16}/><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={`Pesquisar cidades de ${uf}`} aria-label={`Pesquisar cidades de ${estado}`}/>{query&&<button type="button" onClick={()=>setQuery("")} aria-label="Limpar busca"><X size={13}/></button>}</label>
    <div className="mk-state-list-scroll">
-    <div className="mk-state-list-group"><div className="mk-state-group-title"><span className="mk-state-group-dot"/><strong>Cidades com vendas</strong><small>{pronto?leading.length:"—"}</small></div>
-     {leading.length?leading.map(item):<div className="mk-state-list-empty">{pronto?"Nenhum município com vendas nesta seleção.":"Aguardando dados dos contratos classificados por município."}</div>}</div>
+    <div className="mk-state-list-group"><div className="mk-state-group-title"><span className="mk-state-group-dot"/><strong>Cidades com {clientes?"clientes":"vendas"}</strong><small>{pronto?leading.length:"—"}</small></div>
+     {leading.length?leading.map(item):<div className="mk-state-list-empty">{pronto?`Nenhum município com ${clientes?"clientes":"vendas"} nesta seleção.`:"Aguardando dados classificados por município."}</div>}</div>
    </div>
    <AnimatePresence>{selected&&<motion.div key={selected.municipioId} className="mk-state-city-detail" initial={reduce?false:{opacity:0,y:8}} animate={{opacity:1,y:0}} exit={reduce?undefined:{opacity:0}}>
     <div><span>RESUMO DO MUNICÍPIO</span><strong>{selected.nome} · {uf}</strong></div>
     <div className="mk-state-city-detail-totals"><span><b>{pronto?format(selected.online):"—"}</b> online</span><span><b>{pronto?format(selected.presencial):"—"}</b> presencial</span></div>
    </motion.div>}</AnimatePresence>
-   <div className="mk-state-footnote"><CircleHelp size={14}/><span>{pronto?"Somente cidades com contratos no filtro são exibidas. Municípios sem vendas ficam ocultos.":"Sem integração validada, não é possível concluir que um município teve zero vendas."}</span><button type="button" onClick={onClose}><ArrowLeft size={13}/> Voltar ao mapa</button></div>
+   <div className="mk-state-footnote"><CircleHelp size={14}/><span>{pronto?(clientes?"Somente cidades com cadastros válidos no período são exibidas.":"Somente cidades com contratos CRM no período são exibidas."):"Sem integração validada, não é possível concluir que um município teve zero vendas."}</span><button type="button" onClick={onClose}><ArrowLeft size={13}/> Voltar ao mapa</button></div>
   </motion.div>
  </motion.div>;
 }

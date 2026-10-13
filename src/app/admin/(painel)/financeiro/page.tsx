@@ -15,7 +15,6 @@ import { PainelOperacaoIntegracao } from "@/features/admin/PainelOperacaoIntegra
 import { ContaAzulOperacao } from "@/features/admin/IntegracoesOperacao";
 import { useAcessoTotalAdmin } from "@/lib/adminAccess";
 import { adicionarDiasCivil, hojeSaoPaulo } from "@/lib/dataCivil";
-import { demoAllowed } from "@/features/marketing/marketing-demo-data";
 
 /**
  * Financeiro — padrão visual aprovado (referência k338) sobre o funil real
@@ -185,7 +184,7 @@ export default function FinanceiroPage() {
         <p className={styles.pageSub}>Conferência de comprovantes, controle de parcelas e operações financeiras em um único espaço.</p>
       </div>
       <div className={styles.pageHeadRight}>
-        {demoAllowed()&&<a href="/admin/financeiro?demo=1" style={{display:"inline-flex",alignItems:"center",justifyContent:"center",padding:"10px 13px",border:"1px solid #bfa8dd",borderRadius:10,background:"#f5eefc",color:"#75539b",fontWeight:700,fontSize:11,textDecoration:"none"}}>Abrir financeiro fictício</a>}
+        
         {acessoTotal && <div style={{ display: "flex", justifyContent: "flex-end" }}><PainelOperacaoIntegracao rotulo="Conta Azul" titulo="Conta Azul" descricao="Conflitos, fila de envio, vínculos e sincronização das parcelas com a Conta Azul."><ContaAzulOperacao modo="equipe" /></PainelOperacaoIntegracao></div>}
         <div className={styles.decorative}><span className={styles.decorativeLine} /><span className={styles.decorativeText}>Disciplina hoje,<br />liberdade sempre.</span></div>
       </div>

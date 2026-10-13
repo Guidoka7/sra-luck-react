@@ -18,6 +18,8 @@ const CLUBE_VER = [P.CLUBE_VER, P.CREDITO_GERENCIAR];
 /** Read authorization at the router. */
 export function adminReadPermissions(path: string): readonly string[] | null {
   if (path === "/api/admin/session" || path === "/api/admin/regras-operacionais") return null;
+  if (path === "/api/admin/marketing-acesso/config") return null;
+  if (path === "/api/admin/marketing-acesso/status") return [P.RELATORIOS_VISUALIZAR];
   if (/^\/api\/admin\/(staff(?:\/|$)|credit-ops\/team(?:\/|$))/.test(path)) return [P.EQUIPE_GERENCIAR];
   if (/^\/api\/admin\/(monitoramento-app|monitoramento-erros|monitoramento-storage|monitoramento-admin|monitoramento-cliente\/[^/]+|diagnostico)$/.test(path)) return [P.MONITORAMENTO_VISUALIZAR];
   // Status das conexões: leitura de qualquer pessoa do painel (Notificações, Gerais).
@@ -51,6 +53,8 @@ export function adminReadPermissions(path: string): readonly string[] | null {
  * regras operacionais) ou não pertence a uma aba.
  */
 export function adminWritePermissions(path: string): readonly string[] | null {
+  if (path === "/api/admin/marketing-acesso/config") return null;
+  if (path === "/api/admin/marketing-acesso/unlock") return [P.RELATORIOS_VISUALIZAR];
   if (/^\/api\/admin\/(session|auth|logout|regras-operacionais|staff|notificacoes|monitoramento|diagnostico)(?:[-/]|$)/.test(path)) return null;
   if (/^\/api\/admin\/integrations\/rd-station\/(importar|importacoes\/)/.test(path)) return [P.CRM_IMPORTAR];
   if (/^\/api\/admin\/integrations\/conta-azul\/(conflitos\/|fila\/|sincronizar$|enviar-cliente$|vincular$)/.test(path)) return [P.INTEGRACOES_OPERAR_FINANCEIRO];

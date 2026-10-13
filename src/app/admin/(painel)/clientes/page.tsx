@@ -13,9 +13,8 @@ import type { Cliente, NovaVenda, StatusContratoCliente } from "@/types/database
 import styles from "@/components/admin/lista/AdminLista.module.css";
 import { PainelOperacaoIntegracao } from "@/features/admin/PainelOperacaoIntegracao";
 import { CrmOperacao } from "@/features/admin/IntegracoesOperacao";
+import { modalidadeVendaCrm } from "@/features/marketing/OrigemVendaFields";
 import { useAcessoTotalAdmin } from "@/lib/adminAccess";
-import { demoAllowed, demoRequested } from "@/features/marketing/marketing-demo-data";
-import DemoClientsCatalog from "@/features/marketing/DemoClientsCatalog";
 
 /**
  * Clientes — padrão visual aprovado (referência k338) sobre os dados reais da
@@ -107,12 +106,6 @@ export function clienteComCadastroCompleto(cliente: Pick<Cliente, "ativo" | "sta
 }
 
 export default function ClientesPage() {
- // Explicit synthetic demo mode bypasses ALL operational API, CRM and finance hooks.
- // Never mix fictitious records with the client list returned from Supabase.
- if (demoRequested()) return <DemoClientsCatalog />;
- return <ClientesOperacionais />;
-}
-function ClientesOperacionais() {
   // Operação de integração (RD / Conta Azul): somente o cargo Administrativo.
   const acessoTotal = useAcessoTotalAdmin();
   const { theme } = useTheme();
@@ -251,6 +244,23 @@ function ClientesOperacionais() {
     </div>;
   }
 
+  // Informações geográficas só para consulta na lista. Toda alteração é feita no Perfil.
+  function OrigemResumo({registro}:{registro:Cliente|NovaVenda}) {
+    const venda="tipo_venda" in registro;
+    const canal=venda
+      ? (registro.modalidade_venda_manual ?? modalidadeVendaCrm(registro.tipo_agendamento_crm))
+      : registro.modalidade_venda;
+    const cidade=[registro.cidade_origem,registro.uf_origem].filter(Boolean).join(" / ");
+    const modalidade=canal==="online"?"Online":canal==="presencial"?"Presencial":"Não informada";
+    return <div className={styles.clientTerritorialMeta} aria-label={`Cidade e tipo de agendamento: ${cidade||"não informada"}; ${modalidade}`}>
+      <span className={styles.clientTerritorialLocation} title={`Cidade / UF: ${cidade||"Não informada"}`}>
+        <span className={styles.clientTerritorialLabel}>Local</span>{cidade||"—"}
+      </span>
+      <span className={styles.clientTerritorialMode} title={`Tipo de agendamento: ${modalidade}`}>
+        <span className={styles.clientTerritorialLabel}>Agend.</span>{canal==="online"?"Online":canal==="presencial"?"Presencial":"—"}
+      </span>
+    </div>;
+  }
   const Avatar = ({ nome }: { nome: string | null | undefined }) => <div className={styles.clientAvatar} aria-hidden="true">{iniciais(nome)}</div>;
   const Dash = () => <span className={styles.dash}>—</span>;
 
@@ -262,7 +272,7 @@ function ClientesOperacionais() {
         <p className={styles.pageSub}>Gerencie clientes recebidas pelo CRM e acompanhe o processo de cadastro.</p>
       </div>
       <div className={styles.pageHeadRight}>
-        <div className={styles.headButtons}>{demoAllowed()&&<a href="/admin/clientes?demo=1" style={{display:"inline-flex",alignItems:"center",padding:"9px 13px",border:"1px solid #bfa8dd",borderRadius:10,background:"#f5eefc",color:"#75539b",fontWeight:700,fontSize:11,textDecoration:"none"}}>Testar 162 clientes fictícias</a>}{acessoTotal && <PainelOperacaoIntegracao rotulo="Importações do RD" titulo="Importações do RD Station" descricao="Importar negociações e revisar possíveis duplicidades. Toda venda nova entra em Aguardando cadastro."><CrmOperacao modo="equipe" /></PainelOperacaoIntegracao>}<button className={styles.primaryBtn} type="button" onClick={() => abrir(null, "profile", null)}><Svg d={ICON.plus} />Nova cliente</button></div>
+        <div className={styles.headButtons}>{acessoTotal && <PainelOperacaoIntegracao rotulo="Importações do RD" titulo="Importações do RD Station" descricao="Importar negociações e revisar possíveis duplicidades. Toda venda nova entra em Aguardando cadastro."><CrmOperacao modo="equipe" /></PainelOperacaoIntegracao>}<button className={styles.primaryBtn} type="button" onClick={() => abrir(null, "profile", null)}><Svg d={ICON.plus} />Nova cliente</button></div>
         <div className={styles.decorative}><span className={styles.decorativeLine} /><span className={styles.decorativeText}>Organização que<br />transforma.</span></div>
       </div>
     </section>
@@ -329,19 +339,19 @@ function ClientesOperacionais() {
       {carregando && clientes.length === 0 && novasVendas.length === 0 ? <div className={styles.loadingState}>Carregando clientes...</div>
         : total === 0 ? <div className={styles.emptyState}><Svg d={ICON.empty} /><strong>Nenhuma cliente encontrada.</strong><span>{ehAguardando ? "Nenhuma cliente recebida do CRM ou aguardando geração do financeiro." : "Ajuste a busca ou os filtros desta lista."}</span></div>
         : ehAguardando ? <div className={styles.tableWrap}>
-            <table className={styles.table}>
+            <table className={`${styles.table} ${styles.territorialTable}`}>
               <colgroup><col className={styles.clientCol} /><col className={styles.sellerCol} /><col className={styles.campaignCol} /><col className={styles.bankCol} /><col className={styles.statusCol} /></colgroup>
               <thead><tr><th><span className={styles.thSort}>Cliente</span></th><th>Vendedora</th><th>Origem</th><th>Valor</th><th>Status</th></tr></thead>
               <tbody>
                 {filtradas.map((c) => <tr key={`cliente-${c.id}`} style={{ cursor: "pointer" }} onClick={() => abrir(c, "profile")}>
-                  <td><div className={styles.clientCell}><div className={styles.clientMeta}><div className={styles.clientName}>{c.nome_completo || "Sem nome"}</div><div className={styles.clientCpf}>{c.cpf ? formatarCpf(c.cpf) : "CPF não informado"}</div></div></div></td>
+                  <td><div className={styles.clientCell}><div className={styles.clientMeta}><div className={styles.clientName}>{c.nome_completo || "Sem nome"}</div><div className={styles.clientCpf}>{c.cpf ? formatarCpf(c.cpf) : "CPF não informado"}</div><OrigemResumo registro={c}/></div></div></td>
                   <td>{c.consultora || <Dash />}</td>
                   <td>{c.origem_venda || <Dash />}</td>
                   <td>{formatarMoeda(Number(c.valor_contrato ?? 0))}</td>
                   <td><span className={`${styles.statusPill} ${styles.statusSuspensa}`}><span className={styles.statusDot} />Falta gerar financeiro</span></td>
                 </tr>)}
                 {vendasFiltradas.map((v) => <tr key={`crm-${v.id}`} style={{ cursor: "pointer" }} onClick={() => abrirVenda(v)}>
-                  <td><div className={styles.clientCell}><div className={styles.clientMeta}><div className={styles.clientName}>{v.nome_completo || "Sem nome"}</div><div className={styles.clientCpf}>{v.cpf ? formatarCpf(v.cpf) : "CPF não informado"}</div></div></div></td>
+                  <td><div className={styles.clientCell}><div className={styles.clientMeta}><div className={styles.clientName}>{v.nome_completo || "Sem nome"}</div><div className={styles.clientCpf}>{v.cpf ? formatarCpf(v.cpf) : "CPF não informado"}</div><OrigemResumo registro={v}/></div></div></td>
                   <td>{v.vendedora_responsavel || <Dash />}</td>
                   <td>{v.origem_venda || <Dash />}</td>
                   <td>{formatarMoeda(Number(v.valor_contrato ?? 0))}</td>
@@ -358,11 +368,11 @@ function ClientesOperacionais() {
             </div>}
           </div>
         : view === "list" ? <div className={styles.tableWrap}>
-            <table className={styles.table}>
+            <table className={`${styles.table} ${styles.territorialTable}`}>
               <colgroup><col className={styles.clientCol} /><col className={styles.sellerCol} /><col className={styles.campaignCol} /><col className={styles.bankCol} /><col className={styles.statusCol} /><col className={styles.actionsCol} /></colgroup>
               <thead><tr><th><span className={styles.thSort}>Cliente</span></th><th>Vendedora</th><th>Campanha</th><th>Banco</th><th>Status</th><th className={styles.center}>Ações</th></tr></thead>
               <tbody>{filtradas.map((c) => <tr key={c.id} onClick={() => abrir(c, "profile")}>
-                <td><div className={styles.clientCell}><div className={styles.clientMeta}><div className={styles.clientName}>{c.nome_completo || "Sem nome"}</div><div className={styles.clientCpf}>{c.cpf ? formatarCpf(c.cpf) : "CPF não informado"}</div></div></div></td>
+                <td><div className={styles.clientCell}><div className={styles.clientMeta}><div className={styles.clientName}>{c.nome_completo || "Sem nome"}</div><div className={styles.clientCpf}>{c.cpf ? formatarCpf(c.cpf) : "CPF não informado"}</div><OrigemResumo registro={c}/></div></div></td>
                 <td>{c.consultora || <Dash />}</td>
                 <td>{c.origem_venda || <Dash />}</td>
                 <td>{c.banco ? <span className={styles.bankPill}>{c.banco}</span> : <Dash />}</td>
@@ -373,7 +383,7 @@ function ClientesOperacionais() {
           </div>
         : <div className={styles.gridView}>{filtradas.map((c) => <article key={c.id} className={styles.clientCard} onClick={() => abrir(c, "profile")}>
             <RowMenu cliente={c} />
-            <div className={styles.clientCardTop}><Avatar nome={c.nome_completo} /><div className={styles.clientMeta}><div className={styles.clientName}>{c.nome_completo || "Sem nome"}</div><div className={styles.clientCpf}>{c.cpf ? formatarCpf(c.cpf) : "CPF não informado"}</div></div></div>
+            <div className={styles.clientCardTop}><Avatar nome={c.nome_completo} /><div className={styles.clientMeta}><div className={styles.clientName}>{c.nome_completo || "Sem nome"}</div><div className={styles.clientCpf}>{c.cpf ? formatarCpf(c.cpf) : "CPF não informado"}</div><OrigemResumo registro={c}/></div></div>
             <div className={styles.gridDetails}>
               <div><div className={styles.gridLabel}>Banco</div><div className={styles.gridValue}>{c.banco || "—"}</div></div>
               <div><div className={styles.gridLabel}>Status</div><div className={styles.gridValue}>{STATUS_LABEL[c.status_contrato ?? "ativo"]}</div></div>

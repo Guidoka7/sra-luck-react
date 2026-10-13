@@ -1,3 +1,5 @@
+import { montarTerritorioClientes, type ClienteMapaTerritorial } from "./marketing-clientes";
+import { montarTerritorioVendas, type ClienteTerritorial, type VendaTerritorial } from "./marketing-territorio";
 import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
@@ -279,20 +281,59 @@ export async function adminReports(request: Request, env: Env): Promise<Response
   // The year is the year of the VERIFIED CONTRACT CLOSURE, not client.created_at.
   // Do not infer contract dates or modalities from customer onboarding metadata.
   if (url.pathname === "/api/admin/marketing/vendas-mapa" || url.pathname === "/api/admin/marketing/vendas-relatorio") {
-    const ano = Number(url.searchParams.get("ano"));
-    if (!Number.isInteger(ano) || ano < 2020 || ano > 2100) return json({ erro: "Ano de fechamento inválido." }, 400);
-    if (url.pathname === "/api/admin/marketing/vendas-relatorio") {
-      return json({ source: "sra_luck_operacional", ano, status: "aguardando_integracao", registros: [], atualizadoEm: null });
+    const ano=Number(url.searchParams.get("ano"));
+    if(!Number.isInteger(ano)||ano<2020||ano>2100)return json({erro:"Ano de fechamento inválido."},400);
+    // Camadas independentes: Clientes por data de cadastro; Contratos por data_venda do CRM.
+    // Nunca classificar cadastro como venda ou usar data de cadastro como fechamento.
+    const db=createServiceSupabaseClient(env);
+    if(url.searchParams.get("tipo")==="clientes"){
+      try{
+        const clientes:ClienteMapaTerritorial[]=[];
+        for(let start=0;start<30000;start+=1000){
+          const {data,error}=await db.from("clientes")
+            .select("id,nome_completo,created_at,uf_origem,municipio_ibge,modalidade_venda,ativo")
+            .gte("created_at",`${ano}-01-01T00:00:00Z`)
+            .lt("created_at",`${ano+1}-01-01T00:00:00Z`)
+            .order("id",{ascending:true}).range(start,start+999);
+          if(error)throw error;
+          clientes.push(...(data??[]));
+          if((data??[]).length<1000)break;
+          if(start===29000)throw new Error("Limite de paginação de clientes excedido");
+        }
+        const resultado=montarTerritorioClientes(ano,clientes);
+        return json(url.pathname.endsWith("/vendas-mapa")?resultado.mapa:resultado.relatorio);
+      }catch(e){
+        console.error("Falha no mapeamento de cadastros",e instanceof Error?e.name:"erro");
+        return json({erro:"Não foi possível consultar a localização das clientes."},503);
+      }
     }
-    return json({
-      source: "sra_luck_operacional",
-      ano,
-      status: "aguardando_integracao",
-      atualizadoEm: null,
-      pontos: [],
-      semGeolocalizacao: null,
-      semCanal: null,
-    });
+    // Camada Contratos: negociações importadas com data_venda, sem fallback para clientes.created_at.
+    try{
+      const vendas:VendaTerritorial[]=[];
+      for(let start=0;start<30000;start+=1000){
+       const {data,error}=await db.from("novas_vendas")
+        .select("id,cliente_id,nome_completo,data_venda,tipo_agendamento_crm,modalidade_venda_manual,uf_origem,municipio_ibge")
+        .gte("data_venda",`${ano}-01-01`).lt("data_venda",`${ano+1}-01-01`)
+        .order("id",{ascending:true}).range(start,start+999);
+       if(error)throw error;
+       vendas.push(...(data??[]));
+       if((data??[]).length<1000)break;
+       if(start===29000)throw new Error("Limite de paginação excedido no mapeamento");
+      }
+      const ids=[...new Set(vendas.map(v=>v.cliente_id).filter((id):id is string=>Boolean(id)))];
+      const clientes:ClienteTerritorial[]=[];
+      for(let i=0;i<ids.length;i+=150){
+       const {data,error}=await db.from("clientes")
+        .select("id,uf_origem,municipio_ibge,modalidade_venda").in("id",ids.slice(i,i+150));
+       if(error)throw error;
+       clientes.push(...(data??[]));
+      }
+      const resultado=montarTerritorioVendas(ano,vendas,clientes);
+      return json(url.pathname.endsWith("/vendas-mapa")?{...resultado.mapa,tipoRegistro:"contratos"}:{...resultado.relatorio,tipoRegistro:"contratos"});
+    }catch(e){
+      console.error("Falha ao consultar dados territoriais do CRM",e instanceof Error?e.name:"erro");
+      return json({erro:"Não foi possível consultar os contratos territoriais."},503);
+    }
   }
   const db = createServiceSupabaseClient(env);
 

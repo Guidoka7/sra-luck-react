@@ -26,7 +26,6 @@ import "./styles/admin-refinements.css";
 import "./styles/staff-real.css";
 import { MARK_SRC } from "@/assets/brand";
 import { instalarRecargaDeVersao, moduloDaRota } from "./lib/recargaVersao";
-import { demoRequested } from "./features/marketing/marketing-demo-data";
 
 const AgendaPage = lazy(() => moduloDaRota(() => import("./pages/AgendaPage")).then((m) => ({ default: m.AgendaPage })));
 const StaffPwa = lazy(() => moduloDaRota(() => import("./features/staff/StaffPwa")).then((m) => ({ default: m.StaffPwa })));
@@ -40,7 +39,7 @@ const FinanceiroPage = lazy(() => moduloDaRota(() => import("./app/admin/(painel
 const FinanceiroAvancado = lazy(() => moduloDaRota(() => import("./features/financeiro/AdminFinanceiro")));
 const MarketingExperience = lazy(() => moduloDaRota(() => import("./features/marketing/MarketingExperience")));
 const MarketingMappingSales = lazy(() => moduloDaRota(() => import("./features/marketing/MarketingMappingSales")));
-const DemoOperationsView = lazy(() => moduloDaRota(() => import("./features/marketing/DemoOperationsView")));
+const MarketingPasswordGate = lazy(() => moduloDaRota(() => import("./features/marketing/MarketingPasswordGate")).then(m => ({default:m.MarketingPasswordGate})));
 const RelatoriosPage = lazy(() => moduloDaRota(() => import("./app/admin/(painel)/relatorios/page")));
 const ClubeAdminPage = lazy(() => moduloDaRota(() => import("./app/admin/(painel)/clube/page")));
 
@@ -63,12 +62,7 @@ function AdminRoute({ path }: { path: string }) {
   if (path.startsWith("/admin/parcelas")) return <RedirectTo to="/admin/financeiro/avancado?aba=recebiveis" />;
 
   let conteudo: ReactNode;
-  // Explicit preview-only simulation: never load live production queries on demo routes.
-  if (demoRequested() && (path.startsWith("/admin/visao-geral") || path.startsWith("/admin/financeiro") || path.startsWith("/admin/agenda"))) {
-    const section = path.startsWith("/admin/financeiro") ? "financeiro" : path.startsWith("/admin/agenda") ? "agenda" : "geral";
-    conteudo = <DemoOperationsView section={section} />;
-  }
-  else if (path.startsWith("/admin/visao-geral")) conteudo = <VisaoGeralPage />;
+  if (path.startsWith("/admin/visao-geral")) conteudo = <VisaoGeralPage />;
   else if (path.startsWith("/admin/previsoes")) conteudo = <PrevisoesPage />;
   else if (path.startsWith("/admin/agenda")) conteudo = <AgendaAdminPage />;
   else if (path.startsWith("/admin/clientes")) conteudo = <ClientesPage />;
@@ -86,6 +80,11 @@ function AdminRoute({ path }: { path: string }) {
   else if (path.startsWith("/admin/configuracoes")) conteudo = <AdminWorkspace />;
   else conteudo = <VisaoGeralPage />;
 
+  // Segurança adicional da área executiva: todas as subrotas de Marketing,
+  // inclusive Mapeamento e Previsão, passam pela senha antes de renderizar conteúdo.
+  if(path.startsWith("/admin/marketing"))return <Suspense fallback={<CarregandoRota />}>
+    <MarketingPasswordGate>{conteudo}</MarketingPasswordGate>
+  </Suspense>;
   return <Suspense fallback={<CarregandoRota />}>{conteudo}</Suspense>;
 }
 

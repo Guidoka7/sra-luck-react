@@ -23,4 +23,13 @@ describe("marketing sales map: contract and auditable aggregation",()=>{
    expect(heatIntensity(0,10)).toBe(0);expect(heatIntensity(5,0)).toBe(0);
    expect(heatIntensity(25,100)).toBe(.5);expect(heatIntensity(100,100)).toBe(1);
  });
+ it("agregados apenas por UF não são tratados como municípios inventados",()=>{
+  const ready={...EMPTY_SALES_MAP,status:"pronto",pontos:[city],semCidadePorUf:[{uf:"SP",online:3,presencial:1}]};
+  expect(isSalesMapResponse(ready)).toBe(true);
+  expect(isSalesMapResponse({...ready,semCidadePorUf:[{uf:"XY",online:1,presencial:0}]})).toBe(false);
+  expect(isSalesMapResponse({...ready,semCidadePorUf:[{uf:"SP",online:1,presencial:0},{uf:"SP",online:1,presencial:0}]})).toBe(false);
+  expect(isSalesMapResponse({...ready,semCidadePorUf:[{uf:"SP",online:-1,presencial:0}]})).toBe(false);
+  expect(isSalesMapResponse({...ready,status:"aguardando_integracao",pontos:[]})).toBe(false);
+ });
+
 });
