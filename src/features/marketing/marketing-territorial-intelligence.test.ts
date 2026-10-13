@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe,it,expect } from "vitest";
 import { rankingTerritorialCities } from "./marketing-territorial-intelligence";
 import type { SalesMapPoint } from "./marketing-sales-map-data";
@@ -17,5 +19,17 @@ describe("inteligência territorial com dados autorizados",()=>{
  it("não gera vendas nem cidades ausentes da resposta",()=>{
   expect(rankingTerritorialCities([], "ambos",null)).toEqual([]);
   expect(rankingTerritorialCities(points,"presencial","SP")).toEqual([]);
+ });
+});
+
+describe("Mapa: opções visíveis de camadas",()=>{
+ it("mantém somente Clientes, removendo os botões Contratos, Leads e Investimento",()=>{
+  const code=fs.readFileSync(path.join(process.cwd(),"src/features/marketing/MarketingMappingSales.tsx"),"utf8");
+  const switchMatch=code.match(/className="mk-ti-layer-switch"[\\s\\S]*?<\\/div>/);
+  expect(switchMatch).not.toBeNull();
+  const controls=switchMatch?.[0]??"";
+  expect(controls).toContain('key:"clientes",title:"Clientes"');
+  expect(controls).not.toMatch(/key:"(?:contratos|leads|investimento)"/);
+  expect(code).toContain('layer==="clientes"?"clientes":"contratos"');
  });
 });

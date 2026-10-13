@@ -152,7 +152,7 @@ export default function MarketingMappingSales(){
    </motion.header>
    <div className="mk-geo-command mk-ti-command">
     <div className="mk-ti-layer-switch" role="group" aria-label="Camada de inteligência territorial">
-     {([{key:"clientes",title:"Clientes"},{key:"contratos",title:"Contratos"},{key:"leads",title:"Leads"},{key:"investimento",title:"Investimento"}] as const).map(o=><button type="button" key={o.key} aria-pressed={layer===o.key} className={layer===o.key?"active":""} onClick={()=>chooseLayer(o.key)}>{o.title}</button>)}
+     {([{key:"clientes",title:"Clientes"}] as const).map(o=><button type="button" key={o.key} aria-pressed={layer===o.key} className={layer===o.key?"active":""} onClick={()=>chooseLayer(o.key)}>{o.title}</button>)}
     </div>
     <div className="mk-geo-filters" role="group" aria-label="Filtrar modalidade de contratação">
       <span className="mk-geo-filters-label">MODALIDADE</span>
