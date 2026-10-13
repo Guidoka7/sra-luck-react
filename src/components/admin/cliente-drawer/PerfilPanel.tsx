@@ -11,7 +11,7 @@ import styles from "./ClienteDrawer.module.css";
 import { ADMIN_PERMISSIONS, usePermissaoAdmin } from "@/lib/adminAccess";
 import { ContaAzulVinculo } from "./ContaAzulVinculo";
 import { municipiosDoEstado } from "@/features/marketing/marketing-state-city-data";
-import { chaveLocalizacao, REGIOES_ADMINISTRATIVAS_DF, UFS_BR_CADASTRO } from "@/lib/localizacaoBrasil";
+import { chaveLocalizacao, LOCALIDADES_ORIGEM_DF, localidadeDfParaCampos, REGIOES_ADMINISTRATIVAS_DF, UFS_BR_CADASTRO } from "@/lib/localizacaoBrasil";
 
 type Secao = "personal" | "procedure" | "sale" | "notes";
 
@@ -32,7 +32,8 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
   const [historicoAberto, setHistoricoAberto] = useState(false);
   const municipios = municipiosDoEstado(cad.ufOrigem);
-  const opcoesCidades = municipios.map(m => m.nome);
+  const opcoesCidades = cad.ufOrigem === "DF" ? LOCALIDADES_ORIGEM_DF : municipios.map(m => m.nome);
+  const cidadeExibida = cad.ufOrigem === "DF" ? (cad.regiaoOrigem || cad.cidadeOrigem) : cad.cidadeOrigem;
   useEffect(() => { setHistoricoAberto(false); }, [cad.cliente?.id]);
 
   const hojeIso = new Date().toISOString().slice(0, 10);
@@ -147,22 +148,30 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
               {UFS_BR_CADASTRO.map(([uf,nome]) => <option key={uf} value={uf}>{nome} ({uf})</option>)}
             </select>
           </Field>
-          <Field label="Cidade de origem" id="perfil-cidade">
-            <BuscaSelecaoLocal id="perfil-cidade" value={cad.cidadeOrigem} options={opcoesCidades}
+          <Field label={cad.ufOrigem === "DF" ? "Cidade / Localidade de origem" : "Cidade de origem"} id="perfil-cidade">
+            <BuscaSelecaoLocal id="perfil-cidade" value={cidadeExibida} options={opcoesCidades}
+              selectOnly={cad.ufOrigem === "DF"}
               inputClassName={styles.input} disabled={!cad.ufOrigem}
-              placeholder={cad.ufOrigem ? "Selecione ou digite uma cidade" : "Selecione a UF primeiro"}
+              placeholder={cad.ufOrigem === "DF" ? "Brasília ou uma das 35 regiões" : cad.ufOrigem ? "Selecione ou digite uma cidade" : "Selecione a UF primeiro"}
               onChange={(cidade) => {
+                if (cad.ufOrigem === "DF") {
+                  const escolha = localidadeDfParaCampos(cidade);
+                  if (!escolha) return;
+                  cad.setCidadeOrigem(escolha.cidade);
+                  cad.setMunicipioIbge(escolha.municipioIbge);
+                  cad.setRegiaoOrigem(escolha.regiao);
+                  return;
+                }
                 cad.setCidadeOrigem(cidade);
                 const selecionada = municipios.find(m => chaveLocalizacao(m.nome) === chaveLocalizacao(cidade));
                 cad.setMunicipioIbge(selecionada?.municipioId ?? "");
-                if (cad.ufOrigem === "DF" && chaveLocalizacao(cidade) !== "brasilia") cad.setRegiaoOrigem("");
               }}
             />
           </Field>
           <Field label={cad.ufOrigem === "DF" ? "Região Administrativa" : "Região / Localidade"} id="perfil-regiao">
             {cad.ufOrigem === "DF"
               ? <BuscaSelecaoLocal id="perfil-regiao" value={cad.regiaoOrigem}
-                  options={REGIOES_ADMINISTRATIVAS_DF} inputClassName={styles.input}
+                  options={REGIOES_ADMINISTRATIVAS_DF} selectOnly inputClassName={styles.input}
                   disabled={!cad.cidadeOrigem} placeholder="Selecione ou digite a Região Administrativa"
                   onChange={cad.setRegiaoOrigem} />
               : <input id="perfil-regiao" className={styles.input} value={cad.regiaoOrigem} maxLength={120}

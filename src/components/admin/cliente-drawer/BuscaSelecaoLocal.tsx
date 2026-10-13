@@ -9,6 +9,7 @@ type Props = {
  options:readonly string[];
  placeholder:string;
  disabled?:boolean;
+ selectOnly?:boolean;
  inputClassName:string;
  onChange:(next:string)=>void;
 };
@@ -17,12 +18,13 @@ type Props = {
  * A lista usa um portal porque os cards do drawer têm overflow:hidden.
  * Preserva o input e a paleta existentes e não consulta a rede.
  */
-export function BuscaSelecaoLocal({id,value,options,placeholder,disabled=false,inputClassName,onChange}:Props){
+export function BuscaSelecaoLocal({id,value,options,placeholder,disabled=false,selectOnly=false,inputClassName,onChange}:Props){
  const input=useRef<HTMLInputElement>(null);
  const painel=useRef<HTMLDivElement>(null);
  const listId=useId();
  const [aberto,setAberto]=useState(false);
  const [busca,setBusca]=useState<string|null>(null);
+ const [rascunho,setRascunho]=useState<string|null>(null);
  const [indice,setIndice]=useState(0);
  const [ancora,setAncora]=useState({top:0,left:0,width:200});
  const [escuro,setEscuro]=useState(false);
@@ -40,6 +42,7 @@ export function BuscaSelecaoLocal({id,value,options,placeholder,disabled=false,i
  const abrir=()=>{
   if(disabled)return;
   setBusca("");
+  setRascunho(null);
   setIndice(0);
   posicionar();
   setAberto(true);
@@ -47,6 +50,7 @@ export function BuscaSelecaoLocal({id,value,options,placeholder,disabled=false,i
  const escolher=(opcao:string)=>{
   onChange(opcao);
   setBusca(null);
+  setRascunho(null);
   setIndice(0);
   setAberto(false);
  };
@@ -54,11 +58,11 @@ export function BuscaSelecaoLocal({id,value,options,placeholder,disabled=false,i
   if(!aberto)return;
   const outside=(ev:Event)=>{
    const t=ev.target as Node;
-   if(!input.current?.contains(t)&&!painel.current?.contains(t))setAberto(false);
+   if(!input.current?.contains(t)&&!painel.current?.contains(t)){setAberto(false);setRascunho(null);}
   };
   const focusOut=(ev:FocusEvent)=>{
    const t=ev.target as Node;
-   if(!input.current?.contains(t)&&!painel.current?.contains(t))setAberto(false);
+   if(!input.current?.contains(t)&&!painel.current?.contains(t)){setAberto(false);setRascunho(null);}
   };
   document.addEventListener("pointerdown",outside);
   document.addEventListener("focusin",focusOut);
@@ -81,11 +85,11 @@ export function BuscaSelecaoLocal({id,value,options,placeholder,disabled=false,i
      aria-expanded={aberto} aria-controls={aberto?listId:undefined}
      aria-activedescendant={aberto&&visiveis.length?listId+"-"+indice:undefined}
      className={inputClassName} disabled={disabled} autoComplete="off"
-     maxLength={120} placeholder={placeholder} value={value}
+     maxLength={120} placeholder={placeholder} value={rascunho??value}
      onFocus={abrir} onClick={()=>{if(!aberto)abrir();}}
-     onChange={e=>{setBusca(e.target.value);setIndice(0);setAberto(true);onChange(e.target.value);}}
+     onChange={e=>{setBusca(e.target.value);setIndice(0);setAberto(true);if(selectOnly)setRascunho(e.target.value);else onChange(e.target.value);}}
      onKeyDown={e=>{
-      if(e.key==="Escape"){if(aberto){e.preventDefault();setAberto(false);}return;}
+      if(e.key==="Escape"){if(aberto){e.preventDefault();setAberto(false);setRascunho(null);}return;}
       if(e.key==="ArrowDown"||e.key==="ArrowUp"){
        e.preventDefault();
        if(!aberto){abrir();return;}

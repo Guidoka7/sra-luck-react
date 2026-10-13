@@ -22,3 +22,14 @@ export function chaveLocalizacao(valor: string | null | undefined): string {
  return String(valor ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
   .trim().replace(/\s+/g," ").toLocaleLowerCase("pt-BR");
 }
+
+
+/** No DF, apenas Brasília possui código municipal IBGE; as RAs são localidades. */
+export const LOCALIDADES_ORIGEM_DF: readonly string[] = ["Brasília", ...REGIOES_ADMINISTRATIVAS_DF];
+export function localidadeDfParaCampos(nome: string):
+ {cidade: "Brasília"; regiao: string; municipioIbge: "5300108"} | null {
+ const chave=chaveLocalizacao(nome);
+ if(chave==="brasilia")return {cidade:"Brasília",regiao:"",municipioIbge:"5300108"};
+ const regiao=REGIOES_ADMINISTRATIVAS_DF.find(ra=>chaveLocalizacao(ra)===chave);
+ return regiao?{cidade:"Brasília",regiao,municipioIbge:"5300108"}:null;
+}
