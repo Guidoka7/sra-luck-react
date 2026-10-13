@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { BuscaSelecaoLocal } from "./BuscaSelecaoLocal";
 import { useRegrasApp } from "@/lib/regrasOperacionais";
 import { formatarCpf } from "@/lib/cpf";
 import { dataNascimentoValida, getAppAccessRequirements } from "../../../../worker/app-access";
@@ -31,8 +32,7 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
   const [historicoAberto, setHistoricoAberto] = useState(false);
   const municipios = municipiosDoEstado(cad.ufOrigem);
-  const cidadeSelecionada = municipios.find(m => chaveLocalizacao(m.nome) === chaveLocalizacao(cad.cidadeOrigem));
-  const opcoesCidades = cad.cidadeOrigem && !cidadeSelecionada ? [{municipioId:"",nome:cad.cidadeOrigem,uf:cad.ufOrigem},...municipios] : municipios;
+  const opcoesCidades = municipios.map(m => m.nome);
   useEffect(() => { setHistoricoAberto(false); }, [cad.cliente?.id]);
 
   const hojeIso = new Date().toISOString().slice(0, 10);
@@ -148,24 +148,26 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
             </select>
           </Field>
           <Field label="Cidade de origem" id="perfil-cidade">
-            <input id="perfil-cidade" className={styles.input} list="perfil-cidades" value={cad.cidadeOrigem}
-              disabled={!cad.ufOrigem} autoComplete="off" maxLength={120}
-              onChange={(e) => { const cidade=e.target.value; cad.setCidadeOrigem(cidade);
-                const selecionada=municipios.find(m=>chaveLocalizacao(m.nome)===chaveLocalizacao(cidade));
+            <BuscaSelecaoLocal id="perfil-cidade" value={cad.cidadeOrigem} options={opcoesCidades}
+              inputClassName={styles.input} disabled={!cad.ufOrigem}
+              placeholder={cad.ufOrigem ? "Selecione ou digite uma cidade" : "Selecione a UF primeiro"}
+              onChange={(cidade) => {
+                cad.setCidadeOrigem(cidade);
+                const selecionada = municipios.find(m => chaveLocalizacao(m.nome) === chaveLocalizacao(cidade));
                 cad.setMunicipioIbge(selecionada?.municipioId ?? "");
-                if(cad.ufOrigem==="DF" && chaveLocalizacao(cidade)!=="brasilia")cad.setRegiaoOrigem("");
-              }} placeholder={cad.ufOrigem?"Digite e selecione a cidade":"Selecione a UF primeiro"} />
-            <datalist id="perfil-cidades">{opcoesCidades.map(m=><option key={m.municipioId||m.nome} value={m.nome}/>)}</datalist>
+                if (cad.ufOrigem === "DF" && chaveLocalizacao(cidade) !== "brasilia") cad.setRegiaoOrigem("");
+              }}
+            />
           </Field>
-          <Field label={cad.ufOrigem==="DF"?"Região Administrativa":"Região / Localidade"} id="perfil-regiao">
-            {cad.ufOrigem==="DF"
-              ? <><input id="perfil-regiao" className={styles.input} list="perfil-regioes-df" maxLength={120}
-                  value={cad.regiaoOrigem} disabled={!cad.cidadeOrigem} onChange={e=>cad.setRegiaoOrigem(e.target.value)}
-                  placeholder="Digite e selecione a Região Administrativa"/>
-                  <datalist id="perfil-regioes-df">{REGIOES_ADMINISTRATIVAS_DF.map(r=><option key={r} value={r}/>)}</datalist></>
+          <Field label={cad.ufOrigem === "DF" ? "Região Administrativa" : "Região / Localidade"} id="perfil-regiao">
+            {cad.ufOrigem === "DF"
+              ? <BuscaSelecaoLocal id="perfil-regiao" value={cad.regiaoOrigem}
+                  options={REGIOES_ADMINISTRATIVAS_DF} inputClassName={styles.input}
+                  disabled={!cad.cidadeOrigem} placeholder="Selecione ou digite a Região Administrativa"
+                  onChange={cad.setRegiaoOrigem} />
               : <input id="perfil-regiao" className={styles.input} value={cad.regiaoOrigem} maxLength={120}
-                  disabled={!cad.cidadeOrigem} onChange={e=>cad.setRegiaoOrigem(e.target.value)}
-                  placeholder="Bairro, distrito ou localidade (opcional)"/>}
+                  disabled={!cad.cidadeOrigem} onChange={e => cad.setRegiaoOrigem(e.target.value)}
+                  placeholder="Bairro, distrito ou localidade (opcional)" />}
           </Field>
           <Field label="Atendimento da venda" id="perfil-modalidade">
             <select id="perfil-modalidade" className={styles.input} value={cad.modalidadeVenda} onChange={(e) => cad.setModalidadeVenda(e.target.value)}>
