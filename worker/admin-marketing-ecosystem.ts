@@ -35,11 +35,13 @@ export async function paginarMarketing<T>(
   }
   throw new Error("LIMITE_MARKETING_EXCEDIDO_SEM_PAGINACAO_TOTAL");
 }
-type ClienteMin={cidade_origem?:string|null;uf_origem?:string|null;municipio_ibge?:string|null;modalidade_venda?:string|null;valor_contrato?:number|null;status_contrato?:string|null;ativo?:boolean|null};
+type ClienteMin={id?:string;regiao_origem?:string|null;cidade_origem?:string|null;uf_origem?:string|null;municipio_ibge?:string|null;modalidade_venda?:string|null;valor_contrato?:number|null;status_contrato?:string|null;ativo?:boolean|null};
 export function agruparLocalizacao(clientes:ClienteMin[],opts:{somenteComCarta?:boolean;incluirCancelados?:boolean}={}) {
- const pontos=new Map<string,{uf:string;cidade:string;municipioIbge:string|null;clientes:number;online:number;presencial:number;semModalidade:number}>();
+ const pontos=new Map<string,{uf:string;cidade:string;regiao:string|null;municipioIbge:string|null;clientes:number;online:number;presencial:number;semModalidade:number}>();
+ const vistos=new Set<string>();
  let comLocalizacao=0,semLocalizacao=0,semCarta=0,semContrato=0;
  for(const c of clientes){
+  if(c.id){if(vistos.has(c.id))continue;vistos.add(c.id);}
   if(!opts.incluirCancelados&&(c.ativo===false||c.status_contrato==="cancelado")){semContrato++;continue;}
   // Carta com valor de cadastro não é prova de venda fechada; o nome da métrica é explícito.
   if(opts.somenteComCarta!==false&&(!Number.isFinite(Number(c.valor_contrato))||Number(c.valor_contrato)<=0)){semCarta++;continue;}
@@ -49,7 +51,9 @@ export function agruparLocalizacao(clientes:ClienteMin[],opts:{somenteComCarta?:
   comLocalizacao++;
   const ibge=/^\d{7}$/.test(String(c.municipio_ibge||""))?String(c.municipio_ibge):null;
   const key=`${uf}:${cidade.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()}`;
-  const atual=pontos.get(key)||{uf,cidade,municipioIbge:ibge,clientes:0,online:0,presencial:0,semModalidade:0};
+  const atual=pontos.get(key)||{uf,cidade,regiao:null,municipioIbge:ibge,clientes:0,online:0,presencial:0,semModalidade:0};
+  const regiao=String(c.regiao_origem||"").trim().replace(/\\s+/g," ");
+  if(regiao && !atual.regiao) atual.regiao=regiao;
   // Se a mesma cidade vier com códigos IBGE divergentes, não escolher um arbitrariamente.
   if(atual.municipioIbge!==ibge) atual.municipioIbge=null;
   atual.clientes++;
@@ -76,7 +80,7 @@ export async function carregarClientesComVendaGanha(db:Db,ano:number){
  // Busca em blocos limitados; nenhuma coluna pessoal é selecionada.
  for(let i=0;i<ids.length;i+=150){
   const {data,error}=await db.from("clientes")
-   .select("id,uf_origem,cidade_origem,municipio_ibge,modalidade_venda,valor_contrato,status_contrato,ativo")
+   .select("id,uf_origem,cidade_origem,regiao_origem,municipio_ibge,modalidade_venda,valor_contrato,status_contrato,ativo")
    .in("id",ids.slice(i,i+150));
   if(error)throw new Error("VINCULO_CLIENTE_GANHO_INDISPONIVEL");
   clientes.push(...((data||[]) as ClienteMin[]));
@@ -121,7 +125,7 @@ export async function marketingEcossistemaApi(request:Request,env:Env):Promise<R
    if(tipo==="clientes"){
     // Cadastro é uma métrica independente de negócios ganhos: não misturar.
     const rows=await paginarMarketing<ClienteMin>(db,"clientes",
-      "id,uf_origem,cidade_origem,municipio_ibge,modalidade_venda,valor_contrato,status_contrato,ativo,created_at",
+      "id,uf_origem,cidade_origem,regiao_origem,municipio_ibge,modalidade_venda,valor_contrato,status_contrato,ativo,created_at",
       ano,"created_at");
     const resultado=agruparLocalizacao(rows,{somenteComCarta:false,incluirCancelados:true});
     return json({pontos:resultado.pontos,ano,disponivel:resultado.pontos.length>0,
