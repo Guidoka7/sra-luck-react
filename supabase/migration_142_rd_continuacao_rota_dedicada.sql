@@ -10,6 +10,8 @@ DECLARE
   v_progresso jsonb;
 BEGIN
   PERFORM sra_internal.scheduler_check();
+  -- Preserve a retentativa de webhooks existente no cron de 15 min.
+  PERFORM public.integracoes_disparar_fila_rd();
   IF NOT COALESCE((
       SELECT (config->>'ativo')::boolean FROM public.integracoes_config
       WHERE provedor='rd_station' AND funcao='importacao'),false)
