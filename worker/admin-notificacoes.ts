@@ -303,7 +303,7 @@ async function executarVencimentos(env: Env, db: Db) {
       .eq("tipo", "parcela_vencer").eq("is_active", true)
       .order("dias_referencia", { ascending: true }).order("updated_at", { ascending: false }),
     db.from("boletos")
-      .select("id,cliente_id,numero_parcela,total_parcelas,valor,status,suspensa,data_vencimento,clientes(nome_completo,status_contrato,ativo)")
+      .select("id,cliente_id,numero_parcela,total_parcelas,valor,status,suspensa,data_vencimento,clientes(nome_completo,status_contrato,ativo),ciclos_parcelamento!inner(ativo)")
       .gte("data_vencimento", hoje).lte("data_vencimento", limite).eq("status", "nao_pago"),
   ]);
   if (templatesError) throw new Error(templatesError.message);
@@ -313,7 +313,7 @@ async function executarVencimentos(env: Env, db: Db) {
   const config = await carregarConfig(db);
   const comAtraso = new Set<string>();
   if (config.atraso_habilitado) {
-    const { data: vencidas, error: vencidasError } = await db.from("boletos").select("cliente_id").lt("data_vencimento", hoje).eq("status", "nao_pago");
+    const { data: vencidas, error: vencidasError } = await db.from("boletos").select("cliente_id,ciclos_parcelamento!inner(ativo)").eq("ciclos_parcelamento.ativo",true).lt("data_vencimento", hoje).eq("status", "nao_pago");
     if (vencidasError) throw new Error(vencidasError.message);
     for (const v of vencidas ?? []) comAtraso.add(String((v as any).cliente_id));
   }
@@ -379,7 +379,7 @@ async function executarAtrasos(env: Env, db: Db, forcar = false) {
       .eq("tipo", "parcela_atrasada").eq("is_active", true)
       .order("dias_referencia", { ascending: true }).order("updated_at", { ascending: false }),
     db.from("boletos")
-      .select("id,cliente_id,numero_parcela,total_parcelas,valor,status,suspensa,data_vencimento,clientes(nome_completo,status_contrato,ativo)")
+      .select("id,cliente_id,numero_parcela,total_parcelas,valor,status,suspensa,data_vencimento,clientes(nome_completo,status_contrato,ativo),ciclos_parcelamento!inner(ativo)")
       .lt("data_vencimento", hoje).eq("status", "nao_pago"),
   ]);
   if (templatesError) throw new Error(templatesError.message);
@@ -535,8 +535,8 @@ export async function adminNotificacoes(request: Request, env: Env): Promise<Res
         db.from("notificacao_templates").select("*").in("tipo", ["parcela_vencer", "parcela_atrasada"]).order("tipo").order("dias_referencia"),
         db.from("notificacao_logs").select("id,cliente_id,tipo,titulo,corpo,status,erro_mensagem,push_enviadas,push_falhas,push_status,created_at,clientes(nome_completo)").order("created_at", { ascending: false }).limit(200),
         db.from("clientes").select("id,nome_completo,telefone,ativo").eq("ativo", true).order("nome_completo"),
-        db.from("boletos").select("id", { count: "exact", head: true }).lt("data_vencimento", hojeSaoPaulo()).eq("status", "nao_pago"),
-        db.from("boletos").select("id", { count: "exact", head: true }).gte("data_vencimento", hojeSaoPaulo()).lte("data_vencimento", adicionarDiasCivil(hojeSaoPaulo(), 2)).eq("status", "nao_pago"),
+        db.from("boletos").select("id,ciclos_parcelamento!inner(ativo)", { count: "exact", head: true }).eq("ciclos_parcelamento.ativo",true).lt("data_vencimento", hojeSaoPaulo()).eq("status", "nao_pago"),
+        db.from("boletos").select("id,ciclos_parcelamento!inner(ativo)", { count: "exact", head: true }).eq("ciclos_parcelamento.ativo",true).gte("data_vencimento", hojeSaoPaulo()).lte("data_vencimento", adicionarDiasCivil(hojeSaoPaulo(), 2)).eq("status", "nao_pago"),
         db.from("web_push_subscriptions").select("id", { count: "exact", head: true }),
         db.from("notificacao_eventos").select("*").order("categoria").order("chave"),
       ]);
