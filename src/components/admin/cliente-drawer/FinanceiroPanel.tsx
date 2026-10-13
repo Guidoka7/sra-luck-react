@@ -223,7 +223,7 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
       </article>
     </>}
 
-    {completo && <div className={styles.financePair}>
+    {completo && <div className={styles.stack}>
       <article className={`${styles.card} ${styles.financeCard}`}>
         <div className={styles.cardHead}>
           <div role="heading" aria-level={3} className={styles.cardTitle}><DrawerIcon name="document" aria-hidden="true" />{total ? "Plano financeiro" : "Criar financeiro"}</div>
@@ -277,18 +277,7 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
         </div>}</div>
       </article>
 
-      <article className={`${styles.card} ${styles.financeCard}`}>
-        <div className={styles.cardHead}><div role="heading" aria-level={3} className={styles.cardTitle}><DrawerIcon name="card" aria-hidden="true" />Forma de pagamento</div></div>
-        <div className={styles.cardBody}>
-          <div className={styles.finInfo}>
-            <Info label="Método" value={cad.cliente?.forma_pagamento_plano ?? ""} />
-            <Info label="Instituição" value={cad.cliente?.instituicao_pagamento ?? cad.cliente?.banco ?? ""} />
-            <Info label="Dia de cobrança" value={cad.cliente?.dia_cobranca ? `Todo dia ${cad.cliente.dia_cobranca}` : ""} />
-            <div><span className={styles.label}>Status</span><div className={styles.value}><span className={`${styles.finBadge} ${cad.cliente?.status_plano === "Suspensa" ? styles.suspended : styles.active}`}>{cad.cliente?.status_plano ?? "Ativa"}</span></div></div>
-          </div>
-          <p className={styles.readOnlyNote}>Dados do contrato de cobrança (somente leitura). A instituição de cada carnê é registrada abaixo.</p>
-        </div>
-      </article>
+
     </div>}
 
     <article className={`${styles.card} ${styles.financeCard}`}>

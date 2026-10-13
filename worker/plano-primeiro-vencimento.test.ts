@@ -108,3 +108,20 @@ describe("novo parcelamento soma as novas às parcelas pagas, sem substituir o t
   expect(apiSource).toContain("quantidade_anterior: totalAnterior");
  });
 });
+
+describe("layout financeiro sem cartão redundante",()=>{
+ it("mantém Plano financeiro em largura total, sem card Forma de pagamento",()=>{
+  const inicio=panel.indexOf("{completo && <div className={styles.stack}>");
+  const fim=panel.indexOf("<DrawerIcon name=\"document\" aria-hidden=\"true\" />Parcelas");
+  expect(inicio).toBeGreaterThan(-1);
+  const secao=panel.slice(inicio,fim);
+  expect(secao).toContain("Plano financeiro");
+  expect(secao).toContain("Parcelamento atualizado");
+  expect(secao).not.toContain("Forma de pagamento");
+  expect(secao).not.toContain('label="Método"');
+  expect(secao).not.toContain('label="Dia de cobrança"');
+  expect(secao).not.toContain("Dados do contrato de cobrança (somente leitura)");
+  expect(panel).toContain("Carnês e importações");
+  expect(panel).toContain('label="Instituição" id="carne-inst"');
+ });
+});
