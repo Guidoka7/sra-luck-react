@@ -58,19 +58,19 @@ describe("primeiro vencimento em aberto - contrato existente",()=>{
 
 import {simularNovoParcelamento,resumoParcelamento} from "../src/lib/financeiro/resumoParcelamento";
 import type {Boleto,LogAlteracao} from "../src/types/database";
-describe("novo parcelamento soma as novas às parcelas pagas, sem substituir o total",()=>{
+describe("renegociação inicia um novo contrato sem somar parcelas antigas",()=>{
  const boleto=(n:number,status:Boleto["status"],valor=706.66):Boleto=>({
   id:"b"+n,cliente_id:"qa",numero_parcela:n,total_parcelas:60,valor,data_vencimento:"2026-08-30",status,
   comprovante_url:null,boleto_url:null,data_pagamento:null,observacoes:null,created_at:"2026-01-01",updated_at:"2026-01-01"
  });
- it("dez pagas + sessenta novas = setenta totais",()=>{
+ it("dez antigas pagas e novo 60x gera contrato 60x",()=>{
   const b=Array.from({length:60},(_,i)=>boleto(i+1,i<10?"pago":"nao_pago"));
-  expect(simularNovoParcelamento(b,60)).toEqual({protegidas:10,total:70});
+  expect(simularNovoParcelamento(b,60)).toEqual({pagasHistoricas:10,novoTotal:60,primeiraParcela:"1/60",ultimaParcela:"60/60"});
  });
- it("preserva conferência no total e rejeita mais de 240",()=>{
+ it("mantém conferência no histórico e limita somente o novo contrato",()=>{
   const b=[boleto(1,"pago"),boleto(2,"pendente_confirmacao")];
-  expect(simularNovoParcelamento(b,60)).toEqual({protegidas:2,total:62});
-  expect(simularNovoParcelamento(b,239)).toBeNull();
+  expect(simularNovoParcelamento(b,60)).toEqual({pagasHistoricas:2,novoTotal:60,primeiraParcela:"1/60",ultimaParcela:"60/60"});
+  expect(simularNovoParcelamento(b,241)).toBeNull();
  });
  it("mostra valor atualizado da primeira em aberto, sem reaproveitar valor pago",()=>{
   const b=[boleto(1,"pago",883.33),boleto(2,"nao_pago",609.24)];
@@ -97,14 +97,18 @@ describe("novo parcelamento soma as novas às parcelas pagas, sem substituir o t
   expect(block).not.toContain('<Info label="Valor da parcela"');
   expect(block).toContain("Parcelamento atualizado");
   expect(code).toContain("gerarOuAjustarParcelas(quantidadeNova)");
+  expect(code).toContain("Novo contrato (total de parcelas)");
  });
- it("RPC soma dentro da transação e valida intervalo, sem depender da tela",()=>{
+ it("RPC antiga soma, mas a API recusa essa entrada e nunca repassa nova soma",()=>{
   const sqlSource=fs.readFileSync(path.join(process.cwd(),"supabase/migration_146_plano_primeira_parcela_em_aberto.sql"),"utf8");
   expect(sqlSource).toContain("v_quantidade_efetiva := v_protegidas + p_parcelas_em_aberto");
   expect(sqlSource).toContain("perform 1 from public.boletos");
   expect(sqlSource).toContain("v_quantidade_efetiva < v_max_protegida");
   const apiSource=fs.readFileSync(path.join(process.cwd(),"worker/admin-parcelas.ts"),"utf8");
-  expect(apiSource).toContain("p_parcelas_em_aberto: novoParcelamento");
+  expect(apiSource).toContain("if (informouNovoParcelamento) {");
+  expect(apiSource).toContain("p_parcelas_em_aberto: null");
+  expect(apiSource).toContain("if (solicitouRenegociacao) {");
+  expect(apiSource).toContain("Alterar a quantidade com parcelas pagas exige criar uma nova versão");
   expect(apiSource).toContain("quantidade_anterior: totalAnterior");
  });
 });

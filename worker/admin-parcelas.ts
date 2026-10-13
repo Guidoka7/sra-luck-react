@@ -99,9 +99,16 @@ async function salvarPlanoDoDrawer(
   const body = await lerBody(request);
   const quantidade = inteiro(body.quantidadeParcelas ?? body.totalParcelas ?? body.quantidade);
   const informouNovoParcelamento = Object.prototype.hasOwnProperty.call(body,"novoParcelamento");
-  const novoParcelamento = informouNovoParcelamento ? inteiro(body.novoParcelamento) : null;
-  if (informouNovoParcelamento && (!novoParcelamento || novoParcelamento < 1 || novoParcelamento > 240)) {
-    return json({ erro: "Informe entre 1 e 240 novas parcelas em aberto." }, 400);
+  // Clientes de versões anteriores ainda enviam "novoParcelamento". Esse campo
+  // somava parcelas pagas à nova quantidade e gerou contratos incorretos.
+  // Não aceitar mais esse payload nem recorrer à RPC v2 com a soma.
+  if (informouNovoParcelamento) {
+    return json({ erro: "Este formato antigo de parcelamento foi bloqueado para proteger seus pagamentos. Atualize a página. Nenhuma parcela foi alterada." }, 409);
+  }
+  const solicitouRenegociacao = Object.prototype.hasOwnProperty.call(body, "renegociarParaParcelas");
+  const renegociarParaParcelas = solicitouRenegociacao ? inteiro(body.renegociarParaParcelas) : null;
+  if (solicitouRenegociacao && (!renegociarParaParcelas || renegociarParaParcelas < 1 || renegociarParaParcelas > 240)) {
+    return json({ erro: "O novo contrato deve ter de 1 a 240 parcelas." }, 400);
   }
   if (!quantidade || quantidade < 1 || quantidade > 240) {
     return json({ erro: "Informe uma quantidade de parcelas entre 1 e 240." }, 400);
@@ -133,10 +140,17 @@ async function salvarPlanoDoDrawer(
   if (!clienteAtual) return json({ erro: "Cliente não encontrada." }, 404);
 
   const jaTinhaPlano = Boolean(existentes?.length);
-  if (informouNovoParcelamento && !jaTinhaPlano) {
-    return json({ erro: "Novo parcelamento só pode ser configurado em um plano existente." }, 400);
-  }
   const totalAnterior = Number(existentes?.[0]?.total_parcelas ?? existentes?.length ?? quantidade);
+  const pagasOuConferencia = (existentes ?? []).filter(p => p.status === "pago" || p.status === "pendente_confirmacao").length;
+  if (solicitouRenegociacao) {
+    // O novo contrato requer ciclos distintos, arquivo histórico e conciliação
+    // de comprovantes/recebimentos; nunca reutilizar a RPC de reajuste v2.
+    // Nenhuma escrita ocorre antes deste retorno.
+    return json({ erro: "Renegociação em novo contrato ainda não homologada. O novo plano deverá iniciar em 1/" + renegociarParaParcelas + " e preservar os pagamentos antigos no histórico. Nenhuma parcela foi alterada." }, 409);
+  }
+  if (jaTinhaPlano && quantidade !== totalAnterior && pagasOuConferencia > 0) {
+    return json({ erro: "Alterar a quantidade com parcelas pagas exige criar uma nova versão do contrato. Nenhuma parcela foi alterada." }, 409);
+  }
   const cartaEfetiva = valorContrato ?? numeroPositivo(clienteAtual.valor_contrato);
   if (!cartaEfetiva) return json({ erro: "Informe a carta de crédito antes de criar o financeiro." }, 400);
   if (!jaTinhaPlano && !primeiroVencimento) {
@@ -144,7 +158,7 @@ async function salvarPlanoDoDrawer(
   }
 
   const reagendar = jaTinhaPlano && primeiroVencimento !== null;
-  const usarV2 = reagendar || (jaTinhaPlano && novoParcelamento !== null);
+  const usarV2 = reagendar;
   if (reagendar && body.recalcularAbertas === false) {
     return json({ erro: "Ao mudar a data, recalcule as parcelas em aberto." }, 400);
   }
@@ -165,7 +179,7 @@ async function salvarPlanoDoDrawer(
   const { data, error } = usarV2
     ? await db.rpc("salvar_plano_financeiro_cliente_v2", {
         ...parametros, p_valor_contrato: valorContrato,
-        p_parcelas_em_aberto: novoParcelamento,
+        p_parcelas_em_aberto: null,
       })
     : await db.rpc("salvar_plano_financeiro_cliente", parametros);
 
@@ -193,7 +207,7 @@ async function salvarPlanoDoDrawer(
       quantidade_parcelas: totalFinal,
       quantidade_anterior: totalAnterior,
       parcelas_preservadas: protegidasFinais,
-      novo_parcelamento: novoParcelamento ?? null,
+      renegociacao_versionada: false,
       valor_parcela: valorParcela,
       primeiro_vencimento: primeiroVencimento,
       aplicacao_data: reagendar ? 'primeira_em_aberto' : 'primeira_do_plano',
@@ -207,7 +221,7 @@ async function salvarPlanoDoDrawer(
     sucesso: true,
     boletos,
     parcelas: boletos,
-    plano: { valorContrato: cartaEfetiva, quantidadeParcelas: totalFinal, parcelasPreservadas: protegidasFinais, novoParcelamento, valorParcela, primeiroVencimento, taxaPercentual: taxa },
+    plano: { valorContrato: cartaEfetiva, quantidadeParcelas: totalFinal, parcelasPreservadas: protegidasFinais, valorParcela, primeiroVencimento, taxaPercentual: taxa },
   });
 }
 

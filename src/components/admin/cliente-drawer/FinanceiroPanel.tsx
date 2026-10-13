@@ -54,8 +54,7 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
   const pctValor = totalPlano > 0 ? Math.min(100, (totalPago / totalPlano) * 100) : 0;
   const total = boletos.length;
   const resumo = useMemo(() => resumoParcelamento(boletos,cad.historico),[boletos,cad.historico]);
-  const parcelasEmAberto = boletos.filter(b=>b.status!=="pago"&&b.status!=="pendente_confirmacao").length;
-  const quantidadeNova = novoParcelamento ?? parcelasEmAberto;
+  const quantidadeNova = novoParcelamento ?? resumo.totalAtual;
   const previa = simularNovoParcelamento(boletos,quantidadeNova);
   const progresso = total > 0 ? (pagos.length / total) * 100 : 0;
   const faltam = Math.max(0, cad.metaParcelas - cad.pagas);
@@ -72,12 +71,12 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
 
   async function salvarPlano() {
     if (!editandoPlano && boletos.length) return;
-    if (boletos.length && quantidadeNova !== parcelasEmAberto) {
-      if (!previa) { toast.error("Parcelas preservadas e novo parcelamento não podem ultrapassar 240."); return; }
+    if (boletos.length && quantidadeNova !== resumo.totalAtual) {
+      if (!previa) { toast.error("Escolha um novo contrato de 1 a 240 parcelas."); return; }
       setModal({ tipo: "ajuste" });
       return;
     }
-    const sucesso = await cad.gerarOuAjustarParcelas(boletos.length ? quantidadeNova : undefined);
+    const sucesso = await cad.gerarOuAjustarParcelas(boletos.length && quantidadeNova !== resumo.totalAtual ? quantidadeNova : undefined);
     if (!sucesso) return;
     setNovoParcelamento(null);
     cad.setVencimento("");
@@ -229,19 +228,19 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
           <div role="heading" aria-level={3} className={styles.cardTitle}><DrawerIcon name="document" aria-hidden="true" />{total ? "Plano financeiro" : "Criar financeiro"}</div>
           {total > 0 && (editandoPlano
             ? <button className={styles.cancel} type="button" onClick={() => { setEditandoPlano(false); setNovoParcelamento(null); void cad.carregarBoletos(); }}>Cancelar</button>
-            : <button className={styles.edit} type="button" onClick={() => { setNovoParcelamento(parcelasEmAberto); setEditandoPlano(true); }}><DrawerIcon name="edit" aria-hidden="true" /> Editar</button>)}
+            : <button className={styles.edit} type="button" onClick={() => { setNovoParcelamento(resumo.totalAtual); setEditandoPlano(true); }}><DrawerIcon name="edit" aria-hidden="true" /> Editar</button>)}
         </div>
         <div className={styles.cardBody}>{editandoPlano || total === 0 ? <div className={styles.formGrid}>
           <Field label="Carta de crédito" id="fin-carta"><input id="fin-carta" className={styles.input} inputMode="decimal" value={cad.carta} onChange={(e) => cad.atualizarCarta(e.target.value)} /></Field>
           <Field label="Taxa administrativa (%)" id="fin-taxa"><input id="fin-taxa" className={styles.input} inputMode="decimal" value={cad.taxa} onChange={(e) => cad.atualizarTaxa(e.target.value)} /></Field>
-          <Field label={total ? "Novo parcelamento (em aberto)" : "Nº de parcelas"} id="fin-qtd">
+          <Field label={total ? "Novo contrato (total de parcelas)" : "Nº de parcelas"} id="fin-qtd">
             {total
               ? <select id="fin-qtd" className={styles.input} value={String(quantidadeNova)}
                   onChange={e=>setNovoParcelamento(Number(e.target.value))}>
-                  {[...new Set([parcelasEmAberto,...QUANTIDADE_PARCELAS_OPCOES])]
-                    .filter(q=>q>0&&q+resumo.protegidas<=240)
+                  {[...new Set([resumo.totalAtual,...QUANTIDADE_PARCELAS_OPCOES])]
+                    .filter(q=>q>0&&q<=240)
                     .sort((a,b)=>a-b)
-                    .map(q=><option key={q} value={q}>{q}x em aberto</option>)}
+                    .map(q=><option key={q} value={q}>{q}x (novo contrato)</option>)}
                 </select>
               : <select id="fin-qtd" className={styles.input} value={String(cad.quantidade)}
                   onChange={e=>cad.atualizarQuantidade(e.target.value)}>
@@ -251,8 +250,8 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
           <Field label={total ? "Valor atualizado da parcela" : "Valor da parcela"} id="fin-parc"><input id="fin-parc" className={styles.input} inputMode="decimal" value={cad.parcela} onChange={(e) => cad.atualizarParcela(e.target.value)} /></Field>
           <Field label={total ? "Vencimento da primeira parcela em aberto (opcional)" : "1º vencimento"} id="fin-venc" wide><input id="fin-venc" className={styles.input} type="date" value={cad.vencimento} onChange={(e) => cad.setVencimento(e.target.value)} /></Field>
           <p className={`${styles.muted} ${styles.span2}`} style={{ margin: 0 }}>
-            {total && previa ? `${previa.protegidas} parcelas pagas/em conferência + ${quantidadeNova} novas = ${previa.total} no total. ` : ""}
-            {total ? "O novo parcelamento não desconta parcelas pagas. " : ""}
+            {total && previa ? `Novo contrato: ${previa.primeiraParcela} até ${previa.ultimaParcela}. ${previa.pagasHistoricas} parcelas antigas pagas/em conferência ficam no histórico. ` : ""}
+            {total ? "Valores pagos no plano antigo devem ser abatidos do saldo renegociado, sem somar parcelas à nova quantidade. " : ""}
             {total ? "A nova data começa na primeira em aberto; histórico e comprovantes são preservados." : "O primeiro vencimento inicia o plano financeiro."}
           </p>
           <div className={styles.span2}><button type="button" className={`${styles.modalBtn} ${styles.primary}`} style={{ width: "100%" }} disabled={cad.salvandoFin} onClick={() => void salvarPlano()} aria-busy={cad.salvandoFin}>{cad.salvandoFin ? "Salvando..." : total ? "Salvar ajuste do plano" : "Criar financeiro"}</button></div>
@@ -269,8 +268,8 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
               <Info label="Próxima parcela" value={resumo.proxima ? `${resumo.proxima.numero_parcela}/${resumo.totalAtual} · ${formatDate(resumo.proxima.data_vencimento)}` : "Todas pagas"} />
               <Info label="Valor atualizado da parcela" value={resumo.valorAtualizado!=null ? formatCurrency(resumo.valorAtualizado) : "—"} />
               <div className={styles.finChangeWide}>
-                <Info label="Novo parcelamento" value={`${resumo.novoParcelamento} parcelas em aberto`} />
-                <span className={styles.finChangeFoot}>${resumo.protegidas} pagas/em conferência + ${resumo.novoParcelamento} em aberto = ${resumo.totalAtual} no total</span>
+                <Info label="Parcelamento registrado" value={`${resumo.totalAtual} parcelas no contrato atual`} />
+                <span className={styles.finChangeFoot}>{resumo.ajusteLegadoComSoma ? "Ajuste legado com soma indevida: requer conciliação antes da renegociação." : "O histórico de pagamentos permanece disponível separadamente."}</span>
               </div>
             </div>
           </section>}
@@ -468,7 +467,7 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
     </Shell>}
 
     {modal?.tipo === "ajuste" && <Shell titulo="Confirmar novo parcelamento" onClose={() => !cad.salvandoFin && setModal(null)}>
-      <div className={styles.warning}>O novo parcelamento terá <strong>{quantidadeNova} parcelas em aberto</strong>, além das {resumo.protegidas} pagas/em conferência, totalizando <strong>{previa?.total ?? "—"} parcelas</strong>. Datas de pagamentos anteriores serão preservadas.</div>
+      <div className={styles.warning}>O novo contrato terá <strong>{quantidadeNova} parcelas, de 1/{quantidadeNova} a {quantidadeNova}/{quantidadeNova}</strong>. As {resumo.protegidas} parcelas já pagas/em conferência permanecem apenas no histórico; os pagamentos devem abater o saldo renegociado. O sistema bloqueará a operação até a homologação da versão financeira.</div>
       <div className={styles.modalActions}><button className={`${styles.modalBtn} ${styles.secondary}`} type="button" onClick={() => setModal(null)}>Cancelar</button><button className={`${styles.modalBtn} ${styles.primary}`} type="button" disabled={cad.salvandoFin} onClick={async () => { const sucesso=await cad.gerarOuAjustarParcelas(quantidadeNova); if(!sucesso)return; setNovoParcelamento(null); cad.setVencimento(""); setModal(null); setEditandoPlano(false); }}>{cad.salvandoFin ? "Salvando..." : "Confirmar novo parcelamento"}</button></div>
     </Shell>}
   </div>;
