@@ -17,7 +17,7 @@ describe("Lista Clientes: localização e modalidade sem desorganizar a tabela",
  it("mostra localização e modalidade em leitura abaixo do nome tanto na lista quanto no CRM",()=>{
   expect(page).toContain("function OrigemResumo");
   expect((page.match(/<OrigemResumo registro=/g)||[])).toHaveLength(4);
-  expect(page).toContain("modalidadeVendaCrm(registro.tipo_venda)");
+  expect(page).toContain("modalidadeVendaCrm(registro.tipo_agendamento_crm)");
   expect(page).toContain("cidade||\"—\"");
  });
  it("toda edição acontece no perfil e não por botão ou modal da tabela",()=>{
