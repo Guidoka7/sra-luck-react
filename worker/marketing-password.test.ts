@@ -6,9 +6,9 @@ const read=(p:string)=>fs.readFileSync(path.join(root,p),"utf8");
 describe("Marketing senha compartilhada",()=>{
  it("cobre Previsão Anual, Mapeamento e toda a família de APIs da aba",()=>{
   const index=read("worker/index.ts"),app=read("src/main.tsx");
-  expect(index).toContain("requireMarketingPassword(request,env)");
-  expect(index).toContain("marketingPasswordApi(request,env)");
-  expect(app).toContain("if(path.startsWith(\"/admin/marketing\"))");
+  expect(index).toMatch(/requireMarketingPassword\(request,\s*env\)/);
+  expect(index).toMatch(/marketingPasswordApi\(request,\s*env\)/);
+  expect(app).toMatch(/path\.startsWith\(\"\/admin\/marketing\/\"\)/);
   expect(app).toContain("<MarketingPasswordGate>{conteudo}</MarketingPasswordGate>");
   expect(app).toContain('path === "/admin/marketing/mapeamento-vendas"');
   expect(app).toContain('path === "/admin/marketing/previsao-anual"');
@@ -37,7 +37,7 @@ describe("Marketing senha compartilhada",()=>{
   expect(perms).toContain('path === "/api/admin/marketing-acesso/unlock"');
  });
  it("migração isolada só permite leitura/escrita ao service role",()=>{
-  const sql=read("supabase/migration_142_marketing_access_password.sql");
+  const sql=read("supabase/migration_143_marketing_access_password.sql");
   expect(sql).toContain("enable row level security");
   expect(sql).toContain("revoke all");
   expect(sql).toContain("marketing_access_failures");
