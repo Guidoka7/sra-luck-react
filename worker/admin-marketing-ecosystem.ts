@@ -1,6 +1,7 @@
 import { exigirAdmin, PERMISSOES_ADMIN } from "./admin-auth";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { UFS_BR, modalidadeComprovada } from "./cliente-geografia";
+import { colunaRegiaoAusente, semColunaRegiao } from "./regiao-compat";
 
 /**
  * Contratos agregados do Dev Console Marketing (somente leitura).
@@ -25,9 +26,13 @@ export async function paginarMarketing<T>(
   // Datas da empresa usam America/Sao_Paulo (UTC-03 a partir de 2020).
   const inicio=`${year}-01-01T03:00:00Z`, fim=`${year+1}-01-01T03:00:00Z`;
   for(let page=0;page<MAX_PAGES;page++){
-    let query=db.from(table).select(campos).gte(col,inicio).lt(col,fim);
-    if(filter)query=filter(query);
-    const {data,error}=await query.order(col,{ascending:true}).order("id",{ascending:true}).range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    const buscar=async(regiao:boolean)=>{
+      let query=db.from(table).select(regiao?campos:semColunaRegiao(campos)).gte(col,inicio).lt(col,fim);
+      if(filter)query=filter(query);
+      return query.order(col,{ascending:true}).order("id",{ascending:true}).range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    };
+    let {data,error}=await buscar(true);
+    if(table==="clientes"&&colunaRegiaoAusente(error))({data,error}=await buscar(false));
     if(error)throw new Error("FONTE_MARKETING_NAO_DISPONIVEL");
     const rows=(data||[]) as T[];
     out.push(...rows);
@@ -80,9 +85,10 @@ export async function carregarClientesComVendaGanha(db:Db,ano:number){
  const clientes:ClienteMin[]=[];
  // Busca em blocos limitados; nenhuma coluna pessoal é selecionada.
  for(let i=0;i<ids.length;i+=150){
-  const {data,error}=await db.from("clientes")
-   .select("id,uf_origem,cidade_origem,regiao_origem,municipio_ibge,modalidade_venda,valor_contrato,status_contrato,ativo")
-   .in("id",ids.slice(i,i+150));
+  const campos="id,uf_origem,cidade_origem,regiao_origem,municipio_ibge,modalidade_venda,valor_contrato,status_contrato,ativo";
+  const buscar=(comRegiao:boolean)=>db.from("clientes").select(comRegiao?campos:semColunaRegiao(campos)).in("id",ids.slice(i,i+150));
+  let {data,error}=await buscar(true);
+  if(colunaRegiaoAusente(error))({data,error}=await buscar(false));
   if(error)throw new Error("VINCULO_CLIENTE_GANHO_INDISPONIVEL");
   clientes.push(...((data||[]) as ClienteMin[]));
  }
