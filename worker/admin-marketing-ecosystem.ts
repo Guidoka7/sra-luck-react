@@ -17,7 +17,7 @@ function anoValido(value: string | null): number | null {
   const year=value===null ? new Date().getFullYear() : Number(value);
   return Number.isInteger(year)&&year>=2020&&year<=2100 ? year : null;
 }
-export async function paginarMarketing<T extends Row>(
+export async function paginarMarketing<T>(
   db: Db, table: "clientes" | "novas_vendas", campos: string, year: number,
   col: "created_at" | "data_venda", filter?: (q:any)=>any,
 ): Promise<T[]> {
