@@ -78,7 +78,7 @@ export async function adminVisaoGeral(request: Request, env: Env): Promise<Respo
       credenciaisRes,
     ] = await Promise.all([
       todasAsLinhas<ClienteLinha>((de, ate) => supabase.from("clientes").select(COLUNAS_CLIENTES).order("created_at", { ascending: false }).range(de, ate)),
-      todasAsLinhas<BoletoLinha>((de, ate) => supabase.from("boletos").select(COLUNAS_BOLETOS).order("id", { ascending: true }).range(de, ate)),
+      todasAsLinhas<BoletoLinha>((de, ate) => supabase.from("boletos").select(`${COLUNAS_BOLETOS},ciclos_parcelamento!inner(ativo)`).eq("ciclos_parcelamento.ativo",true).order("id", { ascending: true }).range(de, ate)),
       todasAsLinhas<AgendamentoLinha>((de, ate) => supabase.from("agendamentos").select(COLUNAS_AGENDAMENTOS).in("status", ["confirmado", "realizado"]).order("id", { ascending: true }).range(de, ate)),
       todasAsLinhas<RecebimentoLinha>((de, ate) => supabase.from("financeiro_recebimentos").select(COLUNAS_RECEBIMENTOS).eq("status_validacao", "validado").order("created_at", { ascending: true }).range(de, ate)),
       supabase.from("novas_vendas").select("id,nome_completo,data_venda,created_at", { count: "exact" }).eq("status", "aguardando_cadastro").is("cliente_id", null).order("data_venda", { ascending: true }).limit(6),

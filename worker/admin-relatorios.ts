@@ -205,9 +205,12 @@ async function fetchClientes(db: Db) {
 async function fetchBoletos(db: Db) {
   const { data, error } = await db
     .from("boletos")
-    .select("id,cliente_id,numero_parcela,total_parcelas,valor,data_vencimento,status,data_pagamento,carne_id,clientes(nome_completo,cpf,consultora)");
+    .select("id,cliente_id,numero_parcela,total_parcelas,valor,data_vencimento,status,data_pagamento,carne_id,clientes(nome_completo,cpf,consultora),ciclos_parcelamento(ativo)");
   if (error) throw new Error(error.message);
-  return data ?? [];
+  // Histórico quitado continua no relatório de recebimentos; obrigações
+  // não quitadas de contratos encerrados não reaparecem como receita futura.
+  return (data ?? []).filter((b:any)=>b.status==="pago" ||
+    (Array.isArray(b.ciclos_parcelamento)?b.ciclos_parcelamento[0]?.ativo:b.ciclos_parcelamento?.ativo));
 }
 
 async function fetchRecebimentos(db: Db) {

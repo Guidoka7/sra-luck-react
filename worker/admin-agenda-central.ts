@@ -198,7 +198,7 @@ async function visaoGeral(env: Env) {
       .in("cliente_id", safeIds)
       .in("status", ["confirmado", "realizado"])
       .order("created_at", { ascending: false }),
-    db.from("boletos").select("cliente_id,status,data_vencimento").in("cliente_id", safeIds),
+    db.from("boletos").select("cliente_id,status,data_vencimento,ciclos_parcelamento!inner(ativo)").eq("ciclos_parcelamento.ativo",true).in("cliente_id", safeIds),
     db.from("solicitacoes_liberacao_financeira").select("cliente_id,status,forma_custeio,saldo_restante,created_at").in("cliente_id", safeIds).order("created_at", { ascending: false }),
   ]);
   if (erroAgendamentos) return json({ erro: publicError(erroAgendamentos) }, 500);
@@ -370,7 +370,7 @@ async function clienteCentral(env: Env, clienteId: string) {
       .in("status", ["confirmado", "realizado"])
       .order("created_at", { ascending: false })
       .limit(1),
-    db.from("boletos").select("status,data_vencimento").eq("cliente_id", clienteId),
+    db.from("boletos").select("status,data_vencimento,ciclos_parcelamento!inner(ativo)").eq("ciclos_parcelamento.ativo",true).eq("cliente_id", clienteId),
     db.from("solicitacoes_liberacao_financeira").select("status,forma_custeio,saldo_restante,created_at").eq("cliente_id", clienteId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   const agendamento: any = (agendamentos ?? [])[0] ?? null;
