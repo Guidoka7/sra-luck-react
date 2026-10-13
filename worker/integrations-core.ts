@@ -89,8 +89,8 @@ async function createMercadoPagoPreference(request: Request, env: Env) {
   if (!boletoId) return json({ erro: "Parcela não informada." }, 400);
   const db = createServiceSupabaseClient(env);
   const { data: boleto, error } = await db.from("boletos")
-    .select("id,cliente_id,numero_parcela,total_parcelas,valor,status,data_vencimento,suspensa,clientes(financeiro_taxa_cartao)")
-    .eq("id", boletoId).eq("cliente_id", client).maybeSingle();
+    .select("id,cliente_id,numero_parcela,total_parcelas,valor,status,data_vencimento,suspensa,clientes(financeiro_taxa_cartao),ciclos_parcelamento!inner(ativo)")
+    .eq("ciclos_parcelamento.ativo",true).eq("id", boletoId).eq("cliente_id", client).maybeSingle();
   if (error) {
     log.error("Falha ao consultar parcela para checkout", { entityType: "boleto", entityId: boletoId, eventCode: "MP_BOLETO_LOOKUP_FAILED", statusCode: 500, error });
     return json({ erro: "Não foi possível validar a parcela." }, 500);
