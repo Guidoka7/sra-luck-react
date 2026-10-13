@@ -991,9 +991,11 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
       total: await totalDaPassada(db, config).catch(() => null),
     };
     const resumo = { ...totais(itens, vistas.size - jaVistas), adiadas, somenteLeitura: true, passada, origens };
-    const status = resumo.erros ? "parcial" : "concluida";
+    // Concluir UMA rodada não significa terminar todos os funis. Não usar
+    // status "concluida" até que a última etapa do último funil seja lida.
+    const status = resumo.erros || !concluida ? "parcial" : "concluida";
     await db.from("integracao_importacoes").update({ status, totais: resumo, concluido_em: new Date().toISOString() }).eq("id", importacaoId);
-    await registrarEvento(db, { eventType: `importacao_${opcoes.origem}`, referencia: importacaoId, payload: resumo, status: resumo.erros ? "parcial" : "processado" });
+    await registrarEvento(db, { eventType: `importacao_${opcoes.origem}`, referencia: importacaoId, payload: resumo, status: resumo.erros || !concluida ? "parcial" : "processado" });
     await db.from("logs_alteracoes").insert({ usuario: opcoes.ator, acao: "importou_crm_rd_station", entidade: "integracoes", entidade_id: "rd_station", detalhes: { importacaoId, origem: opcoes.origem, filtro, ...resumo } });
     return { ok: true as const, importacaoId, filtro, ...resumo };
   } catch (error) {
