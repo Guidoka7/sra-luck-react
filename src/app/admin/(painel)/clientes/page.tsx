@@ -14,6 +14,8 @@ import styles from "@/components/admin/lista/AdminLista.module.css";
 import { PainelOperacaoIntegracao } from "@/features/admin/PainelOperacaoIntegracao";
 import { CrmOperacao } from "@/features/admin/IntegracoesOperacao";
 import { useAcessoTotalAdmin } from "@/lib/adminAccess";
+import { demoAllowed, demoRequested } from "@/features/marketing/marketing-demo-data";
+import DemoClientsCatalog from "@/features/marketing/DemoClientsCatalog";
 
 /**
  * Clientes — padrão visual aprovado (referência k338) sobre os dados reais da
@@ -115,6 +117,12 @@ export function clienteComCadastroCompleto(cliente: Pick<Cliente, "ativo" | "sta
 }
 
 export default function ClientesPage() {
+ // Explicit synthetic demo mode bypasses ALL operational API, CRM and finance hooks.
+ // Never mix fictitious records with the client list returned from Supabase.
+ if (demoRequested()) return <DemoClientsCatalog />;
+ return <ClientesOperacionais />;
+}
+function ClientesOperacionais() {
   // Operação de integração (RD / Conta Azul): somente o cargo Administrativo.
   const acessoTotal = useAcessoTotalAdmin();
   const { theme } = useTheme();
@@ -264,7 +272,7 @@ export default function ClientesPage() {
         <p className={styles.pageSub}>Gerencie clientes recebidas pelo CRM e acompanhe o processo de cadastro.</p>
       </div>
       <div className={styles.pageHeadRight}>
-        <div className={styles.headButtons}>{acessoTotal && <PainelOperacaoIntegracao rotulo="Importações do RD" titulo="Importações do RD Station" descricao="Importar negociações e revisar possíveis duplicidades. Toda venda nova entra em Aguardando cadastro."><CrmOperacao modo="equipe" /></PainelOperacaoIntegracao>}<button className={styles.primaryBtn} type="button" onClick={() => abrir(null, "profile", null)}><Svg d={ICON.plus} />Nova cliente</button></div>
+        <div className={styles.headButtons}>{demoAllowed()&&<a href="/admin/clientes?demo=1" style={{display:"inline-flex",alignItems:"center",padding:"9px 13px",border:"1px solid #bfa8dd",borderRadius:10,background:"#f5eefc",color:"#75539b",fontWeight:700,fontSize:11,textDecoration:"none"}}>Testar 162 clientes fictícias</a>}{acessoTotal && <PainelOperacaoIntegracao rotulo="Importações do RD" titulo="Importações do RD Station" descricao="Importar negociações e revisar possíveis duplicidades. Toda venda nova entra em Aguardando cadastro."><CrmOperacao modo="equipe" /></PainelOperacaoIntegracao>}<button className={styles.primaryBtn} type="button" onClick={() => abrir(null, "profile", null)}><Svg d={ICON.plus} />Nova cliente</button></div>
         <div className={styles.decorative}><span className={styles.decorativeLine} /><span className={styles.decorativeText}>Organização que<br />transforma.</span></div>
       </div>
     </section>

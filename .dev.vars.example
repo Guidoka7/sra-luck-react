@@ -1,0 +1,8 @@
+# Arquivo MODELO. Não insira credenciais reais aqui.
+# Copie para .dev.vars (ignorado pelo Git) e preencha somente com dados do projeto Supabase DEV.
+# Variáveis do backend Cloudflare Worker. NUNCA colocar SERVICE_ROLE em VITE_*.
+SUPABASE_URL="https://SEU-PROJETO-DEV.supabase.co"
+SUPABASE_SERVICE_ROLE_KEY="COLE-APENAS-A-CHAVE-DO-DEV"
+CLIENTE_SESSION_SECRET="GERE-UM-SEGREDO-LOCAL-DE-32-BYTES-OU-MAIS"
+VERCEL_ENV="development"
+PUBLIC_APP_URL="http://localhost:5173"
