@@ -147,3 +147,13 @@ A solicitação posterior do responsável ampliou o objetivo da demonstração: 
 
 ### Conciliação com a inteligência territorial compacta (12/10/2026)
 A escala deve agregar a mesma fonte filtrada por ano, modalidade e origem utilizada nas análises, mas não recalibrar ao abrir somente um estado. Camadas sem integração validada permanecem cinza. Esta implementação ainda exige CI e homologação visual.
+
+
+## Ondas municipais e variações de calor — 12/10/2026
+
+- O preenchimento de cada UF utiliza escala contínua **champagne → rosé → vinho**, proporcional ao maior estado do mesmo ano e modalidade; UF sem movimento permanece cinza.
+- Cada município com contrato classificado e centroide IBGE validado recebe um ponto interativo; as ondas leves são animadas apenas nas cidades de maior movimento para evitar excesso visual. `prefers-reduced-motion` desativa animações.
+- **Sem inventar coordenadas:** quando a fonte informa UF mas não município, `semCidadePorUf` (opcional no contrato de `/api/admin/marketing/vendas-mapa`) permite um marcador estadual distinto em dourado. Ele é incluído no total daquela UF; não cria cidade fictícia.
+- A camada de leads não desenha ondas nem manchas enquanto os dados geográficos autorizados do CRM não forem integrados e validados. Nunca reinterpretar `contratos` como `leads`.
+- Filtros por ano, modalidade e origem no DEMO, estado, modal municipal, navegação, escalas e relatórios mantêm suas regras existentes.
+- `semCidadePorUf` precisa ser gerado no backend após conciliação por UF, contrato e canal. Sua ausência significa que não há informação estadual adicional disponível, **não** que todos os contratos estejam localizados.

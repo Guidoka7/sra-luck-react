@@ -290,3 +290,57 @@
 .mk-geo-page .mk-geo-focus-btn{border-color:#e0c1c9;background:linear-gradient(125deg,#fff0f3,#fffaf6);color:#8e526d}
 .mk-geo-page .mk-geo-year{border-color:#ead9c6;background:linear-gradient(125deg,#fff,#fffbf4)}
 .mk-geo-page .mk-geo-year label>span{color:#976f3f}
+
+
+/* Mapa de calor territorial · 12/10
+ * Cada UF recebe uma tonalidade contínua conforme seu movimento.
+ * Ondas pertencem exclusivamente a centroides municipais confirmados.
+ * Pontos estaduais são fallback explícito para registros com UF sem cidade.
+ */
+.mk-geo-page .mk-geo-heat-key i{
+ background:linear-gradient(90deg,#fff7ee 0%,#f3dcc5 20%,#dca59f 46%,#b26d86 72%,#673b50 100%);
+ border:1px solid #ead6d5;height:8px;width:103px;
+}
+.mk-geo-city-point{cursor:pointer;outline:none;transition:opacity .24s}
+.mk-geo-city-point.is-muted,.mk-geo-uf-only.is-muted{opacity:.23}
+.mk-geo-city-halo{
+ fill:#fff9f3;stroke:#fff9f4;stroke-width:1.8;pointer-events:none;
+ filter:drop-shadow(0 1px 3px #63394b66)
+}
+.mk-geo-city-core{
+ fill:#92516d;stroke:#f9e9d9;stroke-width:1;pointer-events:none;
+ transition:fill .2s,stroke .2s
+}
+.mk-geo-city-point.is-active .mk-geo-city-core,
+.mk-geo-city-point:hover .mk-geo-city-core,
+.mk-geo-city-point:focus-visible .mk-geo-city-core{fill:#b88e4d;stroke:#fff}
+.mk-geo-city-point:focus-visible .mk-geo-city-halo{stroke:#b88e4d;stroke-width:3}
+.mk-geo-city-hit{cursor:pointer;pointer-events:all}
+.mk-geo-city-wave{
+ fill:none;stroke:#ac6780;stroke-width:1.65;opacity:0;
+ pointer-events:none;transform-box:fill-box;transform-origin:center;
+ animation:mk-geo-city-ripple 3.25s ease-out infinite
+}
+@keyframes mk-geo-city-ripple{
+ 0%{transform:scale(.7);opacity:.72}
+ 65%{opacity:.27}
+ 100%{transform:scale(2.9);opacity:0}
+}
+.mk-geo-uf-only{outline:none;cursor:pointer;transition:opacity .2s}
+.mk-geo-uf-only-ring{fill:#fffbf2;stroke:#b88e4d;stroke-width:2;stroke-dasharray:2.6 1.6;pointer-events:none}
+.mk-geo-uf-only-core{fill:#a16b46;pointer-events:none}
+.mk-geo-uf-only-wave{
+ fill:none;stroke:#b88e4d;stroke-width:1.5;stroke-dasharray:2.2 2.2;
+ opacity:0;pointer-events:none;transform-box:fill-box;transform-origin:center;
+ animation:mk-geo-city-ripple 4.7s ease-out infinite
+}
+.mk-geo-uf-only:focus-visible .mk-geo-uf-only-ring{stroke:#754357;stroke-width:3}
+.mk-geo-page .mk-geo-map-source{max-width:55%;color:#9b7b7f}
+@media(max-width:630px){
+ .mk-geo-page .mk-geo-heat-key i{width:78px}
+ .mk-geo-page .mk-geo-map-source{max-width:100%;text-align:left}
+}
+@media(prefers-reduced-motion:reduce){
+ .mk-geo-city-wave,.mk-geo-uf-only-wave{animation:none!important;opacity:0!important}
+ .mk-geo-city-point,.mk-geo-uf-only{transition:none!important}
+}

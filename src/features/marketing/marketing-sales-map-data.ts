@@ -13,12 +13,16 @@ export type SalesMapPoint = {
   online: number;
   presencial: number;
 };
+/** Vendas com UF confirmada e município ausente; não atribuir centroide falso. */
+export type SalesUnlocatedState={uf:string;online:number;presencial:number};
 export type SalesMapResponse = {
   source: "sra_luck_operacional" | "demonstracao_sintetica";
   ano: number;
   status: "aguardando_integracao" | "pronto";
   atualizadoEm: string | null;
   pontos: SalesMapPoint[];
+  /** Opcional para compatibilidade com o endpoint atual. Só usar dados reconciliados. */
+  semCidadePorUf?: SalesUnlocatedState[];
   // null means unavailable, not zero contracts.
   semGeolocalizacao: number | null;
   semCanal: number | null;
@@ -43,7 +47,19 @@ export function isSalesMapResponse(value: unknown): value is SalesMapResponse {
     (d.atualizadoEm!==null && typeof d.atualizadoEm!=="string") ||
     (d.semGeolocalizacao!==null && !count(d.semGeolocalizacao)) ||
     (d.semCanal!==null && !count(d.semCanal))) return false;
-  if (d.status==="aguardando_integracao" && d.pontos.length!==0) return false;
+  if(d.semCidadePorUf!==undefined && (!Array.isArray(d.semCidadePorUf) || d.semCidadePorUf.length>27))return false;
+  if (d.status==="aguardando_integracao" &&
+      (d.pontos.length!==0 || (Array.isArray(d.semCidadePorUf)&&d.semCidadePorUf.length!==0))) return false;
+  if(Array.isArray(d.semCidadePorUf)){
+    const seen=new Set<string>();
+    for(const v of d.semCidadePorUf){
+      if(!v||typeof v!=="object")return false;
+      const item=v as Record<string,unknown>;
+      if(typeof item.uf!=="string"||!UFS.has(item.uf)||seen.has(item.uf)
+         ||!count(item.online)||!count(item.presencial))return false;
+      seen.add(item.uf);
+    }
+  }
   const ids=new Set<string>();
   return d.pontos.every((p:unknown)=>{
     if (!p || typeof p!=="object") return false;

@@ -11,7 +11,7 @@ import type { CityWithSales } from "./marketing-state-city-data";
 import { hojeSaoPaulo } from "../../lib/dataCivil";
 import rawStates from "./brazil-states.geojson?raw";
 import { EMPTY_SALES_MAP, isSalesMapResponse, resumoMapa, vendasNoCanal, type SalesChannel, type SalesMapPoint, type SalesMapResponse } from "./marketing-sales-map-data";
-import { corDoEstado, mapaCalorPorEstado } from "./marketing-state-heat";
+import { corDoEstado, mapaCalorPorEstado, cidadesComMovimento, movimentoSemCidade } from "./marketing-state-heat";
 import "./marketing-experience.css";
 import "./marketing-mapping-sales.css";
 import "./marketing-territorial-intelligence.css";
@@ -110,7 +110,15 @@ export default function MarketingMappingSales(){
  const filteredPoints=useMemo(()=>demo&&origin?demoTerritorialSelection(DEMO_CLIENTS,year,channel,origin):data.pontos,[data.pontos,demo,year,channel,origin]);
  const filteredData=useMemo(()=>({...data,pontos:filteredPoints}),[data,filteredPoints]);
  // Pico nacional constante quando apenas uma UF é selecionada, mas respeitando ano, modalidade e origem.
- const intensidade=useMemo(()=>mapaCalorPorEstado(filteredPoints,channel),[filteredPoints,channel]);
+ const semCidade=useMemo(()=>demo?[]:(data.semCidadePorUf??[]),[demo,data.semCidadePorUf]);
+ const intensidade=useMemo(()=>mapaCalorPorEstado(filteredPoints,channel,semCidade),[filteredPoints,channel,semCidade]);
+ const cidadesNoMapa=useMemo(()=>layer==="contratos"&&ready?cidadesComMovimento(filteredPoints,channel):[],[layer,ready,filteredPoints,channel]);
+ // Evita centenas de animações/elementos SVG sobrepostos em bases territoriais grandes.
+ // Todos os municípios seguem disponíveis no modal e ranking.
+ const cidadesVisiveis=useMemo(()=>cidadesNoMapa
+  .filter(p=>!uf||p.uf===uf).slice(0,240),[cidadesNoMapa,uf]);
+ const maiorCidade=cidadesNoMapa[0]?.volume??0;
+ const movimentoUfSemCidade=useMemo(()=>layer==="contratos"&&ready?movimentoSemCidade(semCidade,channel):{},[layer,ready,semCidade,channel]);
  const sales=useMemo(()=>layer==="contratos"?filteredPoints.filter(p=>(!uf||p.uf===uf)&&vendasNoCanal(p,channel)>0):[],[filteredPoints,uf,channel,layer]);
  const stats=useMemo(()=>resumoMapa(filteredPoints,channel,uf),[filteredPoints,channel,uf]);
  const stateName=uf?geometry.find(f=>f.properties.sigla===uf)?.properties.nome:undefined;
@@ -119,7 +127,7 @@ export default function MarketingMappingSales(){
  function chooseUf(code:string){setUf(code);setCity(null);setModalUf(layer==="contratos"?code:null);}
  function chooseChannel(next:SalesChannel){setChannel(next);setCity(null);}
  function changeYear(next:number){if(next<2020||next>presentYear)return;setYear(next);setUf(null);setCity(null);setModalUf(null);}
- const selectCity=(point:SalesMapPoint)=>{setCity({municipioId:point.municipioId,nome:point.municipio,uf:point.uf});setUf(point.uf);setModalUf(point.uf);};
+ const selectCity=(point:Pick<SalesMapPoint,"municipioId"|"municipio"|"uf">)=>{setCity({municipioId:point.municipioId,nome:point.municipio,uf:point.uf});setUf(point.uf);setModalUf(point.uf);};
  const selectMunicipality=(next:CityWithSales)=>{setCity({municipioId:next.municipioId,nome:next.nome,uf:next.uf});setUf(next.uf);};
  const closeState=()=>setModalUf(null);
  function openReport(){setModalUf(null);setReport(true);}
@@ -168,7 +176,7 @@ export default function MarketingMappingSales(){
       </div>}
       <div className="mk-geo-map-stage">
        <div className="mk-geo-map-fog mk-geo-map-fog-a" aria-hidden="true"/><div className="mk-geo-map-fog mk-geo-map-fog-b" aria-hidden="true"/>
-       <svg viewBox="0 0 700 650" className="mk-geo-map-svg" role="group" aria-label="Mapa vetorial dos 26 estados e Distrito Federal, cada estado selecionável"
+       <svg viewBox="0 0 700 650" className="mk-geo-map-svg" role="group" aria-label="Mapa vetorial dos 26 estados e Distrito Federal, com calor por UF e ondas nos municípios com vendas confirmadas"
          style={focus?{transform:`translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,transition:reduce?"none":"transform .25s cubic-bezier(.2,.7,.2,1)",cursor:zoom>1?"grab":undefined}:undefined}
          onWheel={e=>{if(focus){changeZoom(e.deltaY<0?.2:-.2);}}}
          onPointerDown={e=>{if(focus&&zoom>1&&e.target===e.currentTarget&&e.button===0){panRef.current={x:pan.x,y:pan.y,startX:e.clientX,startY:e.clientY};e.currentTarget.setPointerCapture(e.pointerId);}}}
@@ -191,6 +199,49 @@ export default function MarketingMappingSales(){
            </path>;
          })}
         </g>
+        {/* Uma marca por município informado: coordenada do centroide IBGE, não da pessoa.
+            Só cidades com volume validado recebem ondas. 36 maiores animam para evitar poluição. */}
+        {layer==="contratos"&&ready&&<g className="mk-geo-city-signals">
+         {cidadesVisiveis.map((p,i)=>{
+          const [x,y]=project(p.longitude,p.latitude);
+          const ratio=maiorCidade>0?p.volume/maiorCidade:0;
+          const radius=3.8+Math.sqrt(ratio)*4.2;
+          const isActive=city?.municipioId===p.municipioId;
+          const isMuted=Boolean(uf&&uf!==p.uf);
+          const wave=!reduce&&i<36&&!isMuted;
+          const label=`${p.municipio}, ${p.uf}: ${cn(p.volume)} contratos ${demo?"fictícios":""} em ${year}, ${channel}`;
+          return <g key={p.municipioId} className={`mk-geo-city-point ${isActive?"is-active":""} ${isMuted?"is-muted":""}`}
+           role="button" tabIndex={0} aria-label={label} aria-pressed={isActive}
+           onClick={e=>{e.stopPropagation();selectCity(p);}}
+           onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();selectCity(p);}}}>
+           {wave&&<circle cx={x} cy={y} r={radius+3.2} className="mk-geo-city-wave"
+            style={{animationDelay:`${-(i%11)*.23}s`}}/>}
+           <circle cx={x} cy={y} r={radius+1.2} className="mk-geo-city-halo" />
+           <circle cx={x} cy={y} r={radius} className="mk-geo-city-core" style={{opacity:.65+.35*ratio}}/>
+           <circle cx={x} cy={y} r={Math.max(12,radius+4)} fill="transparent" className="mk-geo-city-hit"/>
+           <title>{label} · Abrir detalhes desta cidade</title>
+          </g>;
+         })}
+        </g>}
+        {/* Fallback ESTADUAL somente quando a fonte confirma UF sem município.
+            Nunca posicionar um registro sem cidade em um centroide municipal arbitrário. */}
+        {layer==="contratos"&&ready&&<g className="mk-geo-uf-only-signals">
+         {Object.entries(movimentoUfSemCidade).map(([code,total])=>{
+          if(total<=0)return null;
+          const [lon,lat]=UF_CENTER[code]??[-50,-14];
+          const [x,y]=project(lon,lat);
+          const label=`${code}: ${cn(total)} contratos com estado informado, mas cidade ausente`;
+          return <g key={code} role="button" tabIndex={0} className={`mk-geo-uf-only ${uf&&uf!==code?"is-muted":""}`}
+           aria-label={label} onClick={e=>{e.stopPropagation();chooseUf(code);}}
+           onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();chooseUf(code);}}}>
+           {!reduce&&<circle cx={x} cy={y} r="12" className="mk-geo-uf-only-wave"/>}
+           <circle cx={x} cy={y} r="9" className="mk-geo-uf-only-ring"/>
+           <circle cx={x} cy={y} r="3.3" className="mk-geo-uf-only-core"/>
+           <circle cx={x} cy={y} r="14" fill="transparent" className="mk-geo-city-hit"/>
+           <title>{label} · Abrir estado</title>
+          </g>;
+         })}
+        </g>}
         <g className="mk-geo-labels" pointerEvents="none">
          {geometry.map(f=>{const [lon,lat]=UF_CENTER[f.properties.sigla]??[-50,-14];const [x,y]=project(lon,lat);return <g key={f.properties.sigla} opacity={uf && uf !== f.properties.sigla ? 0.46 : 1}><text x={x} y={y} textAnchor="middle" dominantBaseline="middle" className={`mk-geo-uf ${uf===f.properties.sigla?"selected":""} ${["DF","RJ","SE","AL","PB","RN","PE","ES"].includes(f.properties.sigla)?"small":""}`}>{f.properties.sigla}</text></g>;})}
         </g>
@@ -206,7 +257,9 @@ export default function MarketingMappingSales(){
         ano={year} canal={channel} pontos={filteredData.pontos} pronto={ready} demo={demo} selectedId={city?.municipioId??null}
         onSelectCity={selectMunicipality} onOpenReport={openReport} onClose={closeState}/>}</AnimatePresence>
       </div>
-      <div className="mk-geo-map-bottom"><div className="mk-geo-heat-key" aria-label="Escala de intensidade relativa por estado"><span>CALOR POR ESTADO</span><span className="mk-geo-heat-none" aria-hidden="true"/><span>Sem movimento</span><i/><span>Baixo</span><strong>{layer==="contratos"&&ready&&intensidade.pico>0?`Pico ${intensidade.estadoPico}: ${cn(intensidade.pico)}`:"Alto"}</strong></div><div className="mk-geo-map-source">Comparação por UF · pico nacional por ano e modalidade{demo?" · DADOS FICTÍCIOS":""}</div></div>
+      <div className="mk-geo-map-bottom"><div className="mk-geo-heat-key" aria-label="Escala de intensidade relativa por estado"><span>CALOR POR ESTADO</span><span className="mk-geo-heat-none" aria-hidden="true"/><span>Sem movimento</span><i/><span>Baixo</span><strong>{layer==="contratos"&&ready&&intensidade.pico>0?`Pico ${intensidade.estadoPico}: ${cn(intensidade.pico)}`:"Alto"}</strong></div><div className="mk-geo-map-source">{layer==="contratos"&&ready
+         ?`${cidadesNoMapa.length} cidades com contratos · ${cidadesVisiveis.length===cidadesNoMapa.length?"ondas por município":`até ${cidadesVisiveis.length} pontos principais visíveis`}${Object.keys(movimentoUfSemCidade).length?" · marcador estadual quando cidade ausente":""}`
+         :"Cor por UF · ondas somente com localização validada"}{demo?" · DADOS FICTÍCIOS":""}</div></div>
       {(!ready||layer!=="contratos")&&<div className="mk-geo-no-data" role="status"><DatabaseZap size={16}/><span>{state==="error"&&layer==="contratos"?error:layer==="leads"?"Leads por município: aguardando integração e validação de cidades do CRM.":layer==="investimento"?"Meta Ads regional: aguardando custos geográficos disponíveis e conciliação com o CRM.":"Os estados permanecerão cinza até que os contratos por ano e modalidade sejam integrados. Nenhuma venda real foi simulada."}</span></div>}
     </motion.section>
     {layer==="contratos"?<PiePanel data={filteredData} channel={channel} onChannel={chooseChannel} selectedUf={uf} ready={ready} reduce={reduce} demo={demo}/>:<section className="mk-geo-channel-card mk-ti-placeholder-side" aria-label="Situação da camada"><span className="mk-geo-caption">FONTE DE DADOS</span><h2>{layer==="leads"?"Leads e oportunidades":"Meta Ads e eficiência"}</h2><DatabaseZap size={30}/><p>{layer==="leads"?"Leads por cidade, fonte, campanha e etapa serão exibidos após validação das informações do CRM.":"Investimento, CPL e retorno por região dependem de custos oficiais do Meta Ads e atribuição conciliada às vendas."}</p><small>Sem dados validados · não são exibidas estimativas.</small></section>}
@@ -214,7 +267,7 @@ export default function MarketingMappingSales(){
    <MarketingTerritorialWorkspace layer={layer} demo={demo} ready={ready} year={year} channel={channel}
     uf={uf} origin={origin} points={filteredPoints} onOrigin={value=>{setOrigin(value);setCity(null);setModalUf(null);}}
     onCity={selectCity} onReport={openReport}/>
-   <p className="mk-geo-disclaimer"><CircleHelp size={14}/>{layer!=="contratos"?"Nesta camada, as métricas só serão habilitadas após a conexão e auditoria dos provedores de origem. A seleção geográfica preserva apenas a malha do Brasil.":demo?"Modo demonstração: 162 contratos e clientes inteiramente fictícios compartilhados com o cadastro de teste, o gráfico e o relatório. Nenhuma informação é gravada no Supabase/CRM.":"Mapa geográfico real, com estados navegáveis. O calor é preenchido por estado e depende de contratos classificados por município; a escala usa o pico nacional no ano e modalidade selecionados. Os dados reais do CRM/cadastro ainda não foram integrados. Não representa uma projeção estatística enquanto não houver histórico suficiente."}</p>
+   <p className="mk-geo-disclaimer"><CircleHelp size={14}/>{layer!=="contratos"?"Nesta camada, as métricas só serão habilitadas após a conexão e auditoria dos provedores de origem. A seleção geográfica preserva apenas a malha do Brasil.":demo?"Modo demonstração: 162 contratos e clientes inteiramente fictícios compartilhados com o cadastro de teste, o gráfico e o relatório. Nenhuma informação é gravada no Supabase/CRM.":"Mapa geográfico real, com estados navegáveis. O estado muda de cor conforme o volume, e as ondas aparecem somente nos centroides municipais verificados. Marcadores estaduais só representam contratos com UF conhecida e município ausente; a escala usa o pico nacional no ano e modalidade selecionados. Os dados reais do CRM/cadastro ainda não foram integrados. Não representa uma projeção estatística enquanto não houver histórico suficiente."}</p>
    <AnimatePresence>{report&&<MarketingClientsReport key="report" ano={year} canal={channel} uf={uf} origem={origin} demo={demo} onClose={()=>setReport(false)}/>}</AnimatePresence>
  </div></main>;
 }
