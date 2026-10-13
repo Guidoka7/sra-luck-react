@@ -443,10 +443,12 @@ describe("importação", () => {
       const cfg=config({status:"qualquer",funis:filtros,todosFunis:false});
       const page=fontes(deals,[]);
       const first=await importarCrm(env,{origem:"manual",ator:"admin:qa"},{db,config:cfg,fontes:page});
+      if(!first.ok)throw new Error(first.erro);
       expect(first.passada).toMatchObject({concluida:true,funis:8});
       expect(tabela("novas_vendas").filter((v)=>String(v.rd_station_id).startsWith("IN-"))).toHaveLength(8);
       expect(tabela("novas_vendas").filter((v)=>String(v.rd_station_id).startsWith("OUT-"))).toHaveLength(0);
       const again=await importarCrm(env,{origem:"manual",ator:"admin:qa"},{db,config:cfg,fontes:page});
+      if(!again.ok)throw new Error(again.erro);
       expect(again.criadas).toBe(0);
       expect(new Set(tabela("novas_vendas").map((v)=>v.rd_station_id)).size).toBe(tabela("novas_vendas").length);
     });
