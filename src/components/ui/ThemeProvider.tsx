@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { aplicarTemaPainel } from "@/lib/temaPainel";
 
 type Theme = "light" | "dark";
 
@@ -34,15 +35,27 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     } catch {}
 
     setThemeState(next);
-    document.documentElement.classList.toggle("dark", next === "dark");
-    document.documentElement.style.colorScheme = next;
-    syncThemeColor(next);
   }, []);
+
+  // O app da cliente possui tema próprio (data-tema-cliente). A classe
+  // global do painel não pode escurecer seus cards e calendários claros.
+  useEffect(() => {
+    const sincronizar = () => {
+      aplicarTemaPainel(theme, window.location.pathname);
+      syncThemeColor(theme);
+    };
+    sincronizar();
+    window.addEventListener("app:navigate", sincronizar);
+    window.addEventListener("popstate", sincronizar);
+    return () => {
+      window.removeEventListener("app:navigate", sincronizar);
+      window.removeEventListener("popstate", sincronizar);
+    };
+  }, [theme]);
 
   function setTheme(next: Theme) {
     setThemeState(next);
-    document.documentElement.classList.toggle("dark", next === "dark");
-    document.documentElement.style.colorScheme = next;
+    aplicarTemaPainel(next, window.location.pathname);
     syncThemeColor(next);
     try {
       localStorage.setItem(STORAGE_KEY, next);
