@@ -10,7 +10,7 @@ import { getRequestId, pseudonymizeActorId, requestLogger } from "./logger";
 import { testarGemini } from "./frase-do-dia";
 import { caRequest, contaAzulApi, contaAzulBloqueadaNoAmbiente, depsPadrao, ErroContaAzul, MENSAGEM_PREVIEW_BLOQUEADO, sincronizarContaAzul } from "./conta-azul";
 import { contaAzulVinculosApi } from "./conta-azul-vinculos";
-import { importacaoAgendadaSeDevida, importarCrm, ORCAMENTO_RODADA_MS, reprocessarNegociacao } from "./crm-importacao";
+import { importacaoAgendadaSeDevida, importarCrm, passadaEmAndamento, ORCAMENTO_RODADA_MS, reprocessarNegociacao } from "./crm-importacao";
 import { agendarProcessamentoFila, drenarFilaRd, ORCAMENTO_AGENDADO_MS } from "./rd-webhook-fila";
 import { avancarOrigemGeral } from "./crm-origem-geral";
 import { carregarContatosDoEspelho } from "./crm-espelho";
@@ -439,6 +439,23 @@ async function cronContinuacaoCrm(request: Request, env: Env, ctx?: BackgroundCo
   // Antes, a varredura do espelho recomeçava sozinha a cada 6 h mesmo com a importação desligada
   // (25 mil negociações + 36 mil contatos relidos e regravados): o Supabase estourou a cota (07/10/2026).
   if (!(await importacaoCrmLigada(env))) return json({ crm: { executada: false, motivo: "importacao_desligada" } });
+  // A fila de contatos do espelho pode levar dias para completar. Se existe
+  // passada de funis pendente, ela tem prioridade: não bloquear páginas do RD
+  // por uma carga global de contatos. A importação lê contatos faltantes sob demanda
+  // com cache e limite de tempo; tudo continua a partir do cursor persistido.
+  const db=createServiceSupabaseClient(env);
+  if(await passadaEmAndamento(db)){
+    const rodada=importacaoAgendadaSeDevida(env,{
+      db,somenteContinuacao:true,orcamentoMs:ORCAMENTO_IMPORTACAO_MS,
+    });
+    if(typeof ctx?.waitUntil==="function"){
+      ctx.waitUntil(rodada.then(()=>undefined).catch(()=>undefined));
+      return json({crm:{agendada:true,processamento:"segundo_plano",
+        etapa:"continuacao_dos_funis",passadaCompleta:false}},202);
+    }
+    try{return json({crm:await rodada,etapa:"continuacao_dos_funis"});}
+    catch{return json({crm:{erro:"Falha na continuação prioritária da importação."}},503);}
+  }
   // Carga única dos contatos; depois a importação; no tempo que sobra (a hospedagem encerra em 300 s),
   // a contagem dos funis e a origem. Uma depois da outra: nunca disputam o limite de 120 consultas/min do RD.
   const inicio = Date.now();
