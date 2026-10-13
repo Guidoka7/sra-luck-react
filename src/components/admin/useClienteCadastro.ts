@@ -26,6 +26,14 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   const [procedimento, setProcedimento] = useState(cliente?.procedimento ?? "");
   const [observacoes, setObservacoes] = useState(cliente?.observacoes_internas ?? "");
   const [consultora, setConsultora] = useState(cliente?.consultora ?? preCadastro?.vendedora_responsavel ?? "");
+  const [ufOrigem, setUfOrigem] = useState(cliente?.uf_origem ?? "");
+  const [cidadeOrigem, setCidadeOrigem] = useState(cliente?.cidade_origem ?? "");
+  const [municipioIbge, setMunicipioIbge] = useState(cliente?.municipio_ibge ?? "");
+  const modalidadeInicial = cliente?.modalidade_venda ?? preCadastro?.tipo_venda ?? "";
+  const [modalidadeVenda, setModalidadeVenda] = useState(
+    /^(online|presencial)$/i.test(modalidadeInicial) ? modalidadeInicial.toLowerCase() : ""
+  );
+
   const [acessoLiberado, setAcessoLiberado] = useState(Boolean(cliente?.acesso_app_liberado));
   const [acessoLiberadoEm, setAcessoLiberadoEm] = useState<string | null>(cliente?.acesso_app_liberado_em ?? null);
   const [liberandoAcesso, setLiberandoAcesso] = useState(false);
@@ -164,6 +172,13 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
           procedimento,
           consultora: consultora.trim() || null,
           observacoes,
+          // Ao editar, preserve valores existentes quando nenhum campo geográfico foi mudado.
+          ...(editando ? {
+            ...(ufOrigem !== (cliente?.uf_origem ?? "") ? { ufOrigem } : {}),
+            ...(cidadeOrigem !== (cliente?.cidade_origem ?? "") ? { cidadeOrigem } : {}),
+            ...(municipioIbge !== (cliente?.municipio_ibge ?? "") ? { municipioIbge } : {}),
+            ...(modalidadeVenda !== (cliente?.modalidade_venda ?? "") ? { modalidadeVenda } : {}),
+          } : { ufOrigem, cidadeOrigem, municipioIbge, modalidadeVenda }),
           valorContrato: cartaNumero || undefined,
           taxaAdministrativaPercentual: taxaNumero || undefined,
           quantidadeParcelas: quantidade || undefined,
@@ -483,7 +498,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
 
   return {
     cliente, preCadastro, editando,
-    consultora, setConsultora, acessoLiberado, acessoLiberadoEm, liberandoAcesso, liberarAcessoApp,
+    consultora, setConsultora, ufOrigem, setUfOrigem, cidadeOrigem, setCidadeOrigem, municipioIbge, setMunicipioIbge, modalidadeVenda, setModalidadeVenda, acessoLiberado, acessoLiberadoEm, liberandoAcesso, liberarAcessoApp,
     alterandoParcela, alterarParcela, anexarComprovante, comprovanteHref, carregarPerfilExtra,
     nome, setNome, cpf, setCpf, nascimento, setNascimento, telefone, setTelefone, email, setEmail, procedimento, setProcedimento, observacoes, setObservacoes,
     salvandoPerfil, salvarPerfil,

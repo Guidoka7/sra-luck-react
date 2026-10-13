@@ -4,6 +4,7 @@ import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from
 import { getCookie, verificarTokenAdmin } from "./session";
 import { filtroRdql, opcoesCrm } from "./crm-importacao";
 import { configDaFuncao, type ConfigCrm } from "./integracoes-registro";
+import { modalidadeComprovada, validarGeografiaDoPerfil } from "./cliente-geografia";
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -295,6 +296,16 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
       return json({ erro: "Quantidade de parcelas inválida." }, 400);
     }
 
+    // A modalidade nasce da cópia operacional já normalizada da venda RD.
+    // Nenhum formulário de pré-cadastro pode alterar essa origem em silêncio.
+    const geo = validarGeografiaDoPerfil({
+      ufOrigem: body.ufOrigem, cidadeOrigem: body.cidadeOrigem,
+      municipioIbge: body.municipioIbge,
+    });
+    if (!geo.ok) return json({ erro: geo.erro }, 400);
+    const modalidade = modalidadeComprovada(venda.tipo_venda);
+    const origemGeografica = { ...geo.patch, modalidade_venda: modalidade };
+
     const { data: cliente, error: erroCliente } = await db.from("clientes").insert({
       nome_completo: nomeCompleto,
       cpf,
@@ -307,6 +318,7 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
       valor_contrato: valorContrato,
       taxa_administrativa_percentual: taxaAdministrativa,
       quantidade_parcelas: quantidadeParcelas ?? null,
+      ...origemGeografica,
       vendedora_id: venda.vendedora_id ?? null,
       ativo: true,
       status_cirurgia: "nao_agendada",

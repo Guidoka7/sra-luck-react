@@ -19,6 +19,7 @@ import { rotaExclusivaDoDev } from "./admin-rotas-dev";
 import { DEV_CONSOLE_ADMIN_PREFIX } from "./dev-console-auth";
 import { adminFinance } from "./admin-finance";
 import { adminReports } from "./admin-reports";
+import { marketingEcossistemaApi } from "./admin-marketing-ecosystem";
 import { adminBi } from "./admin-bi";
 import { adminRelatorios } from "./admin-relatorios";
 import { adminSurgeryFlow } from "./admin-surgery-flow";
@@ -559,6 +560,8 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil?: (p:
   if (notif) return notif;
   const finance = await adminFinance(request, env);
   if (finance) return finance;
+  const marketing = await marketingEcossistemaApi(request, env);
+  if (marketing) return marketing;
   const reports = await adminReports(request, env);
   if (reports) return reports;
   const bi = await adminBi(request, env);
