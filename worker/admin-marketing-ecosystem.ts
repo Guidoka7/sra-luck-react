@@ -22,7 +22,8 @@ export async function paginarMarketing<T>(
   col: "created_at" | "data_venda", filter?: (q:any)=>any,
 ): Promise<T[]> {
   const out:T[]=[];
-  const inicio=`${year}-01-01T00:00:00Z`, fim=`${year+1}-01-01T00:00:00Z`;
+  // Datas da empresa usam America/Sao_Paulo (UTC-03 a partir de 2020).
+  const inicio=`${year}-01-01T03:00:00Z`, fim=`${year+1}-01-01T03:00:00Z`;
   for(let page=0;page<MAX_PAGES;page++){
     let query=db.from(table).select(campos).gte(col,inicio).lt(col,fim);
     if(filter)query=filter(query);
@@ -47,8 +48,10 @@ export function agruparLocalizacao(clientes:ClienteMin[]) {
   if(!cidade||cidade.length>120||!UFS_BR.has(uf)){semLocalizacao++;continue;}
   comLocalizacao++;
   const ibge=/^\d{7}$/.test(String(c.municipio_ibge||""))?String(c.municipio_ibge):null;
-  const key=`${uf}:${ibge||cidade.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()}`;
+  const key=`${uf}:${cidade.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()}`;
   const atual=pontos.get(key)||{uf,cidade,municipioIbge:ibge,clientes:0,online:0,presencial:0,semModalidade:0};
+  // Se a mesma cidade vier com códigos IBGE divergentes, não escolher um arbitrariamente.
+  if(atual.municipioIbge!==ibge) atual.municipioIbge=null;
   atual.clientes++;
   const modalidade=modalidadeComprovada(c.modalidade_venda);
   if(modalidade)atual[modalidade]++;
