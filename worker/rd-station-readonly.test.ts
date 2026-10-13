@@ -99,6 +99,39 @@ describe("RD Station CRM — normalização e separação snapshot/local", () =>
   });
 });
 
+describe("RD Station — tipo de agendamento real (presencial/online)", () => {
+  it.each([
+    ["Online", "online"],
+    ["Presencial", "presencial"],
+    ["On-line", "online"],
+    ["Agendamento Presencial", "presencial"],
+  ])("extrai o campo literal do RD %s sem depender do funil", (raw, expected) => {
+    const snapshot = normalizarDealRd({
+      id: "deal-modalidade-qa",
+      created_at: "2026-09-10T10:00:00Z",
+      custom_fields: { "tipo-de-agendamento-presencial-ou-online": raw },
+    });
+    expect(snapshot?.tipoVendaOriginal).toBe(expected);
+  });
+
+  it("não inventa tipo de agendamento quando o campo RD está ausente ou nulo", () => {
+    const missing = normalizarDealRd({ id: "sem-campo", custom_fields: {} });
+    const nullValue = normalizarDealRd({ id: "valor-nulo", custom_fields: { "tipo-de-agendamento-presencial-ou-online": null } });
+    expect(missing?.tipoVendaOriginal).toBeNull();
+    expect(nullValue?.tipoVendaOriginal).toBeNull();
+  });
+
+  it("não traduz texto ambíguo em Online ou Presencial", () => {
+    const deal = normalizarDealRd({ id: "ambiguo", custom_fields: { "tipo-de-agendamento-presencial-ou-online": "Online ou Presencial" } });
+    expect(deal?.tipoVendaOriginal).toBeNull();
+  });
+
+  it("preserva compatibilidade com campo genérico anterior quando o específico está ausente", () => {
+    const deal = normalizarDealRd({ id: "legado", custom_fields: { modalidade: "Telefone" } });
+    expect(deal?.tipoVendaOriginal).toBe("Telefone");
+  });
+});
+
 describe("limite do RD (120/min)", () => {
   it("Retry-After em segundos ou data; sem cabeçalho, espera prudente; teto de 30 s", async () => {
     const { esperaDoRetryAfter } = await import("./rd-station-readonly");
