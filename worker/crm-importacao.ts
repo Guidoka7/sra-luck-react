@@ -743,6 +743,32 @@ export function segmentosDaImportacao(config: ConfigCrm): string[] {
   return filtrosRdql(config);
 }
 
+/** Estado real do cursor, sem dados de cliente e sem percentual inventado.
+ * O RD só expõe totais por funil, não por combinação arbitrária de etapas.
+ */
+export function descreverProgressoFunis(config: ConfigCrm, p: ProgressoImportacao | null){
+ const segmentos=segmentosDaImportacao(config);
+ const mudouConfiguracao=Boolean(p && p.assinatura!==segmentos.join(" || "));
+ const concluida=Boolean(p?.concluidaEm)&&!mudouConfiguracao;
+ const indice=mudouConfiguracao?0:p?.indice??0;
+ const alvos=config.todosFunis
+  ? [{pipelineId:"todos",etapas:[] as string[]}]
+  : funisConfigurados(config);
+ return {
+  configurados:alvos.length,ativo:config.ativo,passadaConcluida:concluida,
+  importacaoIniciada:!!p,configuracaoAlterada:mudouConfiguracao,
+  proximoFunil:concluida?null:Math.min(indice+1,alvos.length),
+  lidas:mudouConfiguracao?0:p?.lidas??0,execucoes:mudouConfiguracao?0:p?.execucoes??0,
+  funis:alvos.map((f,i)=>({
+   pipelineId:f.pipelineId,etapasSelecionadas:f.etapas.length,ordem:i+1,
+   estado:!p?"nao_iniciado":mudouConfiguracao?"reinicio_pendente":
+     concluida||i<indice?"lido":i===indice?"em_andamento":"aguardando",
+  })),
+  mensagem:concluida?"Todas as etapas selecionadas foram percorridas.":
+    "A sincronização continua por páginas. Rodada parcial não é conclusão.",
+  aviso:"Negociação lida não é automaticamente cliente cadastrada. Filtros e revisão de duplicatas permanecem ativos.",
+ };
+}
 export async function lerProgresso(db: Db): Promise<ProgressoImportacao | null> {
   const { data, error } = await db.from("integracao_catalogos").select("dados").eq("provedor", "rd_station").eq("chave", CHAVE_PROGRESSO).maybeSingle();
   // Não recomeçar uma passada se a leitura do cursor falhou.
