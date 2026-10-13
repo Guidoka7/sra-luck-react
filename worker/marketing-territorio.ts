@@ -1,7 +1,7 @@
 import centroides from "./municipios-centroides.json";
 import nomes from "../src/features/marketing/brazil-municipalities.json";
 import { modalidadeCrm } from "./cliente-territorio";
-const P:Record<string,[number,number]>=centroides as Record<string,[number,number]>;
+const P:Record<string,[number,number]>=centroides as unknown as Record<string,[number,number]>;
 const N:Record<string,string>=nomes;
 const UF:Record<string,string>={AC:"12",AL:"27",AM:"13",AP:"16",BA:"29",CE:"23",DF:"53",ES:"32",GO:"52",MA:"21",MG:"31",MS:"50",MT:"51",PA:"15",PB:"25",PE:"26",PI:"22",PR:"41",RJ:"33",RN:"24",RO:"11",RR:"14",RS:"43",SC:"42",SE:"28",SP:"35",TO:"17"};
 export type VendaTerritorial={id:string;cliente_id:string|null;nome_completo:string;data_venda:string;tipo_venda:string|null;modalidade_venda_manual?:string|null;uf_origem:string|null;municipio_ibge:string|null};
