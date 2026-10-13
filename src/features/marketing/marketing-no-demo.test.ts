@@ -17,6 +17,7 @@ describe("exclusão permanente do modo de demonstração da branch do Junto",()=
  });
  it("rotas operacionais não oferecem acesso ao modo demo",()=>{
   for(const p of [
+   "src/main.tsx",
    "src/app/admin/(painel)/clientes/page.tsx",
    "src/app/admin/(painel)/financeiro/page.tsx",
    "src/app/admin/(painel)/agenda/page.tsx",
