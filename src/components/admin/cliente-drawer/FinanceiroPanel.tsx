@@ -42,6 +42,7 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
   const anexoRef = useRef<HTMLInputElement>(null);
   const [anexoAlvo, setAnexoAlvo] = useState<Boleto | null>(null);
   const [novoParcelamento, setNovoParcelamento] = useState<number | null>(null);
+  const [renegociacaoSolicitada, setRenegociacaoSolicitada] = useState(false);
   const [leitorAberto, setLeitorAberto] = useState(false);
   const [carneLidoAguardandoCadastro, setCarneLidoAguardandoCadastro] = useState(false);
   const [carneEditandoId, setCarneEditandoId] = useState<string | null>(null);
@@ -71,14 +72,16 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
 
   async function salvarPlano() {
     if (!editandoPlano && boletos.length) return;
-    if (boletos.length && quantidadeNova !== resumo.totalAtual) {
+    if (boletos.length && (renegociacaoSolicitada || quantidadeNova !== resumo.totalAtual)) {
+      if (!cad.vencimento) { toast.error("Informe o primeiro vencimento do NOVO contrato."); return; }
       if (!previa) { toast.error("Escolha um novo contrato de 1 a 240 parcelas."); return; }
       setModal({ tipo: "ajuste" });
       return;
     }
-    const sucesso = await cad.gerarOuAjustarParcelas(boletos.length && quantidadeNova !== resumo.totalAtual ? quantidadeNova : undefined);
+    const sucesso = await cad.gerarOuAjustarParcelas(boletos.length && (renegociacaoSolicitada || quantidadeNova !== resumo.totalAtual) ? quantidadeNova : undefined);
     if (!sucesso) return;
     setNovoParcelamento(null);
+    setRenegociacaoSolicitada(false);
     cad.setVencimento("");
     setEditandoPlano(false);
   }
@@ -227,8 +230,8 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
         <div className={styles.cardHead}>
           <div role="heading" aria-level={3} className={styles.cardTitle}><DrawerIcon name="document" aria-hidden="true" />{total ? "Plano financeiro" : "Criar financeiro"}</div>
           {total > 0 && (editandoPlano
-            ? <button className={styles.cancel} type="button" onClick={() => { setEditandoPlano(false); setNovoParcelamento(null); void cad.carregarBoletos(); }}>Cancelar</button>
-            : <button className={styles.edit} type="button" onClick={() => { setNovoParcelamento(resumo.totalAtual); setEditandoPlano(true); }}><DrawerIcon name="edit" aria-hidden="true" /> Editar</button>)}
+            ? <button className={styles.cancel} type="button" onClick={() => { setEditandoPlano(false); setNovoParcelamento(null); setRenegociacaoSolicitada(false); void cad.carregarBoletos(); }}>Cancelar</button>
+            : <button className={styles.edit} type="button" onClick={() => { setNovoParcelamento(resumo.totalAtual); setRenegociacaoSolicitada(false); setEditandoPlano(true); }}><DrawerIcon name="edit" aria-hidden="true" /> Editar</button>)}
         </div>
         <div className={styles.cardBody}>{editandoPlano || total === 0 ? <div className={styles.formGrid}>
           <Field label="Carta de crédito" id="fin-carta"><input id="fin-carta" className={styles.input} inputMode="decimal" value={cad.carta} onChange={(e) => cad.atualizarCarta(e.target.value)} /></Field>
@@ -247,6 +250,12 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
                   {QUANTIDADE_PARCELAS_OPCOES.map(q=><option key={q} value={q}>{q}x</option>)}
                 </select>}
           </Field>
+          {total>0 && <label className={`${styles.muted} ${styles.span2}`} style={{display:"flex",gap:8,alignItems:"center",cursor:"pointer"}}>
+            <input type="checkbox" checked={renegociacaoSolicitada}
+              onChange={e=>setRenegociacaoSolicitada(e.target.checked)}
+              aria-label="Criar novo contrato de parcelamento" />
+            Iniciar novo contrato (inclusive com a mesma quantidade de parcelas).
+          </label>}
           <Field label={total ? "Valor atualizado da parcela" : "Valor da parcela"} id="fin-parc"><input id="fin-parc" className={styles.input} inputMode="decimal" value={cad.parcela} onChange={(e) => cad.atualizarParcela(e.target.value)} /></Field>
           <Field label={total ? "Vencimento da primeira parcela em aberto (opcional)" : "1º vencimento"} id="fin-venc" wide><input id="fin-venc" className={styles.input} type="date" value={cad.vencimento} onChange={(e) => cad.setVencimento(e.target.value)} /></Field>
           <p className={`${styles.muted} ${styles.span2}`} style={{ margin: 0 }}>
@@ -485,8 +494,8 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
     </Shell>}
 
     {modal?.tipo === "ajuste" && <Shell titulo="Confirmar novo parcelamento" onClose={() => !cad.salvandoFin && setModal(null)}>
-      <div className={styles.warning}>O novo contrato terá <strong>{quantidadeNova} parcelas, de 1/{quantidadeNova} a {quantidadeNova}/{quantidadeNova}</strong>. As {resumo.protegidas} parcelas já pagas/em conferência permanecem apenas no histórico; os pagamentos devem abater o saldo renegociado. O sistema abrirá uma nova versão do contrato sem alterar parcelas antigas.</div>
-      <div className={styles.modalActions}><button className={`${styles.modalBtn} ${styles.secondary}`} type="button" onClick={() => setModal(null)}>Cancelar</button><button className={`${styles.modalBtn} ${styles.primary}`} type="button" disabled={cad.salvandoFin} onClick={async () => { const sucesso=await cad.gerarOuAjustarParcelas(quantidadeNova); if(!sucesso)return; setNovoParcelamento(null); cad.setVencimento(""); setModal(null); setEditandoPlano(false); }}>{cad.salvandoFin ? "Salvando..." : "Confirmar novo parcelamento"}</button></div>
+      <div className={styles.warning}>O novo contrato terá <strong>{quantidadeNova} parcelas, de 1/{quantidadeNova} a {quantidadeNova}/{quantidadeNova}</strong>. As {resumo.protegidas} parcelas já pagas/em conferência permanecem apenas no histórico; os pagamentos devem abater o saldo renegociado. O valor informado já deve considerar os pagamentos anteriores; nenhum valor será abatido novamente. O contrato antigo ficará somente no histórico.</div>
+      <div className={styles.modalActions}><button className={`${styles.modalBtn} ${styles.secondary}`} type="button" onClick={() => setModal(null)}>Cancelar</button><button className={`${styles.modalBtn} ${styles.primary}`} type="button" disabled={cad.salvandoFin} onClick={async () => { const sucesso=await cad.gerarOuAjustarParcelas(quantidadeNova); if(!sucesso)return; setNovoParcelamento(null); setRenegociacaoSolicitada(false); cad.setVencimento(""); setModal(null); setEditandoPlano(false); }}>{cad.salvandoFin ? "Salvando..." : "Confirmar novo parcelamento"}</button></div>
     </Shell>}
   </div>;
 });
