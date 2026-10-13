@@ -7,7 +7,7 @@ import { ConfiguracoesApp } from "@/pages/client/ConfiguracoesApp";
 import { prazoLiberacaoDiasUteis } from "@/lib/clienteAgenda";
 
 type SubTela = "documentos" | "jornada" | "atendimento" | "faq" | "configuracoes" | "seguranca" | null;
-export type MaisSubTelaInicial = Extract<SubTela, "jornada" | "atendimento">;
+export type MaisSubTelaInicial = Extract<SubTela, "jornada" | "atendimento" | "configuracoes">;
 
 interface MaisTabProps {
   nomeCliente: string;
