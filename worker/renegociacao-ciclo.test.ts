@@ -30,7 +30,7 @@ describe("contrato renegociado separado do histórico",()=>{
   expect(api).toContain('p_quantidade:renegociarParaParcelas');
   expect(api).toContain('p_parcelas_em_aberto: null');
   expect(api).toContain("if (jaTinhaPlano && quantidade !== totalAnterior && pagasOuConferencia > 0) {");
-  expect(hook).toContain('chaveIdempotencia: crypto.randomUUID()');
+  expect(hook).toContain("chaveIdempotencia: chaveRenegociacao.current?.chave");
  });
  it("a UI apresenta o total do NOVO contrato, sem somar os ciclos",()=>{
   expect(formulario).toContain("Novo contrato (total de parcelas)");
