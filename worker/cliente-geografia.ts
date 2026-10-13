@@ -43,7 +43,7 @@ export function validarGeografiaDoPerfil(entrada: GeografiaEntrada): Resultado {
   }
   if (entrada.regiaoOrigem !== undefined) {
     const regiao=valor(entrada.regiaoOrigem);
-    if (regiao.length>120 || /[<>\\u0000-\\u001F]/.test(regiao)) return {ok:false,erro:"Região/Localidade inválida."};
+    if (regiao.length>120 || /[<>\u0000-\u001F]/.test(regiao)) return {ok:false,erro:"Região/Localidade inválida."};
     patch.regiao_origem=regiao || null;
   }
   if (entrada.modalidadeVenda !== undefined) {
@@ -61,6 +61,7 @@ export function validarGeografiaDoPerfil(entrada: GeografiaEntrada): Resultado {
     const encontrado=Object.entries(nomesMunicipios as Record<string,string>).find(([id,nome])=>id.startsWith(prefixes[patch.uf_origem!]||"-") && chaveLocal(nome)===chaveLocal(patch.cidade_origem));
     if(!encontrado)return {ok:false,erro:"Selecione uma cidade válida da UF."};
     patch.cidade_origem=encontrado[1];
+    if(patch.municipio_ibge && patch.municipio_ibge!==encontrado[0]) return {ok:false,erro:"Código IBGE incompatível com a cidade."};
     if (!("municipio_ibge" in patch) || !patch.municipio_ibge) patch.municipio_ibge=encontrado[0];
   }
   if(patch.uf_origem==="DF" && patch.regiao_origem && !regiaoAdministrativaValida("DF",patch.regiao_origem))
