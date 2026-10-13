@@ -29,6 +29,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   const [ufOrigem, setUfOrigem] = useState(cliente?.uf_origem ?? "");
   const [cidadeOrigem, setCidadeOrigem] = useState(cliente?.cidade_origem ?? "");
   const [municipioIbge, setMunicipioIbge] = useState(cliente?.municipio_ibge ?? "");
+   const [regiaoOrigem, setRegiaoOrigem] = useState(cliente?.regiao_origem ?? "");
   const modalidadeInicial = cliente?.modalidade_venda ?? preCadastro?.tipo_venda ?? "";
   const [modalidadeVenda, setModalidadeVenda] = useState(
     /^(online|presencial)$/i.test(modalidadeInicial) ? modalidadeInicial.toLowerCase() : ""
@@ -177,8 +178,9 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
             ...(ufOrigem !== (cliente?.uf_origem ?? "") ? { ufOrigem } : {}),
             ...(cidadeOrigem !== (cliente?.cidade_origem ?? "") ? { cidadeOrigem } : {}),
             ...(municipioIbge !== (cliente?.municipio_ibge ?? "") ? { municipioIbge } : {}),
+             ...(regiaoOrigem !== (cliente?.regiao_origem ?? "") ? { regiaoOrigem } : {}),
             ...(modalidadeVenda !== (cliente?.modalidade_venda ?? "") ? { modalidadeVenda } : {}),
-          } : { ufOrigem, cidadeOrigem, municipioIbge, modalidadeVenda }),
+          } : { ufOrigem, cidadeOrigem, municipioIbge, regiaoOrigem, modalidadeVenda }),
           valorContrato: cartaNumero || undefined,
           taxaAdministrativaPercentual: taxaNumero || undefined,
           quantidadeParcelas: quantidade || undefined,
@@ -186,7 +188,11 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.erro ?? "Não foi possível salvar.");
-      toast.success(editando ? "Perfil atualizado." : origemCrm ? "Pré-cadastro concluído. Cliente vinculada ao CRM." : "Cliente cadastrada. Configure o financeiro na aba Financeiro.");
+      if (ufOrigem !== (cliente?.uf_origem ?? "") || cidadeOrigem !== (cliente?.cidade_origem ?? "") || regiaoOrigem !== (cliente?.regiao_origem ?? "") || !editando) {
+         window.dispatchEvent(new Event("sra-luck:cliente-localizacao-atualizada"));
+         try { new BroadcastChannel("sra-luck:cliente-localizacao").postMessage({tipo:"atualizada"}); } catch { /* navegador sem BroadcastChannel */ }
+       }
+       toast.success(editando ? "Perfil atualizado." : origemCrm ? "Pré-cadastro concluído. Cliente vinculada ao CRM." : "Cliente cadastrada. Configure o financeiro na aba Financeiro.");
       onSalvo(d.cliente ?? undefined);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Erro ao salvar.");
@@ -498,7 +504,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
 
   return {
     cliente, preCadastro, editando,
-    consultora, setConsultora, ufOrigem, setUfOrigem, cidadeOrigem, setCidadeOrigem, municipioIbge, setMunicipioIbge, modalidadeVenda, setModalidadeVenda, acessoLiberado, acessoLiberadoEm, liberandoAcesso, liberarAcessoApp,
+    consultora, setConsultora, ufOrigem, setUfOrigem, cidadeOrigem, setCidadeOrigem, municipioIbge, setMunicipioIbge, regiaoOrigem, setRegiaoOrigem, modalidadeVenda, setModalidadeVenda, acessoLiberado, acessoLiberadoEm, liberandoAcesso, liberarAcessoApp,
     alterandoParcela, alterarParcela, anexarComprovante, comprovanteHref, carregarPerfilExtra,
     nome, setNome, cpf, setCpf, nascimento, setNascimento, telefone, setTelefone, email, setEmail, procedimento, setProcedimento, observacoes, setObservacoes,
     salvandoPerfil, salvarPerfil,
