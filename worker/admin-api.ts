@@ -209,7 +209,8 @@ export async function adminApi(request: Request, env: Env): Promise<Response | n
          const query=(regiao:boolean)=>supabase.from("clientes").select(regiao?campos:semColunaRegiao(campos)).order("created_at",{ascending:false}).range(de,ate);
          let result=await query(true);
          if(colunaRegiaoAusente(result.error))result=await query(false);
-         return {data:result.data?.map(x=>({...x,regiao_origem:x.regiao_origem??null}))??null,error:result.error};
+         const linhas = result.data as unknown as Record<string, unknown>[] | null;
+         return {data:linhas?.map(x=>({...x,regiao_origem:x.regiao_origem??null}))??null,error:result.error};
        }),
       todasAsLinhas<any>((de,ate)=>supabase.from("boletos").select("cliente_id,status").order("cliente_id",{ascending:true}).range(de,ate)),
       todasAsLinhas<any>((de,ate)=>supabase.from("agendamentos").select("cliente_id,status,horario_termos,termos_assinados_em,datas(data)").in("status",["confirmado","realizado"]).order("cliente_id",{ascending:true}).range(de,ate)),
