@@ -37,6 +37,15 @@ describe("Marketing — contratos agregados sem PII e sem localização presumid
   expect(r.cobertura).toEqual({comLocalizacao:2,semLocalizacao:1,semCarta:1,semContrato:1});
   expect(JSON.stringify(r)).not.toMatch(/cpf|telefone|email|nome_completo/i);
  });
+ it("agrega regiões da cidade e deduplica clientes por id sem criar novo município",()=>{
+  const r=agruparLocalizacao([
+   {id:"a",uf_origem:"DF",cidade_origem:"Brasília",regiao_origem:"Ceilândia",modalidade_venda:"online",valor_contrato:12000,ativo:true},
+   {id:"a",uf_origem:"DF",cidade_origem:"Brasília",regiao_origem:"Ceilândia",modalidade_venda:"online",valor_contrato:12000,ativo:true},
+   {id:"b",uf_origem:"DF",cidade_origem:"Brasília",regiao_origem:"Águas Claras",modalidade_venda:"presencial",valor_contrato:12000,ativo:true},
+  ]);
+  expect(r.pontos).toHaveLength(1);
+  expect(r.pontos[0]).toMatchObject({uf:"DF",cidade:"Brasília",clientes:2,online:1,presencial:1,regioes:{"Ceilândia":1,"Águas Claras":1}});
+ });
  it("só contabiliza negócios ganhos RD distintos, sem confundir com recebimento",()=>{
   const r=agruparNegociosRd([
    {rd_station_id:"a",rd_status:"won",origem_venda:"Instagram",campanha_local:"Campanha X",tipo_venda:"Presencial",valor_contrato:18000},
