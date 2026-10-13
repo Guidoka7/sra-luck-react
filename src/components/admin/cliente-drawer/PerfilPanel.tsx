@@ -11,6 +11,7 @@ import { ADMIN_PERMISSIONS, usePermissaoAdmin } from "@/lib/adminAccess";
 import { ContaAzulVinculo } from "./ContaAzulVinculo";
 
 type Secao = "personal" | "procedure" | "sale" | "notes";
+const UFS = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
 
 /**
  * Aba Perfil (padrão visual da referência k338). Estado e persistência vêm
@@ -35,13 +36,13 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
   const acessoComDadosInvalidos = cad.acessoLiberado && !requisitos.canRelease;
 
   function editar(s: Secao) {
-    setSnapshot((a) => ({ ...a, nome: cad.nome, cpf: cad.cpf, nascimento: cad.nascimento, telefone: cad.telefone ?? "", email: cad.email ?? "", procedimento: cad.procedimento ?? "", carta: cad.carta, consultora: cad.consultora, observacoes: cad.observacoes ?? "" }));
+    setSnapshot((a) => ({ ...a, nome: cad.nome, cpf: cad.cpf, nascimento: cad.nascimento, telefone: cad.telefone ?? "", email: cad.email ?? "", procedimento: cad.procedimento ?? "", carta: cad.carta, consultora: cad.consultora, ufOrigem: cad.ufOrigem, cidadeOrigem: cad.cidadeOrigem, municipioIbge: cad.municipioIbge, modalidadeVenda: cad.modalidadeVenda, observacoes: cad.observacoes ?? "" }));
     setEditando((e) => ({ ...e, [s]: true }));
   }
   function cancelar(s: Secao) {
     if (s === "personal") { cad.setNome(snapshot.nome ?? cad.nome); cad.setCpf(snapshot.cpf ?? cad.cpf); cad.setNascimento(snapshot.nascimento ?? cad.nascimento); cad.setTelefone(snapshot.telefone ?? ""); cad.setEmail(snapshot.email ?? ""); }
     if (s === "procedure") { cad.setProcedimento(snapshot.procedimento ?? ""); if (snapshot.carta != null) cad.atualizarCarta(snapshot.carta); }
-    if (s === "sale") cad.setConsultora(snapshot.consultora ?? "");
+    if (s === "sale") { cad.setConsultora(snapshot.consultora ?? ""); cad.setUfOrigem(snapshot.ufOrigem ?? ""); cad.setCidadeOrigem(snapshot.cidadeOrigem ?? ""); cad.setMunicipioIbge(snapshot.municipioIbge ?? ""); cad.setModalidadeVenda(snapshot.modalidadeVenda ?? ""); }
     if (s === "notes") cad.setObservacoes(snapshot.observacoes ?? "");
     setEditando((e) => ({ ...e, [s]: false }));
   }
@@ -124,19 +125,39 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
       </div>
     </article>
 
-    {(!criando || cad.preCadastro) && <article className={styles.card}>
+    {<article className={styles.card}>
       {head("sale", "Informações da venda", "tag")}
       <div className={styles.cardBody}>
         {editando.sale ? <div className={styles.formGrid}>
           <Field label="Vendedora" id="perfil-vend"><input id="perfil-vend" className={styles.input} value={cad.consultora} onChange={(e) => cad.setConsultora(e.target.value)} /></Field>
           <Field label="Campanha / Origem"><div className={styles.modalValue}>{cad.cliente?.origem_venda || cad.preCadastro?.origem_venda || "—"}</div></Field>
           <Field label="Banco"><div className={styles.modalValue}>{cad.cliente?.banco || "—"}</div></Field>
+
+          <Field label="UF de origem" id="perfil-uf">
+            <select id="perfil-uf" className={styles.input} value={cad.ufOrigem} onChange={(e) => cad.setUfOrigem(e.target.value)}>
+              <option value="">Não informada</option>
+              {UFS.map((uf) => <option key={uf} value={uf}>{uf}</option>)}
+            </select>
+          </Field>
+          <Field label="Cidade de origem" id="perfil-cidade">
+            <input id="perfil-cidade" className={styles.input} value={cad.cidadeOrigem} maxLength={120} onChange={(e) => cad.setCidadeOrigem(e.target.value)} placeholder="Cidade declarada pela cliente" />
+          </Field>
+          <Field label="Código IBGE (se validado)" id="perfil-ibge">
+            <input id="perfil-ibge" className={styles.input} value={cad.municipioIbge} maxLength={7} inputMode="numeric" onChange={(e) => cad.setMunicipioIbge(e.target.value.replace(/\D/g,"").slice(0,7))} placeholder="7 dígitos" />
+          </Field>
+          <Field label="Atendimento da venda" id="perfil-modalidade">
+            <select id="perfil-modalidade" className={styles.input} value={cad.modalidadeVenda} onChange={(e) => cad.setModalidadeVenda(e.target.value)}>
+              <option value="">Não informado</option><option value="online">Online</option><option value="presencial">Presencial</option>
+            </select>
+          </Field>
         </div> : <div className={styles.saleGrid}>
           <Info label="Vendedora" value={cad.consultora} />
+          <Info label="UF / Cidade" value={[cad.cidadeOrigem,cad.ufOrigem].filter(Boolean).join(" / ")} />
+          <Info label="Atendimento" value={cad.modalidadeVenda === "online" ? "Online" : cad.modalidadeVenda === "presencial" ? "Presencial" : ""} />
           <Info label="Campanha / Origem" value={cad.cliente?.origem_venda ?? cad.preCadastro?.origem_venda ?? ""} />
           <div><span className={styles.label}>Banco</span><div className={`${styles.value} ${styles.inline}`}><DrawerIcon name="bank" className={styles.bank} aria-hidden="true" />{cad.cliente?.banco || "—"}</div></div>
         </div>}
-        <p className={styles.readOnlyNote}>{cad.preCadastro ? "Dados carregados do RD Station. Ajustes feitos aqui ficam somente na Sra. Luck." : "Campanha vem da venda recebida do CRM e o banco vem do carnê registrado no Financeiro."}</p>
+        <p className={styles.readOnlyNote}>{cad.preCadastro ? "Dados carregados do RD Station. Ajustes feitos aqui ficam somente na Sra. Luck." : "Campanha vem do CRM, banco do Financeiro e localização da informação declarada no Perfil. A modalidade pode ser sincronizada do campo Tipo de Agendamento do RD."}</p>
       </div>
     </article>}
 
