@@ -1,3 +1,5 @@
+import nomesMunicipios from "../src/features/marketing/brazil-municipalities.json";
+import { chaveLocal, regiaoAdministrativaValida } from "../src/lib/localizacaoCliente";
 /**
  * Localização declarada no Perfil e modalidade efetivamente informada pela venda RD.
  * Não inferir cidade/UF por DDD, IP, CPF, conta bancária ou unidade de atendimento.
@@ -18,7 +20,7 @@ export function modalidadeComprovada(v: unknown): "online" | "presencial" | null
   return null;
 }
 
-type GeografiaEntrada = { ufOrigem?: unknown; cidadeOrigem?: unknown; municipioIbge?: unknown; modalidadeVenda?: unknown };
+type GeografiaEntrada = { ufOrigem?: unknown; cidadeOrigem?: unknown; municipioIbge?: unknown; modalidadeVenda?: unknown; regiaoOrigem?: unknown };
 type Resultado = { ok: true; patch: Record<string,string|null> } | { ok: false; erro: string };
 
 /** Os quatro campos só podem ser alterados no Perfil; ausência mantém o valor salvo. */
@@ -39,6 +41,11 @@ export function validarGeografiaDoPerfil(entrada: GeografiaEntrada): Resultado {
     if (ibge && !/^\d{7}$/.test(ibge)) return { ok:false, erro:"Código IBGE precisa ter sete dígitos." };
     patch.municipio_ibge = ibge || null;
   }
+  if (entrada.regiaoOrigem !== undefined) {
+    const regiao=valor(entrada.regiaoOrigem);
+    if (regiao.length>120 || /[<>\\u0000-\\u001F]/.test(regiao)) return {ok:false,erro:"Região/Localidade inválida."};
+    patch.regiao_origem=regiao || null;
+  }
   if (entrada.modalidadeVenda !== undefined) {
     const raw = valor(entrada.modalidadeVenda);
     const modalidade = modalidadeComprovada(raw);
@@ -47,5 +54,16 @@ export function validarGeografiaDoPerfil(entrada: GeografiaEntrada): Resultado {
   }
   // O código municipal é vinculado à cidade e UF, não pode ser mantido se a cidade for apagada.
   if ("cidade_origem" in patch && patch.cidade_origem === null && !("municipio_ibge" in patch)) patch.municipio_ibge = null;
+  // Autocomplete não basta: a API também recusa cidades inexistentes na UF.
+  // Atualizações parciais sem cidade+UF conservam registros legados até edição posterior.
+  if (patch.uf_origem && patch.cidade_origem) {
+    const prefixes:Record<string,string>={AC:"12",AL:"27",AP:"16",AM:"13",BA:"29",CE:"23",DF:"53",ES:"32",GO:"52",MA:"21",MT:"51",MS:"50",MG:"31",PA:"15",PB:"25",PR:"41",PE:"26",PI:"22",RJ:"33",RN:"24",RS:"43",RO:"11",RR:"14",SC:"42",SP:"35",SE:"28",TO:"17"};
+    const encontrado=Object.entries(nomesMunicipios as Record<string,string>).find(([id,nome])=>id.startsWith(prefixes[patch.uf_origem!]||"-") && chaveLocal(nome)===chaveLocal(patch.cidade_origem));
+    if(!encontrado)return {ok:false,erro:"Selecione uma cidade válida da UF."};
+    patch.cidade_origem=encontrado[1];
+    if (!("municipio_ibge" in patch) || !patch.municipio_ibge) patch.municipio_ibge=encontrado[0];
+  }
+  if(patch.uf_origem==="DF" && patch.regiao_origem && !regiaoAdministrativaValida("DF",patch.regiao_origem))
+    return {ok:false,erro:"Selecione uma Região Administrativa válida do DF."};
   return {ok:true,patch};
 }
