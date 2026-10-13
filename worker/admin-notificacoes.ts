@@ -304,7 +304,7 @@ async function executarVencimentos(env: Env, db: Db) {
       .order("dias_referencia", { ascending: true }).order("updated_at", { ascending: false }),
     db.from("boletos")
       .select("id,cliente_id,numero_parcela,total_parcelas,valor,status,suspensa,data_vencimento,clientes(nome_completo,status_contrato,ativo),ciclos_parcelamento!inner(ativo)")
-      .gte("data_vencimento", hoje).lte("data_vencimento", limite).eq("status", "nao_pago"),
+      .eq("ciclos_parcelamento.ativo",true).gte("data_vencimento", hoje).lte("data_vencimento", limite).eq("status", "nao_pago"),
   ]);
   if (templatesError) throw new Error(templatesError.message);
   if (boletosError) throw new Error(boletosError.message);
@@ -380,7 +380,7 @@ async function executarAtrasos(env: Env, db: Db, forcar = false) {
       .order("dias_referencia", { ascending: true }).order("updated_at", { ascending: false }),
     db.from("boletos")
       .select("id,cliente_id,numero_parcela,total_parcelas,valor,status,suspensa,data_vencimento,clientes(nome_completo,status_contrato,ativo),ciclos_parcelamento!inner(ativo)")
-      .lt("data_vencimento", hoje).eq("status", "nao_pago"),
+      .eq("ciclos_parcelamento.ativo",true).lt("data_vencimento", hoje).eq("status", "nao_pago"),
   ]);
   if (templatesError) throw new Error(templatesError.message);
   if (boletosError) throw new Error(boletosError.message);
