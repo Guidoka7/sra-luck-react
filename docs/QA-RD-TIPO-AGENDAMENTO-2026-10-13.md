@@ -9,7 +9,7 @@ Data: 13/10/2026
 - Testes unitários cobrem Online, Presencial, formatos aceitos, ambiguidade, campo ausente/nulo e compatibilidade com campo antigo.
 
 ## Bloqueio de propagação ao cadastro da cliente
-O endpoint atual `POST /api/admin/novas-vendas/:id/cadastrar` não transfere `tipo_venda` para a cliente. A main ainda não versionou as colunas `clientes.modalidade_venda`, `uf_origem`, `cidade_origem` e `municipio_ibge` presentes em determinado ambiente. A migração de schema, a adição dos tipos e a cópia segura da modalidade exigem PR próprio antes de alterar a operação.
+O endpoint atual `POST /api/admin/novas-vendas/:id/cadastrar` não transfere `tipo_venda` para a cliente. A branch main do código não versionou as colunas `clientes.modalidade_venda`, `uf_origem`, `cidade_origem` e `municipio_ibge` presentes em determinado ambiente. A migração de schema, a adição dos tipos e a cópia segura da modalidade exigem PR próprio antes de alterar a operação.
 
 ## Aceite ainda pendente
 1. Confirmar a configuração exata `tipo_venda=auto` ou `deal:tipo-de-agendamento-presencial-ou-online` em cada funil aplicável.
@@ -19,3 +19,9 @@ O endpoint atual `POST /api/admin/novas-vendas/:id/cadastrar` não transfere `ti
 5. Planejar backfill de linhas históricas em transação auditada com prévia, contagem, rollback e autorização; não reprocessar produção por abrir o drawer.
 
 Nenhum segredo, payload de cliente ou contagem comercial da produção deve entrar neste arquivo (repositório público).
+
+## Conferência adicional de contrato
+- `crm_vendas_entrada.modalidade` está **versionada** em `supabase/migration_025_integracoes_rd_mp_contaazul.sql` e `supabase/migration_045_rd_station_read_only.sql`, e no schema isolado `qa/isolado/schema/01_types_tables.sql`. O novo mapeamento do webhook escreve somente esse campo existente, sem migração adicional.
+- Processamento de webhook preserva a modalidade normalizada no espelho bruto e a venda importada, quando a configuração do funil não bloqueia o campo; o teste já existente de idempotência foi estendido para conferir os dois destinos sem duplicar venda.
+- O catálogo React pode manter `mapeamento.tipo_venda='ignorar'` por decisão explícita. O algoritmo **não altera esse comportamento por conta própria**. O Dev Console passará a destacar por funil quantos estão ignorando o campo.
+- A configuração de produção observada exige revisão humana: fonte automática no padrão e funis com mapeamento individual. A alteração de mapeamento deve ocorrer pelo editor com versionamento e auditoria, sem substituir a configuração total automaticamente.
