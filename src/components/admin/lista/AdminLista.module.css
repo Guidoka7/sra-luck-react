@@ -346,3 +346,20 @@
   border-bottom-color:rgba(236,204,214,.14);
 }
 
+
+/* Clientes — localização e modalidade são metadados de leitura no perfil da
+   primeira coluna. Mantém as seis colunas e a proporção da lista aprovada. */
+.territorialTable{min-width:900px}
+.territorialTable tbody tr{height:66px}
+.territorialTable tbody td{padding-top:8px;padding-bottom:8px}
+.clientTerritorialMeta{display:flex;align-items:center;gap:6px;margin-top:6px;max-width:100%;min-width:0;white-space:nowrap;overflow:hidden;color:#78636b;font-size:9px;line-height:1.3}
+.clientTerritorialLocation,.clientTerritorialMode{display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:68%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 6px;border:1px solid rgba(163,95,109,.13);border-radius:6px;background:rgba(161,94,115,.065)}
+.clientTerritorialMode{flex-shrink:0;max-width:35%;border-color:rgba(180,146,94,.24);background:rgba(191,162,112,.08)}
+.clientTerritorialLabel{font-weight:800;font-size:8px;letter-spacing:.015em;color:#a46d7f;flex-shrink:0}
+.clientTerritorialMode .clientTerritorialLabel{color:#ae8558}
+.dark .clientTerritorialMeta{color:#e2cbd6}
+.dark .clientTerritorialLocation{color:#e2cbd6;background:rgba(191,122,147,.12);border-color:rgba(198,136,159,.23)}
+.dark .clientTerritorialMode{color:#ecd6be;background:rgba(201,160,98,.11);border-color:rgba(201,160,98,.23)}
+.dark .clientTerritorialLabel{color:#d7a4b7}
+.dark .clientTerritorialMode .clientTerritorialLabel{color:#d3ac79}
+@media(max-width:760px){.territorialTable{min-width:900px}.clientTerritorialMeta{gap:4px}.territorialTable tbody td{padding-top:8px;padding-bottom:8px}}
