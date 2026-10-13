@@ -104,7 +104,7 @@ export function adaptarMapaGeograficoReal(raw:unknown,ano:number):SalesMapRespon
  const data=raw as Record<string,unknown>;
  if(data.ano!==ano||!Array.isArray(data.pontos)||data.pontos.length>6000||
   !data.cobertura||typeof data.cobertura!=="object")return null;
- const centroids=coordenadas as Record<string,[number,number]>;
+ const centroids=coordenadas as unknown as Record<string,[number,number]>;
  const cities=nomesMunicipios as Record<string,string>;
  const stateTotals=new Map<string,SalesUnlocatedState>();
  const points:SalesMapPoint[]=[];
