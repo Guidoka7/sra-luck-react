@@ -1,3 +1,4 @@
+import { modalidadeCrm, modalidadeEditavel, territorialPatch } from "./cliente-territorio";
 import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
@@ -163,7 +164,7 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
     const busca = (url.searchParams.get("busca") ?? "").trim().replace(/[%_,()*\\]/g, " ").replace(/\s+/g, " ").slice(0, 80);
     const desde = url.searchParams.get("desde");
     let query = db.from("novas_vendas")
-      .select("id,rd_station_id,cliente_id,nome_completo,cpf,telefone,email,data_venda,vendedora_responsavel,valor_contrato,quantidade_parcelas,valor_parcela,taxa_administrativa,tipo_venda,origem_venda,campanha_local,status,created_at,updated_at,vendedora_id", { count: "exact" })
+      .select("id,rd_station_id,cliente_id,nome_completo,cpf,telefone,email,data_venda,vendedora_responsavel,valor_contrato,quantidade_parcelas,valor_parcela,taxa_administrativa,tipo_venda,modalidade_venda_manual,uf_origem,cidade_origem,municipio_ibge,origem_venda,campanha_local,status,created_at,updated_at,vendedora_id", { count: "exact" })
       .eq("status", "aguardando_cadastro").is("cliente_id", null);
     if (busca) {
       const termo = `%${busca}%`;
@@ -204,7 +205,7 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
     for (let pagina = 0; pagina < 100; pagina++) {
       const de = pagina * PAGE_SIZE;
       let query = db.from("novas_vendas")
-        .select("id,rd_station_id,cliente_id,nome_completo,cpf,telefone,email,data_venda,vendedora_responsavel,valor_contrato,quantidade_parcelas,valor_parcela,taxa_administrativa,tipo_venda,origem_venda,status,created_at,updated_at,vendedora_id", { count: "exact" });
+        .select("id,rd_station_id,cliente_id,nome_completo,cpf,telefone,email,data_venda,vendedora_responsavel,valor_contrato,quantidade_parcelas,valor_parcela,taxa_administrativa,tipo_venda,modalidade_venda_manual,uf_origem,cidade_origem,municipio_ibge,origem_venda,status,created_at,updated_at,vendedora_id", { count: "exact" });
       if (status) query = query.eq("status", status);
       if (status === "aguardando_cadastro") query = query.is("cliente_id", null);
       if (escopoAtual && funis.length) query = query.in("rd_pipeline_id", funis);
@@ -239,6 +240,8 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
     for (const [entrada, coluna, max] of campos) {
       if (body[entrada] !== undefined) patch[coluna] = String(body[entrada] ?? "").trim().slice(0, max) || null;
     }
+    const geo=territorialPatch(body);if("erro" in geo)return json({erro:geo.erro},400);Object.assign(patch,geo.patch);
+    if(body.modalidadeVenda!==undefined){const canal=modalidadeEditavel(body.modalidadeVenda);if(canal==="invalida")return json({erro:"Modalidade inválida."},400);patch.modalidade_venda_manual=canal;}
     if (body.valorContrato !== undefined) {
       const valor = Number(body.valorContrato);
       if (!Number.isFinite(valor) || valor < 0) return json({ erro: "Valor de contrato inválido." }, 400);
@@ -295,6 +298,10 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
       return json({ erro: "Quantidade de parcelas inválida." }, 400);
     }
 
+    const geo=territorialPatch(body.ufOrigem!==undefined||body.municipioIbge!==undefined?body:{ufOrigem:venda.uf_origem,municipioIbge:venda.municipio_ibge});
+    if("erro" in geo)return json({erro:geo.erro},400);
+    const modalidade=body.modalidadeVenda!==undefined?modalidadeEditavel(body.modalidadeVenda):(venda.modalidade_venda_manual??modalidadeCrm(venda.tipo_venda));
+    if(modalidade==="invalida")return json({erro:"Modalidade inválida."},400);
     const { data: cliente, error: erroCliente } = await db.from("clientes").insert({
       nome_completo: nomeCompleto,
       cpf,
@@ -308,6 +315,8 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
       taxa_administrativa_percentual: taxaAdministrativa,
       quantidade_parcelas: quantidadeParcelas ?? null,
       vendedora_id: venda.vendedora_id ?? null,
+      ...geo.patch,
+      modalidade_venda: modalidade,
       ativo: true,
       status_cirurgia: "nao_agendada",
       status_financeiro: "a_pagar",

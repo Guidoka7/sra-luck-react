@@ -5,6 +5,7 @@ import { desmascararMoeda, mascararMoedaInput, percentualNecessario } from "@/li
 import type { Boleto, Carne, Cliente, ImportacaoBoleto, LogAlteracao, NovaVenda, QuantidadeParcelas, StatusContratoCliente } from "@/types/database";
 import { STATUS_CONTRATO_LABEL, TAXA_ADMINISTRATIVA_PADRAO } from "@/types/database";
 import { financeiroApi } from "@/features/financeiro/financeiroApi";
+import { origemInicial, type OrigemVendaDados } from "@/features/marketing/OrigemVendaFields";
 import { dataNascimentoValida } from "../../../worker/app-access";
 const moedaNumero = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -26,6 +27,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   const [procedimento, setProcedimento] = useState(cliente?.procedimento ?? "");
   const [observacoes, setObservacoes] = useState(cliente?.observacoes_internas ?? "");
   const [consultora, setConsultora] = useState(cliente?.consultora ?? preCadastro?.vendedora_responsavel ?? "");
+  const [origemVendaDados,setOrigemVendaDados] = useState<OrigemVendaDados>(()=>origemInicial(cliente?.uf_origem??preCadastro?.uf_origem,cliente?.municipio_ibge??preCadastro?.municipio_ibge,cliente?.modalidade_venda??preCadastro?.modalidade_venda_manual,preCadastro?.tipo_venda));
   const [acessoLiberado, setAcessoLiberado] = useState(Boolean(cliente?.acesso_app_liberado));
   const [acessoLiberadoEm, setAcessoLiberadoEm] = useState<string | null>(cliente?.acesso_app_liberado_em ?? null);
   const [liberandoAcesso, setLiberandoAcesso] = useState(false);
@@ -163,6 +165,9 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
           email,
           procedimento,
           consultora: consultora.trim() || null,
+          ufOrigem: origemVendaDados.uf || null,
+          municipioIbge: origemVendaDados.municipioId || null,
+          modalidadeVenda: origemVendaDados.modalidade || null,
           observacoes,
           valorContrato: cartaNumero || undefined,
           taxaAdministrativaPercentual: taxaNumero || undefined,
@@ -483,7 +488,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
 
   return {
     cliente, preCadastro, editando,
-    consultora, setConsultora, acessoLiberado, acessoLiberadoEm, liberandoAcesso, liberarAcessoApp,
+    consultora, setConsultora, origemVendaDados, setOrigemVendaDados, acessoLiberado, acessoLiberadoEm, liberandoAcesso, liberarAcessoApp,
     alterandoParcela, alterarParcela, anexarComprovante, comprovanteHref, carregarPerfilExtra,
     nome, setNome, cpf, setCpf, nascimento, setNascimento, telefone, setTelefone, email, setEmail, procedimento, setProcedimento, observacoes, setObservacoes,
     salvandoPerfil, salvarPerfil,

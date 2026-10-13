@@ -13,6 +13,8 @@ import type { Cliente, NovaVenda, StatusContratoCliente } from "@/types/database
 import styles from "@/components/admin/lista/AdminLista.module.css";
 import { PainelOperacaoIntegracao } from "@/features/admin/PainelOperacaoIntegracao";
 import { CrmOperacao } from "@/features/admin/IntegracoesOperacao";
+import { EditarOrigemVendaModal, type AlvoOrigemVenda } from "@/features/marketing/EditarOrigemVendaModal";
+import { modalidadeVendaCrm } from "@/features/marketing/OrigemVendaFields";
 import { useAcessoTotalAdmin } from "@/lib/adminAccess";
 
 /**
@@ -126,6 +128,7 @@ export default function ClientesPage() {
   const [ordenacao, setOrdenacao] = useState<SortMode>("recent");
   const [view, setView] = useState<ViewMode>("list");
   const [menuId, setMenuId] = useState<string | null>(null);
+  const [geoAlvo,setGeoAlvo]=useState<AlvoOrigemVenda|null>(null);
   const [drawer, setDrawer] = useState<{ id: string | null; cliente: Cliente | null; venda: NovaVenda | null; aba: AbaDrawer } | null>(null);
 
   async function carregar(force = false) {
@@ -237,12 +240,20 @@ export default function ClientesPage() {
       <button className={styles.rowMenuBtn} type="button" aria-label={`Ações de ${cliente.nome_completo || "cliente"}`} aria-haspopup="menu" aria-expanded={aberto} onClick={(e) => { e.stopPropagation(); setMenuId(aberto ? null : cliente.id); }}>⋮</button>
       {aberto && <div className={styles.rowMenu} role="menu">
         <button type="button" role="menuitem" onClick={(e) => { e.stopPropagation(); abrir(cliente, "profile"); }}>Abrir perfil</button>
+        <button type="button" role="menuitem" onClick={e=>{e.stopPropagation();setMenuId(null);setGeoAlvo({tipo:"cliente",registro:cliente});}}>Editar cidade e modalidade</button>
         <button type="button" role="menuitem" onClick={(e) => { e.stopPropagation(); abrir(cliente, "finance"); }}>Financeiro</button>
         <button type="button" role="menuitem" onClick={(e) => { e.stopPropagation(); abrir(cliente, "process"); }}>Processo</button>
       </div>}
     </div>;
   }
 
+  function OrigemCelulas({alvo}:{alvo:AlvoOrigemVenda}){
+    const r=alvo.registro;
+    const canal=alvo.tipo==="cliente" ? alvo.registro.modalidade_venda : alvo.registro.modalidade_venda_manual??modalidadeVendaCrm(alvo.registro.tipo_venda);
+    const cidade=[r.cidade_origem,r.uf_origem].filter(Boolean).join(" / ")||"Não informada";
+    const btn={border:"1px solid #e9d7dc",borderRadius:7,background:"#fff8f9",color:"#855569",padding:"3px 7px",fontSize:10,fontWeight:750} as const;
+    return <><td><span style={{fontSize:11,color:"#625769"}}>{cidade}</span> <button type="button" style={btn} onClick={e=>{e.stopPropagation();setGeoAlvo(alvo);}} aria-label={`Editar cidade de ${r.nome_completo}`}>Editar</button></td><td><span style={{fontSize:11,color:canal?"#855569":"#ad9eab"}}>{canal==="online"?"Online":canal==="presencial"?"Presencial":"Não informado"}</span></td></>;
+  }
   const Avatar = ({ nome }: { nome: string | null | undefined }) => <div className={styles.clientAvatar} aria-hidden="true">{iniciais(nome)}</div>;
   const Dash = () => <span className={styles.dash}>—</span>;
 
@@ -322,13 +333,14 @@ export default function ClientesPage() {
         : total === 0 ? <div className={styles.emptyState}><Svg d={ICON.empty} /><strong>Nenhuma cliente encontrada.</strong><span>{ehAguardando ? "Nenhuma cliente recebida do CRM ou aguardando geração do financeiro." : "Ajuste a busca ou os filtros desta lista."}</span></div>
         : ehAguardando ? <div className={styles.tableWrap}>
             <table className={styles.table}>
-              <colgroup><col className={styles.clientCol} /><col className={styles.sellerCol} /><col className={styles.campaignCol} /><col className={styles.bankCol} /><col className={styles.statusCol} /></colgroup>
-              <thead><tr><th><span className={styles.thSort}>Cliente</span></th><th>Vendedora</th><th>Origem</th><th>Valor</th><th>Status</th></tr></thead>
+              <colgroup><col className={styles.clientCol} /><col className={styles.sellerCol} /><col className={styles.campaignCol} /><col /><col /><col className={styles.bankCol} /><col className={styles.statusCol} /></colgroup>
+              <thead><tr><th><span className={styles.thSort}>Cliente</span></th><th>Vendedora</th><th>Origem</th><th>Cidade / UF</th><th>Modalidade</th><th>Valor</th><th>Status</th></tr></thead>
               <tbody>
                 {filtradas.map((c) => <tr key={`cliente-${c.id}`} style={{ cursor: "pointer" }} onClick={() => abrir(c, "profile")}>
                   <td><div className={styles.clientCell}><div className={styles.clientMeta}><div className={styles.clientName}>{c.nome_completo || "Sem nome"}</div><div className={styles.clientCpf}>{c.cpf ? formatarCpf(c.cpf) : "CPF não informado"}</div></div></div></td>
                   <td>{c.consultora || <Dash />}</td>
                   <td>{c.origem_venda || <Dash />}</td>
+                  <OrigemCelulas alvo={{tipo:"cliente",registro:c}}/>
                   <td>{formatarMoeda(Number(c.valor_contrato ?? 0))}</td>
                   <td><span className={`${styles.statusPill} ${styles.statusSuspensa}`}><span className={styles.statusDot} />Falta gerar financeiro</span></td>
                 </tr>)}
@@ -336,6 +348,7 @@ export default function ClientesPage() {
                   <td><div className={styles.clientCell}><div className={styles.clientMeta}><div className={styles.clientName}>{v.nome_completo || "Sem nome"}</div><div className={styles.clientCpf}>{v.cpf ? formatarCpf(v.cpf) : "CPF não informado"}</div></div></div></td>
                   <td>{v.vendedora_responsavel || <Dash />}</td>
                   <td>{v.origem_venda || <Dash />}</td>
+                  <OrigemCelulas alvo={{tipo:"venda",registro:v}}/>
                   <td>{formatarMoeda(Number(v.valor_contrato ?? 0))}</td>
                   <td><span className={styles.statusPill}><span className={styles.statusDot} />Recebida do CRM</span></td>
                 </tr>)}
@@ -351,12 +364,13 @@ export default function ClientesPage() {
           </div>
         : view === "list" ? <div className={styles.tableWrap}>
             <table className={styles.table}>
-              <colgroup><col className={styles.clientCol} /><col className={styles.sellerCol} /><col className={styles.campaignCol} /><col className={styles.bankCol} /><col className={styles.statusCol} /><col className={styles.actionsCol} /></colgroup>
-              <thead><tr><th><span className={styles.thSort}>Cliente</span></th><th>Vendedora</th><th>Campanha</th><th>Banco</th><th>Status</th><th className={styles.center}>Ações</th></tr></thead>
+              <colgroup><col className={styles.clientCol} /><col className={styles.sellerCol} /><col className={styles.campaignCol} /><col /><col /><col className={styles.bankCol} /><col className={styles.statusCol} /><col className={styles.actionsCol} /></colgroup>
+              <thead><tr><th><span className={styles.thSort}>Cliente</span></th><th>Vendedora</th><th>Campanha</th><th>Cidade / UF</th><th>Modalidade</th><th>Banco</th><th>Status</th><th className={styles.center}>Ações</th></tr></thead>
               <tbody>{filtradas.map((c) => <tr key={c.id} onClick={() => abrir(c, "profile")}>
                 <td><div className={styles.clientCell}><div className={styles.clientMeta}><div className={styles.clientName}>{c.nome_completo || "Sem nome"}</div><div className={styles.clientCpf}>{c.cpf ? formatarCpf(c.cpf) : "CPF não informado"}</div></div></div></td>
                 <td>{c.consultora || <Dash />}</td>
                 <td>{c.origem_venda || <Dash />}</td>
+                <OrigemCelulas alvo={{tipo:"cliente",registro:c}}/>
                 <td>{c.banco ? <span className={styles.bankPill}>{c.banco}</span> : <Dash />}</td>
                 <td><span className={`${styles.statusPill} ${statusClass(c.status_contrato)}`}><span className={styles.statusDot} />{STATUS_LABEL[c.status_contrato ?? "ativo"]}</span></td>
                 <td className={styles.center}><RowMenu cliente={c} /></td>
@@ -371,10 +385,13 @@ export default function ClientesPage() {
               <div><div className={styles.gridLabel}>Status</div><div className={styles.gridValue}>{STATUS_LABEL[c.status_contrato ?? "ativo"]}</div></div>
               <div><div className={styles.gridLabel}>Vendedora</div><div className={styles.gridValue}>{c.consultora || "—"}</div></div>
               <div><div className={styles.gridLabel}>Campanha</div><div className={styles.gridValue}>{c.origem_venda || "—"}</div></div>
+              <div><div className={styles.gridLabel}>Cidade / UF</div><div className={styles.gridValue}>{[c.cidade_origem,c.uf_origem].filter(Boolean).join(" / ")||"—"}</div></div>
+              <div><div className={styles.gridLabel}>Modalidade</div><div className={styles.gridValue}>{c.modalidade_venda||"—"}</div></div>
             </div>
           </article>)}</div>}
     </section>
 
+    {geoAlvo&&<EditarOrigemVendaModal key={`${geoAlvo.tipo}-${geoAlvo.registro.id}`} alvo={geoAlvo} onClose={()=>setGeoAlvo(null)} onSaved={()=>void carregar(true)}/>}
     {drawer && <ClienteDrawer key={drawer.id ?? drawer.venda?.id ?? "nova"} clienteId={drawer.id} cliente={drawer.cliente} preCadastro={drawer.venda} abaInicial={drawer.aba}
       onClose={() => setDrawer(null)} onChanged={() => carregar(true)} />}
   </div>;
