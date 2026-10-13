@@ -12,8 +12,9 @@ describe("percentualNecessario", () => {
     expect(percentualNecessario(72)).toBe(80);
   });
 
-  it("usa 60% como padrão seguro para planos fora da tabela", () => {
-    expect(percentualNecessario(99)).toBe(60);
+  it("mantém 80% para contratos de 70 ou mais parcelas, como a RPC de elegibilidade", () => {
+    expect(percentualNecessario(70)).toBe(80);
+    expect(percentualNecessario(99)).toBe(80);
     expect(percentualNecessario(null)).toBe(60);
     expect(percentualNecessario(undefined)).toBe(60);
   });

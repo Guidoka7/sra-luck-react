@@ -45,7 +45,7 @@ describe("primeiro vencimento em aberto - contrato existente",()=>{
   expect(hook).toContain("return true;");
  });
  it("migração usa primeira ajustável, data mensal ancorada e conferência transacional",()=>{
-  expect(sql).toContain("generate_series(1, p_quantidade)");
+  expect(sql).toContain("generate_series(1, v_quantidade_efetiva)");
   expect(sql).toContain("min(serie.numero)");
   expect(sql).toContain("v_anchor_numero is null");
   expect(sql).toContain("make_date(");
