@@ -227,7 +227,7 @@ describe("idempotência", () => {
     expect(tabela("integracao_fila")).toHaveLength(2);
 
     const lidos: string[] = [];
-    const lerDeal = async (id: string) => { lidos.push(id); return { id, name: `Negociação ${id}`, status: "won", pipeline_id: FUNIL, stage_id: ETAPA, contact_ids: [`ct${id}`], total_price: 9000, created_at: "2026-09-30T10:00:00Z", updated_at: "2026-10-01T12:05:00Z", custom_fields: {} }; };
+    const lerDeal = async (id: string) => { lidos.push(id); return { id, name: `Negociação ${id}`, status: "won", pipeline_id: FUNIL, stage_id: ETAPA, contact_ids: [`ct${id}`], total_price: 9000, created_at: "2026-09-30T10:00:00Z", updated_at: "2026-10-01T12:05:00Z", custom_fields: { "tipo-de-agendamento-presencial-ou-online": "Presencial" } }; };
     const contatos = async (ids: string[]) => ({ contatos: new Map(ids.map((id) => [id, { id, name: "Cliente Fila", phones: [{ phone: "61 98888-1111" }], emails: [] }])), falhas: new Set<string>() });
     const resumo = await drenarFilaRd(env, { orcamentoMs: 5_000, origem: "agendada" }, { db, lerDeal, contatos });
     expect(resumo).toMatchObject({ executada: true, concluidos: 1, superados: 1, falhas: 0 });
@@ -239,6 +239,8 @@ describe("idempotência", () => {
     await drenarFilaRd(env, { orcamentoMs: 5_000, origem: "agendada" }, { db, lerDeal, contatos });
     expect(tabela("novas_vendas").filter((v) => v.rd_station_id === "D5")).toHaveLength(1);
     expect(tabela("crm_vendas_entrada").map((l) => l.status)).toEqual(["convertido", "convertido"]);
+    expect(tabela("crm_vendas_entrada").map((l) => l.modalidade)).toEqual(["presencial", "presencial"]);
+    expect(tabela("novas_vendas")[0].tipo_venda).toBe("presencial");
   });
 });
 
