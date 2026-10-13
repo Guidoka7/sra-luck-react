@@ -139,7 +139,7 @@ begin
    where b.ciclo_parcelamento_id=v_atual.id and b.status='pago';
  v_versao:=v_atual.versao+1;
  v_novo:=gen_random_uuid();
- update public.ciclos_parcelamento set ativo=false,encerrado_em=now(),substituido_por=v_novo
+ update public.ciclos_parcelamento set ativo=false,encerrado_em=now()
  where id=v_atual.id;
  insert into public.ciclos_parcelamento(
    id,cliente_id,versao,ativo,total_parcelas,valor_parcela,
@@ -150,6 +150,7 @@ begin
    p_primeiro_vencimento,p_valor_contrato,p_taxa_percentual,v_pago,p_usuario,
    'renegociacao:'||p_chave_idempotencia::text
  );
+ update public.ciclos_parcelamento set substituido_por=v_novo where id=v_atual.id;
  for v_i in 1..p_quantidade loop
    v_mes:=(date_trunc('month',p_primeiro_vencimento::timestamp)+make_interval(months=>v_i-1))::date;
    v_vencimento:=make_date(extract(year from v_mes)::int,
