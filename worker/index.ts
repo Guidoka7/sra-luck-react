@@ -2,7 +2,7 @@ import { imagemRecompensaApi } from "./clube-imagens";
 import { normalizarDataNascimento } from "./cliente-nascimento";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { homeCampanhasApi } from "./home-campanhas";
-import { criarTokenAdmin, criarTokenSessao, getCookie, setAdminSessionCookie, setSessionCookie, clearAdminSessionCookie, clearSessionCookie, verificarTokenAdmin, verificarTokenSessao } from "./session";
+import { clienteSessionExpiresAt, criarTokenAdmin, criarTokenSessao, getCookie, setAdminSessionCookie, setSessionCookie, clearAdminSessionCookie, clearSessionCookie, verificarTokenAdmin, verificarTokenSessao } from "./session";
 import { buscarColaboradorAdminAtivo, exigirAdmin, PERMISSOES_ADMIN } from "./admin-auth";
 import { agenda, agendar, agendarCirurgia, remarcarAgendamento, solicitarLiberacaoEtapa1, solicitarLiberacaoFinanceira, json as apiJson } from "./client-agenda";
 import { clienteAgendamentoAcao, adminAgendamentoAcao } from "./agendamento-acoes";
@@ -480,7 +480,7 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil?: (p:
         ...(bloqueio.status === 401 || bloqueio.status === 403 ? { "Set-Cookie": clearSessionCookie(secure) } : {}),
       });
     }
-    return json({ autenticado: true, clienteId: payload.clienteId }, 200, { "Cache-Control": "no-store" });
+    return json({ autenticado: true, clienteId: payload.clienteId, expiresAt: clienteSessionExpiresAt(payload.iat) }, 200, { "Cache-Control": "no-store" });
   }
 
   if (url.pathname === "/api/cliente/logout" && request.method === "POST") {

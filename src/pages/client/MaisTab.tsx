@@ -9,7 +9,7 @@ import { prazoLiberacaoDiasUteis } from "@/lib/clienteAgenda";
 const TELEFONE_ATENDIMENTO = "0800 000-5282";
 
 type SubTela = "documentos" | "jornada" | "atendimento" | "faq" | "configuracoes" | "seguranca" | null;
-export type MaisSubTelaInicial = Extract<SubTela, "jornada" | "atendimento">;
+export type MaisSubTelaInicial = Extract<SubTela, "jornada" | "atendimento" | "configuracoes">;
 
 interface MaisTabProps {
   nomeCliente: string;

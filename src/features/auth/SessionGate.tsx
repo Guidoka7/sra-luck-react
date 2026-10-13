@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { lerCacheCliente, limparCacheCliente } from "@/lib/clienteAgenda";
 import { MARK_SRC } from "@/assets/brand";
 import { isCapacitorNativeApp } from "@/lib/pwaInstall";
+import { clientSettingsDestination } from "@/lib/clientSettingsNavigation";
 
 interface SessionGateProps {
   audience: "admin" | "cliente" | "equipe";
@@ -49,7 +50,7 @@ export function SessionGate({ audience, children }: SessionGateProps) {
     if (state !== "denied") return;
     if (audience === "cliente") limparCacheCliente();
     const login = audience === "admin" ? "/admin/login" : audience === "equipe" ? "/equipe/login" : "/login";
-    window.location.replace(login);
+    window.location.replace(audience === "cliente" ? clientSettingsDestination("/login", window.location.search) : login);
   }, [audience, state]);
 
   if (state === "ok") {
