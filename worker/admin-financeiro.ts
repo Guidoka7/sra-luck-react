@@ -13,7 +13,7 @@ import { registrarEvolucaoFinanceira, type EvolucaoFinanceira } from "./financei
 type Json = Record<string, any>;
 type Db = ReturnType<typeof createServiceSupabaseClient>;
 
-const BOLETO_SELECT = "id,cliente_id,numero_parcela,total_parcelas,valor,data_vencimento,status,comprovante_url,data_pagamento,observacoes,created_at,updated_at,suspensa,suspensa_em,suspensa_por,clientes(id,nome_completo,cpf,valor_contrato,custo_total,taxa_administrativa_percentual,quantidade_parcelas,status_contrato)";
+const BOLETO_SELECT = "id,cliente_id,numero_parcela,total_parcelas,valor,data_vencimento,status,comprovante_url,data_pagamento,observacoes,created_at,updated_at,suspensa,suspensa_em,suspensa_por,clientes(id,nome_completo,cpf,valor_contrato,custo_total,taxa_administrativa_percentual,quantidade_parcelas,status_contrato),ciclos_parcelamento(ativo,versao)";
 const RECEBIMENTO_SELECT = "id,boleto_id,cliente_id,valor_original,juros,multa,desconto,valor_recebido,data_pagamento,forma_pagamento,instituicao_conta,origem,status_validacao,comprovante_url,external_payment_id,external_reference,origem_boleto,instituicao_financeira,observacao,motivo_rejeicao,criado_por,validado_por,validado_em,created_at";
 
 function json(data: unknown, status = 200) {
@@ -29,6 +29,11 @@ async function lerBody(request: Request): Promise<Json> {
 
 function hojeIso() { return hojeSaoPaulo(); }
 function texto(value: unknown) { return typeof value === "string" ? value.trim() : ""; }
+
+function cicloEstaAtivo(boleto: any) {
+  const ciclo=relacao<{ativo:boolean}>(boleto.ciclos_parcelamento);
+  return ciclo?.ativo===true;
+}
 
 function statusCalculado(boleto: any) {
   if (boleto.suspensa) return "suspensa";
@@ -113,6 +118,7 @@ async function resumo(db: Db, url: URL) {
   const horizonte = (dias: number) => { const d = new Date(`${hoje}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + dias); return d.toISOString().slice(0, 10); };
 
   for (const boleto of boletos as any[]) {
+    const ativo = cicloEstaAtivo(boleto);
     const rec = porBoleto.get(boleto.id);
     const vencimento = boleto.data_vencimento as string | null;
     const { data: dataRecebida, valor: valorRealizado } = realizacaoDaParcela(boleto, rec);
@@ -120,7 +126,7 @@ async function resumo(db: Db, url: URL) {
     const emPeriodo = Boolean(vencimento && vencimento >= inicio && vencimento <= fim);
     const recebidoNoPeriodo = Boolean(dataRecebida && dataRecebida >= inicio && dataRecebida <= fim);
 
-    if (emPeriodo) {
+    if (emPeriodo && ativo) {
       aReceber += valorPrevisto;
       if (boleto.status === "pendente_confirmacao") aguardando += 1;
       if (statusCalculado(boleto) === "vencido") vencido += valorPrevisto;
@@ -134,16 +140,16 @@ async function resumo(db: Db, url: URL) {
     registrarEvolucaoFinanceira(evolucao, {
       vencimento,
       dataRecebida,
-      emPeriodo,
+      emPeriodo:emPeriodo&&ativo,
       recebidoNoPeriodo,
-      valorPrevisto,
+      valorPrevisto:ativo?valorPrevisto:0,
       valorRealizado,
-      vencido: statusCalculado(boleto) === "vencido",
-      receitaFutura: boleto.status !== "pago" ? receitaAdministrativa(boleto, valorPrevisto) : 0,
+      vencido: ativo && statusCalculado(boleto) === "vencido",
+      receitaFutura: ativo && boleto.status !== "pago" ? receitaAdministrativa(boleto, valorPrevisto) : 0,
       receitaRealizada: receitaAdministrativa(boleto, valorRealizado),
     });
 
-    if (boleto.status !== "pago" && !boleto.suspensa && vencimento && vencimento >= hoje) {
+    if (ativo && boleto.status !== "pago" && !boleto.suspensa && vencimento && vencimento >= hoje) {
       if (vencimento <= horizonte(30)) futuros[30] += valorPrevisto;
       if (vencimento <= horizonte(60)) futuros[60] += valorPrevisto;
       if (vencimento <= horizonte(90)) futuros[90] += valorPrevisto;
@@ -183,7 +189,9 @@ function filtrarRecebiveis(rows: any[], url: URL) {
 async function listarRecebiveis(db: Db, url: URL) {
   const { boletos, recebimentos, truncado } = await carregarBase(db);
   const porBoleto = indiceRecebimentos(recebimentos);
-  const todos = (boletos as any[]).map((boleto) => apresentarRecebivel(boleto, porBoleto.get(boleto.id)));
+  const todos = (boletos as any[])
+    .filter(cicloEstaAtivo)
+    .map((boleto) => apresentarRecebivel(boleto, porBoleto.get(boleto.id)));
   const filtrados = filtrarRecebiveis(todos, url);
   const pagina = Math.max(1, Number(url.searchParams.get("pagina") ?? 1));
   const limite = Math.min(100, Math.max(10, Number(url.searchParams.get("limite") ?? 40)));
@@ -224,7 +232,7 @@ async function listarRecebidos(db: Db, url: URL) {
   } else {
     const porBoleto = indiceRecebimentos(recebimentos as any[]);
     itens = (boletos as any[])
-      .filter((boleto) => statusCalculado(boleto) === "vencido")
+      .filter((boleto) => cicloEstaAtivo(boleto) && statusCalculado(boleto) === "vencido")
       .map((boleto) => {
         const recebimento = porBoleto.get(boleto.id);
         return {
