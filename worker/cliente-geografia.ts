@@ -18,7 +18,7 @@ export function modalidadeComprovada(v: unknown): "online" | "presencial" | null
   return null;
 }
 
-type GeografiaEntrada = { ufOrigem?: unknown; cidadeOrigem?: unknown; municipioIbge?: unknown; modalidadeVenda?: unknown };
+type GeografiaEntrada = { ufOrigem?: unknown; cidadeOrigem?: unknown; municipioIbge?: unknown; modalidadeVenda?: unknown; regiaoOrigem?: unknown };
 type Resultado = { ok: true; patch: Record<string,string|null> } | { ok: false; erro: string };
 
 /** Os quatro campos só podem ser alterados no Perfil; ausência mantém o valor salvo. */
@@ -34,6 +34,12 @@ export function validarGeografiaDoPerfil(entrada: GeografiaEntrada): Resultado {
     if (cidade.length > 120 || /[<>\u0000-\u001F]/.test(cidade)) return { ok:false, erro:"Informe uma cidade válida (até 120 caracteres)." };
     patch.cidade_origem = cidade || null;
   }
+  if (entrada.regiaoOrigem !== undefined) {
+    const regiao = valor(entrada.regiaoOrigem);
+    if (regiao.length > 120 || /[<>\u0000-\u001F]/.test(regiao))
+      return {ok:false,erro:"Informe uma região/localidade válida (até 120 caracteres)."};
+    patch.regiao_origem = regiao || null;
+  }
   if (entrada.municipioIbge !== undefined) {
     const ibge = valor(entrada.municipioIbge);
     if (ibge && !/^\d{7}$/.test(ibge)) return { ok:false, erro:"Código IBGE precisa ter sete dígitos." };
@@ -47,5 +53,6 @@ export function validarGeografiaDoPerfil(entrada: GeografiaEntrada): Resultado {
   }
   // O código municipal é vinculado à cidade e UF, não pode ser mantido se a cidade for apagada.
   if ("cidade_origem" in patch && patch.cidade_origem === null && !("municipio_ibge" in patch)) patch.municipio_ibge = null;
+  if ("cidade_origem" in patch && patch.cidade_origem === null && !("regiao_origem" in patch)) patch.regiao_origem = null;
   return {ok:true,patch};
 }
