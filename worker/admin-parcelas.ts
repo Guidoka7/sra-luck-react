@@ -98,6 +98,11 @@ async function salvarPlanoDoDrawer(
   const db = createServiceSupabaseClient(env);
   const body = await lerBody(request);
   const quantidade = inteiro(body.quantidadeParcelas ?? body.totalParcelas ?? body.quantidade);
+  const informouNovoParcelamento = Object.prototype.hasOwnProperty.call(body,"novoParcelamento");
+  const novoParcelamento = informouNovoParcelamento ? inteiro(body.novoParcelamento) : null;
+  if (informouNovoParcelamento && (!novoParcelamento || novoParcelamento < 1 || novoParcelamento > 240)) {
+    return json({ erro: "Informe entre 1 e 240 novas parcelas em aberto." }, 400);
+  }
   if (!quantidade || quantidade < 1 || quantidade > 240) {
     return json({ erro: "Informe uma quantidade de parcelas entre 1 e 240." }, 400);
   }
@@ -120,7 +125,7 @@ async function salvarPlanoDoDrawer(
   }
 
   const [{ data: existentes, error: erroExistentes }, { data: clienteAtual, error: erroCliente }] = await Promise.all([
-    db.from("boletos").select("id").eq("cliente_id", clienteId).limit(1),
+    db.from("boletos").select("id,numero_parcela,total_parcelas,status").eq("cliente_id", clienteId).limit(241),
     db.from("clientes").select("id,valor_contrato").eq("id", clienteId).maybeSingle(),
   ]);
   if (erroExistentes) return json({ erro: publicError(erroExistentes) }, 500);
@@ -128,6 +133,10 @@ async function salvarPlanoDoDrawer(
   if (!clienteAtual) return json({ erro: "Cliente não encontrada." }, 404);
 
   const jaTinhaPlano = Boolean(existentes?.length);
+  if (informouNovoParcelamento && !jaTinhaPlano) {
+    return json({ erro: "Novo parcelamento só pode ser configurado em um plano existente." }, 400);
+  }
+  const totalAnterior = Number(existentes?.[0]?.total_parcelas ?? existentes?.length ?? quantidade);
   const cartaEfetiva = valorContrato ?? numeroPositivo(clienteAtual.valor_contrato);
   if (!cartaEfetiva) return json({ erro: "Informe a carta de crédito antes de criar o financeiro." }, 400);
   if (!jaTinhaPlano && !primeiroVencimento) {
@@ -135,12 +144,13 @@ async function salvarPlanoDoDrawer(
   }
 
   const reagendar = jaTinhaPlano && primeiroVencimento !== null;
+  const usarV2 = reagendar || (jaTinhaPlano && novoParcelamento !== null);
   if (reagendar && body.recalcularAbertas === false) {
     return json({ erro: "Ao mudar a data, recalcule as parcelas em aberto." }, 400);
   }
   // Reagendamento: v2 obrigatória, nunca voltar para a RPC que soma meses
   // a partir da parcela #1 paga. Carta e parcelas são transacionais na v2.
-  if (!reagendar && valorContrato !== null && Math.abs(Number(clienteAtual.valor_contrato ?? 0) - valorContrato) > 0.009) {
+  if (!usarV2 && valorContrato !== null && Math.abs(Number(clienteAtual.valor_contrato ?? 0) - valorContrato) > 0.009) {
     const { error: erroCarta } = await db.from("clientes").update({ valor_contrato: valorContrato }).eq("id", clienteId);
     if (erroCarta) return json({ erro: publicError(erroCarta) }, 500);
   }
@@ -152,12 +162,15 @@ async function salvarPlanoDoDrawer(
     p_taxa_percentual: taxa,
     p_recalcular_abertas: body.recalcularAbertas !== false,
   };
-  const { data, error } = reagendar
-    ? await db.rpc("salvar_plano_financeiro_cliente_v2", { ...parametros, p_valor_contrato: valorContrato })
+  const { data, error } = usarV2
+    ? await db.rpc("salvar_plano_financeiro_cliente_v2", {
+        ...parametros, p_valor_contrato: valorContrato,
+        p_parcelas_em_aberto: novoParcelamento,
+      })
     : await db.rpc("salvar_plano_financeiro_cliente", parametros);
 
   if (error) {
-    if (reagendar && (error.code === "PGRST202" || /salvar_plano_financeiro_cliente_v2/i.test(String(error.message ?? "")))) {
+    if (usarV2 && (error.code === "PGRST202" || /salvar_plano_financeiro_cliente_v2/i.test(String(error.message ?? "")))) {
       return json({ erro: "Reagendamento não habilitado: migração financeira pendente. Nenhuma parcela foi alterada." }, 409);
     }
     const mensagem = String(error.message || "Não foi possível salvar o plano financeiro.")
@@ -168,6 +181,8 @@ async function salvarPlanoDoDrawer(
   }
 
   const boletos = (data ?? []).map((boleto: any) => ({ ...boleto, valor: Number(boleto.valor) }));
+  const totalFinal = Number(boletos[0]?.total_parcelas ?? quantidade);
+  const protegidasFinais = boletos.filter((p: any) => p.status === "pago" || p.status === "pendente_confirmacao").length;
   await db.from("logs_alteracoes").insert({
     usuario,
     acao: jaTinhaPlano || modo === "ajustar" ? "ajustou_plano_financeiro" : "criou_plano_financeiro",
@@ -175,7 +190,10 @@ async function salvarPlanoDoDrawer(
     entidade_id: clienteId,
     detalhes: {
       carta_credito: cartaEfetiva,
-      quantidade_parcelas: quantidade,
+      quantidade_parcelas: totalFinal,
+      quantidade_anterior: totalAnterior,
+      parcelas_preservadas: protegidasFinais,
+      novo_parcelamento: novoParcelamento ?? null,
       valor_parcela: valorParcela,
       primeiro_vencimento: primeiroVencimento,
       aplicacao_data: reagendar ? 'primeira_em_aberto' : 'primeira_do_plano',
@@ -183,13 +201,13 @@ async function salvarPlanoDoDrawer(
       preservou_parcelas_pagas: true,
     },
   });
-  await avisarCliente(db, clienteId, { tipo: "parcelamento_atualizado", quantidadeParcelas: quantidade });
+  await avisarCliente(db, clienteId, { tipo: "parcelamento_atualizado", quantidadeParcelas: totalFinal });
 
   return json({
     sucesso: true,
     boletos,
     parcelas: boletos,
-    plano: { valorContrato: cartaEfetiva, quantidadeParcelas: quantidade, valorParcela, primeiroVencimento, taxaPercentual: taxa },
+    plano: { valorContrato: cartaEfetiva, quantidadeParcelas: totalFinal, parcelasPreservadas: protegidasFinais, novoParcelamento, valorParcela, primeiroVencimento, taxaPercentual: taxa },
   });
 }
 

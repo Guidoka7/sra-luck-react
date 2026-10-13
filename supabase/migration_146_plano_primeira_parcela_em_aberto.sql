@@ -1,5 +1,5 @@
 -- migration_146_plano_primeira_parcela_em_aberto.sql
--- V2 aditiva, exigida apenas para reagendamentos de planos existentes.
+-- V2 aditiva, exigida para reagendamentos e novo parcelamento em aberto.
 -- Não aplicada neste PR: requer homologação em ambiente isolado.
 -- Preserva parcelas pagas/em conferência e não altera datas já quitadas.
 -- A carta entra na mesma transação, sem atualização parcial na falha.
@@ -12,7 +12,8 @@ create or replace function public.salvar_plano_financeiro_cliente_v2(
   p_primeiro_vencimento date default null,
   p_taxa_percentual numeric default null,
   p_recalcular_abertas boolean default true,
-  p_valor_contrato numeric default null
+  p_valor_contrato numeric default null,
+  p_parcelas_em_aberto integer default null
 )
 returns setof public.boletos
 language plpgsql
@@ -30,8 +31,11 @@ declare
   v_vencimento date;
   v_mes date;
   v_primeiro_atualizado date;
+  v_quantidade_efetiva integer;
+  v_protegidas integer := 0;
 begin
-  if p_quantidade is null or p_quantidade < 1 or p_quantidade > 240 then
+  v_quantidade_efetiva := p_quantidade;
+  if v_quantidade_efetiva is null or v_quantidade_efetiva < 1 or v_quantidade_efetiva > 240 then
     raise exception 'A quantidade de parcelas deve estar entre 1 e 240';
   end if;
 
@@ -76,14 +80,33 @@ begin
   select exists(select 1 from public.boletos where cliente_id = p_cliente_id)
     into v_tem_existentes;
 
+  -- Novo parcelamento representa somente parcelas futuras; protegidas somam ao total.
+  -- Cálculo no banco evita corrida entre pagamento e edição e rejeita 240+.
+  if p_parcelas_em_aberto is not null then
+    if not v_tem_existentes then
+      raise exception 'Novo parcelamento exige plano existente';
+    end if;
+    if p_parcelas_em_aberto < 1 or p_parcelas_em_aberto > 240 then
+      raise exception 'Novo parcelamento deve ter entre 1 e 240 parcelas em aberto';
+    end if;
+    perform 1 from public.boletos where cliente_id = p_cliente_id for update;
+    select count(*)::integer into v_protegidas
+    from public.boletos
+    where cliente_id = p_cliente_id and status in ('pago','pendente_confirmacao');
+    v_quantidade_efetiva := v_protegidas + p_parcelas_em_aberto;
+    if v_quantidade_efetiva > 240 then
+      raise exception 'A soma das parcelas protegidas com o novo parcelamento supera 240';
+    end if;
+  end if;
+
   select coalesce(max(numero_parcela), 0)
     into v_max_protegida
   from public.boletos
   where cliente_id = p_cliente_id
     and status in ('pago', 'pendente_confirmacao');
 
-  if p_quantidade < v_max_protegida then
-    raise exception 'Não é possível reduzir para % parcelas: existe parcela paga ou em conferência até a parcela %', p_quantidade, v_max_protegida;
+  if v_quantidade_efetiva < v_max_protegida then
+    raise exception 'Não é possível reduzir para % parcelas: existe parcela paga ou em conferência até a parcela %', v_quantidade_efetiva, v_max_protegida;
   end if;
 
   if p_valor_parcela is not null then
@@ -102,7 +125,7 @@ begin
     limit 1;
 
     if v_valor is null then
-      v_valor := round(coalesce(v_cliente.custo_total, 0) / p_quantidade, 2);
+      v_valor := round(coalesce(v_cliente.custo_total, 0) / v_quantidade_efetiva, 2);
     end if;
   end if;
 
@@ -114,7 +137,7 @@ begin
     v_anchor_data := p_primeiro_vencimento;
     -- A âncora é a primeira parcela ajustável (inclui lacunas ainda não geradas).
     select min(serie.numero) into v_anchor_numero
-    from generate_series(1, p_quantidade) as serie(numero)
+    from generate_series(1, v_quantidade_efetiva) as serie(numero)
     left join public.boletos b
       on b.cliente_id = p_cliente_id and b.numero_parcela = serie.numero
     where b.id is null or b.status not in ('pago', 'pendente_confirmacao');
@@ -148,10 +171,10 @@ begin
 
   delete from public.boletos
    where cliente_id = p_cliente_id
-     and numero_parcela > p_quantidade
+     and numero_parcela > v_quantidade_efetiva
      and status not in ('pago', 'pendente_confirmacao');
 
-  for v_numero in 1..p_quantidade loop
+  for v_numero in 1..v_quantidade_efetiva loop
     if v_anchor_data is not null then
       -- Dia original preservado em cada mês; fevereiro é limitado a 28/29.
       v_mes := (date_trunc('month', v_anchor_data::timestamp)
@@ -175,11 +198,11 @@ begin
     if found then
       if v_parcela.status in ('pago', 'pendente_confirmacao') then
         update public.boletos
-           set total_parcelas = p_quantidade
+           set total_parcelas = v_quantidade_efetiva
          where id = v_parcela.id;
       else
         update public.boletos
-           set total_parcelas = p_quantidade,
+           set total_parcelas = v_quantidade_efetiva,
                valor = v_valor,
                data_vencimento = case
                  when p_recalcular_abertas and v_vencimento is not null then v_vencimento
@@ -194,7 +217,7 @@ begin
       insert into public.boletos (
         cliente_id, numero_parcela, total_parcelas, valor, data_vencimento, status
       ) values (
-        p_cliente_id, v_numero, p_quantidade, v_valor, v_vencimento, 'nao_pago'
+        p_cliente_id, v_numero, v_quantidade_efetiva, v_valor, v_vencimento, 'nao_pago'
       );
     end if;
   end loop;
@@ -210,7 +233,7 @@ begin
   end if;
 
   update public.clientes
-     set quantidade_parcelas = p_quantidade
+     set quantidade_parcelas = v_quantidade_efetiva
    where id = p_cliente_id;
 
   return query
@@ -221,7 +244,7 @@ begin
 end;
 $$;
 
-revoke all on function public.salvar_plano_financeiro_cliente_v2(uuid, integer, numeric, date, numeric, boolean, numeric)
+revoke all on function public.salvar_plano_financeiro_cliente_v2(uuid, integer, numeric, date, numeric, boolean, numeric, integer)
   from public, anon, authenticated;
-grant execute on function public.salvar_plano_financeiro_cliente_v2(uuid, integer, numeric, date, numeric, boolean, numeric)
+grant execute on function public.salvar_plano_financeiro_cliente_v2(uuid, integer, numeric, date, numeric, boolean, numeric, integer)
   to service_role;

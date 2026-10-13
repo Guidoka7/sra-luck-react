@@ -55,3 +55,58 @@ describe("primeiro vencimento em aberto - contrato existente",()=>{
   expect(api).toContain('error.code === "PGRST202"');
  });
 });
+
+import {simularNovoParcelamento,resumoParcelamento} from "../src/lib/financeiro/resumoParcelamento";
+import {percentualNecessario} from "../src/lib/utils";
+import type {Boleto,LogAlteracao} from "../src/types/database";
+describe("novo parcelamento soma as novas às parcelas pagas, sem substituir o total",()=>{
+ const boleto=(n:number,status:Boleto["status"],valor=706.66):Boleto=>({
+  id:"b"+n,cliente_id:"qa",numero_parcela:n,total_parcelas:60,valor,data_vencimento:"2026-08-30",status,
+  comprovante_url:null,boleto_url:null,data_pagamento:null,observacoes:null,created_at:"2026-01-01",updated_at:"2026-01-01"
+ });
+ it("dez pagas + sessenta novas = setenta totais",()=>{
+  const b=Array.from({length:60},(_,i)=>boleto(i+1,i<10?"pago":"nao_pago"));
+  expect(simularNovoParcelamento(b,60)).toEqual({protegidas:10,total:70});
+  expect(percentualNecessario(70)).toBe(80);
+ });
+ it("preserva conferência no total e rejeita mais de 240",()=>{
+  const b=[boleto(1,"pago"),boleto(2,"pendente_confirmacao")];
+  expect(simularNovoParcelamento(b,60)).toEqual({protegidas:2,total:62});
+  expect(simularNovoParcelamento(b,239)).toBeNull();
+ });
+ it("mostra valor atualizado da primeira em aberto, sem reaproveitar valor pago",()=>{
+  const b=[boleto(1,"pago",883.33),boleto(2,"nao_pago",609.24)];
+  b.forEach(p=>p.total_parcelas=70);
+  const historico:LogAlteracao[]=[
+   {id:"h1",usuario:"admin",acao:"criou_plano_financeiro",entidade:"clientes",entidade_id:"qa",detalhes:{quantidade_parcelas:60},created_at:"2026-01-01"},
+   {id:"h2",usuario:"admin",acao:"ajustou_plano_financeiro",entidade:"clientes",entidade_id:"qa",detalhes:{quantidade_anterior:60,quantidade_parcelas:70,novo_parcelamento:69},created_at:"2026-08-30"},
+  ];
+  const resumo=resumoParcelamento(b,historico);
+  expect(resumo.parcelasOriginais).toBe(60);
+  expect(resumo.atualizado).toBe(true);
+  expect(resumo.proxima?.numero_parcela).toBe(2);
+  expect(resumo.valorAtualizado).toBe(609.24);
+ });
+ it("não exibe bloco de alteração se não ocorreu ajuste",()=>{
+  expect(resumoParcelamento([boleto(1,"nao_pago")],[]).atualizado).toBe(false);
+ });
+ it("remove procedimento e parcela histórica duplicados da ficha de plano",()=>{
+  const code=fs.readFileSync(path.join(process.cwd(),"src/components/admin/cliente-drawer/FinanceiroPanel.tsx"),"utf8");
+  const start=code.indexOf("className={styles.finPlanDisplay}");
+  expect(start).toBeGreaterThan(0);
+  const block=code.slice(start,code.indexOf("</div>}</div>",start));
+  expect(block).not.toContain('label="Procedimento"');
+  expect(block).not.toContain('<Info label="Valor da parcela"');
+  expect(block).toContain("Parcelamento atualizado");
+  expect(code).toContain("gerarOuAjustarParcelas(quantidadeNova)");
+ });
+ it("RPC soma dentro da transação e valida intervalo, sem depender da tela",()=>{
+  const sqlSource=fs.readFileSync(path.join(process.cwd(),"supabase/migration_146_plano_primeira_parcela_em_aberto.sql"),"utf8");
+  expect(sqlSource).toContain("v_quantidade_efetiva := v_protegidas + p_parcelas_em_aberto");
+  expect(sqlSource).toContain("perform 1 from public.boletos");
+  expect(sqlSource).toContain("v_quantidade_efetiva < v_max_protegida");
+  const apiSource=fs.readFileSync(path.join(process.cwd(),"worker/admin-parcelas.ts"),"utf8");
+  expect(apiSource).toContain("p_parcelas_em_aberto: novoParcelamento");
+  expect(apiSource).toContain("quantidade_anterior: totalAnterior");
+ });
+});
