@@ -4,7 +4,7 @@ import { modalidadeCrm } from "./cliente-territorio";
 const P:Record<string,[number,number]>=centroides as unknown as Record<string,[number,number]>;
 const N:Record<string,string>=nomes;
 const UF:Record<string,string>={AC:"12",AL:"27",AM:"13",AP:"16",BA:"29",CE:"23",DF:"53",ES:"32",GO:"52",MA:"21",MG:"31",MS:"50",MT:"51",PA:"15",PB:"25",PE:"26",PI:"22",PR:"41",RJ:"33",RN:"24",RO:"11",RR:"14",RS:"43",SC:"42",SE:"28",SP:"35",TO:"17"};
-export type VendaTerritorial={id:string;cliente_id:string|null;nome_completo:string;data_venda:string;tipo_venda:string|null;modalidade_venda_manual?:string|null;uf_origem:string|null;municipio_ibge:string|null};
+export type VendaTerritorial={id:string;cliente_id:string|null;nome_completo:string;data_venda:string;tipo_agendamento_crm:string|null;modalidade_venda_manual?:string|null;uf_origem:string|null;municipio_ibge:string|null};
 export type ClienteTerritorial={id:string;uf_origem:string|null;municipio_ibge:string|null;modalidade_venda?:string|null;ativo?:boolean};
 export function montarTerritorioVendas(ano:number,vendas:readonly VendaTerritorial[],clientes:readonly ClienteTerritorial[]){
  const clients=new Map(clientes.map(c=>[c.id,c]));
@@ -19,7 +19,7 @@ export function montarTerritorioVendas(ano:number,vendas:readonly VendaTerritori
   const c=v.cliente_id?clients.get(v.cliente_id):null;
   const canal=c?.modalidade_venda==="online"||c?.modalidade_venda==="presencial"
    ?c.modalidade_venda:(v.modalidade_venda_manual==="online"||v.modalidade_venda_manual==="presencial"
-    ?v.modalidade_venda_manual:modalidadeCrm(v.tipo_venda));
+    ?v.modalidade_venda_manual:modalidadeCrm(v.tipo_agendamento_crm));
   if(!canal){semCanal++;continue;}
   const uf=c?.uf_origem||v.uf_origem||"";
   const id=c?.municipio_ibge||v.municipio_ibge||"";

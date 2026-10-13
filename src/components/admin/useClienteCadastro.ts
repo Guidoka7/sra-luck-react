@@ -27,7 +27,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   const [procedimento, setProcedimento] = useState(cliente?.procedimento ?? "");
   const [observacoes, setObservacoes] = useState(cliente?.observacoes_internas ?? "");
   const [consultora, setConsultora] = useState(cliente?.consultora ?? preCadastro?.vendedora_responsavel ?? "");
-  const [origemVendaDados,setOrigemVendaDados] = useState<OrigemVendaDados>(()=>origemInicial(cliente?.uf_origem??preCadastro?.uf_origem,cliente?.municipio_ibge??preCadastro?.municipio_ibge,cliente?.modalidade_venda??preCadastro?.modalidade_venda_manual,preCadastro?.tipo_venda));
+  const [origemVendaDados,setOrigemVendaDados] = useState<OrigemVendaDados>(()=>origemInicial(cliente?.uf_origem??preCadastro?.uf_origem,cliente?.municipio_ibge??preCadastro?.municipio_ibge,cliente?.modalidade_venda??preCadastro?.modalidade_venda_manual,preCadastro?.tipo_agendamento_crm));
   const [acessoLiberado, setAcessoLiberado] = useState(Boolean(cliente?.acesso_app_liberado));
   const [acessoLiberadoEm, setAcessoLiberadoEm] = useState<string | null>(cliente?.acesso_app_liberado_em ?? null);
   const [liberandoAcesso, setLiberandoAcesso] = useState(false);

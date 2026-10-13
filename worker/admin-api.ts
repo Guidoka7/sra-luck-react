@@ -196,7 +196,7 @@ export async function adminApi(request: Request, env: Env): Promise<Response | n
       todasAsLinhas<any>((de,ate)=>supabase.from("boletos").select("cliente_id,status").order("cliente_id",{ascending:true}).range(de,ate)),
       todasAsLinhas<any>((de,ate)=>supabase.from("agendamentos").select("cliente_id,status,horario_termos,termos_assinados_em,datas(data)").in("status",["confirmado","realizado"]).order("cliente_id",{ascending:true}).range(de,ate)),
       todasAsLinhas<any>((de,ate)=>supabase.from("carnes").select("cliente_id,instituicao_financeira,data_geracao").order("data_geracao",{ascending:false}).range(de,ate)),
-      todasAsLinhas<any>((de,ate)=>supabase.from("novas_vendas").select("cliente_id,origem_venda,tipo_venda,modalidade_venda_manual").not("cliente_id","is",null).order("cliente_id",{ascending:true}).range(de,ate)),
+      todasAsLinhas<any>((de,ate)=>supabase.from("novas_vendas").select("cliente_id,origem_venda,tipo_agendamento_crm,modalidade_venda_manual").not("cliente_id","is",null).order("cliente_id",{ascending:true}).range(de,ate)),
     ]);
     for(const resultado of [clientesRes,boletosRes,agendamentosRes,carnesRes,vendasRes])if(resultado.error)return json({erro:publicError(resultado.error)},500);
     const data=clientesRes.data,boletos=boletosRes.data,agendamentos=agendamentosRes.data,carnesRows=carnesRes.data,vendasRows=vendasRes.data;
@@ -209,7 +209,7 @@ export async function adminApi(request: Request, env: Env): Promise<Response | n
     const origemPorCliente=new Map<string,string>();
     for(const v of vendasRows){if(v.cliente_id&&!origemPorCliente.has(v.cliente_id)&&v.origem_venda)origemPorCliente.set(v.cliente_id,v.origem_venda);}
     const canalPorCliente=new Map<string,"online"|"presencial">();
-    for(const v of vendasRows){if(v.cliente_id&&!canalPorCliente.has(v.cliente_id)){const canal=v.modalidade_venda_manual??modalidadeCrm(v.tipo_venda);if(canal)canalPorCliente.set(v.cliente_id,canal);}}
+    for(const v of vendasRows){if(v.cliente_id&&!canalPorCliente.has(v.cliente_id)){const canal=v.modalidade_venda_manual??modalidadeCrm(v.tipo_agendamento_crm);if(canal)canalPorCliente.set(v.cliente_id,canal);}}
     const clientes=data.map((c:any)=>{const r=resumo.get(c.id),a=agenda.get(c.id);return {...c,porcentagem_pagamento:r?.total?Math.round(r.pagos/r.total*1000)/10:null,parcelas_pagas:r?.pagos??null,parcelas_total:r?.total??null,termos_assinados_em:a?.termosAssinadosEm??null,proximo_agendamento_data:a?.status==="confirmado"?a.data:null,proximo_agendamento_horario:a?.status==="confirmado"?a.horario:null,banco:bancoPorCliente.get(c.id)??null,origem_venda:origemPorCliente.get(c.id)??null,modalidade_venda:c.modalidade_venda??canalPorCliente.get(c.id)??null};});
     const visiveis=clientes.filter((c:any)=>c.ativo!==false);
     const operacionais=visiveis.filter((c:any)=>c.status_contrato!=="cancelado");

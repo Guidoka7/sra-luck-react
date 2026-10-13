@@ -289,7 +289,7 @@ export async function adminReports(request: Request, env: Env): Promise<Response
       const vendas:VendaTerritorial[]=[];
       for(let start=0;start<30000;start+=1000){
        const {data,error}=await db.from("novas_vendas")
-        .select("id,cliente_id,nome_completo,data_venda,tipo_venda,modalidade_venda_manual,uf_origem,municipio_ibge")
+        .select("id,cliente_id,nome_completo,data_venda,tipo_agendamento_crm,modalidade_venda_manual,uf_origem,municipio_ibge")
         .gte("data_venda",`${ano}-01-01`).lt("data_venda",`${ano+1}-01-01`)
         .order("id",{ascending:true}).range(start,start+999);
        if(error)throw error;

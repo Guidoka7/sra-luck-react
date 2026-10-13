@@ -138,7 +138,7 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
           <Info label="Vendedora" value={cad.consultora} />
           <Info label="Campanha / Origem" value={cad.cliente?.origem_venda ?? cad.preCadastro?.origem_venda ?? ""} />
           <Info label="Cidade / UF" value={[municipioPorCodigo(cad.origemVendaDados.municipioId)?.nome,cad.origemVendaDados.uf].filter(Boolean).join(" / ") || "Não informada"} />
-          <Info label="Modalidade da venda" value={cad.origemVendaDados.modalidade==="online"?"Online":cad.origemVendaDados.modalidade==="presencial"?"Presencial":"Não informada"} />
+          <Info label="Tipo de agendamento" value={cad.origemVendaDados.modalidade==="online"?"Online":cad.origemVendaDados.modalidade==="presencial"?"Presencial":"Não informada"} />
           <div><span className={styles.label}>Banco</span><div className={`${styles.value} ${styles.inline}`}><DrawerIcon name="bank" className={styles.bank} aria-hidden="true" />{cad.cliente?.banco || "—"}</div></div>
         </div>}
         <p className={styles.readOnlyNote}>{cad.preCadastro ? "Dados carregados do RD Station. Ajustes feitos aqui ficam somente na Sra. Luck." : "Campanha vem do CRM; cidade, UF e modalidade podem ser corrigidas na Sra. Luck e serão usadas no Marketing."}</p>

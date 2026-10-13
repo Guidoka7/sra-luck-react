@@ -22,11 +22,11 @@ export function OrigemVendaFields({value,onChange,crmTipo,disabled=false}:{value
    <select style={fieldStyle} disabled={disabled||!value.uf} value={value.municipioId} onChange={e=>onChange({...value,municipioId:e.target.value})}>
     <option value="">Não informada</option>{cidades.map(x=><option key={x.municipioId} value={x.municipioId}>{x.nome}</option>)}
    </select></label>
-  <label style={{gridColumn:"1/-1",fontSize:11,fontWeight:700,color:"#825769"}}>Modalidade da venda
+  <label style={{gridColumn:"1/-1",fontSize:11,fontWeight:700,color:"#825769"}}>Tipo de agendamento
    <select style={fieldStyle} disabled={disabled} value={value.modalidade} onChange={e=>onChange({...value,modalidade:e.target.value as ModalidadeComercial})}>
     <option value="">Não informada</option><option value="online">Online</option><option value="presencial">Presencial</option>
    </select>
-   {crmTipo&&<small style={{display:"block",marginTop:5,color:"#8c8792",fontSize:10}}>Campo original do CRM: {crmTipo}. A edição aqui não modifica o RD Station.</small>}
+   {crmTipo&&<small style={{display:"block",marginTop:5,color:"#8c8792",fontSize:10}}>Tipo de agendamento no CRM: {crmTipo}. A edição aqui não modifica o RD Station.</small>}
   </label>
  </div>;
 }

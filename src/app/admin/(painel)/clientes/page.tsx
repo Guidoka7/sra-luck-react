@@ -252,12 +252,12 @@ export default function ClientesPage() {
       : registro.modalidade_venda;
     const cidade=[registro.cidade_origem,registro.uf_origem].filter(Boolean).join(" / ");
     const modalidade=canal==="online"?"Online":canal==="presencial"?"Presencial":"Não informada";
-    return <div className={styles.clientTerritorialMeta} aria-label={`Cidade e modalidade: ${cidade||"não informada"}; ${modalidade}`}>
+    return <div className={styles.clientTerritorialMeta} aria-label={`Cidade e tipo de agendamento: ${cidade||"não informada"}; ${modalidade}`}>
       <span className={styles.clientTerritorialLocation} title={`Cidade / UF: ${cidade||"Não informada"}`}>
         <span className={styles.clientTerritorialLabel}>Local</span>{cidade||"—"}
       </span>
-      <span className={styles.clientTerritorialMode} title={`Modalidade da venda: ${modalidade}`}>
-        <span className={styles.clientTerritorialLabel}>Venda</span>{canal==="online"?"Online":canal==="presencial"?"Presencial":"—"}
+      <span className={styles.clientTerritorialMode} title={`Tipo de agendamento: ${modalidade}`}>
+        <span className={styles.clientTerritorialLabel}>Agend.</span>{canal==="online"?"Online":canal==="presencial"?"Presencial":"—"}
       </span>
     </div>;
   }
