@@ -20,10 +20,12 @@ describe("Mapa territorial: ondas somente em localidades verificadas",()=>{
   expect(map).toContain("UF_CENTER[code]");
   expect(map).toContain('className="mk-geo-uf-only-ring"');
  });
- it("não mistura leads não integrados com vendas",()=>{
-  expect(map).toContain('layer==="contratos"&&ready&&<g className="mk-geo-city-signals">');
-  expect(map).toContain('layer==="contratos"&&ready&&<g className="mk-geo-uf-only-signals">');
-  expect(map).toContain('layer==="contratos"&&ready?cidadesComMovimento(filteredPoints,channel):[]');
+ it("isola clientes e contratos de leads não integrados",()=>{
+  expect(map).toContain('const geographicLayer=clientesLayer||layer==="contratos"');
+  expect(map).toContain('layer==="clientes"?"clientes":"contratos"');
+  expect(map).toContain('geographicLayer&&ready&&<g className="mk-geo-city-signals">');
+  expect(map).toContain('geographicLayer&&ready&&<g className="mk-geo-uf-only-signals">');
+  expect(map).toContain('geographicLayer&&ready?cidadesComMovimento(filteredPoints,channel):[]');
  });
  it("mantém acessibilidade, desempenho e movimento reduzido",()=>{
   expect(map).toContain(".slice(0,240)");
