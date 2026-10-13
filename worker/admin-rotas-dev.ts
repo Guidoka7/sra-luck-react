@@ -41,6 +41,7 @@ const OPERACAO_EQUIPE: readonly { metodo: "GET" | "POST"; rota: RegExp }[] = [
 export function rotaExclusivaDoDev(pathname: string, method: string): boolean {
   const monitoramento = /^\/api\/admin\/(monitoramento(?:-[a-z]+)?(?:\/.*)?|diagnostico)$/.test(pathname);
   const integracoes = pathname === "/api/admin/integrations" || pathname.startsWith("/api/admin/integrations/");
+  if (pathname === "/api/admin/marketing-acesso/config") return true;
   if (!monitoramento && !integracoes) return false;
   if (monitoramento) return true;
   const m = method.toUpperCase() === "HEAD" ? "GET" : method.toUpperCase();

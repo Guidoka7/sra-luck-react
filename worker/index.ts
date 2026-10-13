@@ -20,6 +20,8 @@ import { DEV_CONSOLE_ADMIN_PREFIX } from "./dev-console-auth";
 import { adminFinance } from "./admin-finance";
 import { adminReports } from "./admin-reports";
 import { marketingEcossistemaApi } from "./admin-marketing-ecosystem";
+import { marketingPasswordApi, requireMarketingPassword } from "./marketing-password";
+import { montarMarketingAnual } from "./marketing-annual";
 import { adminBi } from "./admin-bi";
 import { adminRelatorios } from "./admin-relatorios";
 import { adminSurgeryFlow } from "./admin-surgery-flow";
@@ -436,6 +438,29 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil?: (p:
       permissoes: colaborador?.cargo === "administrativo" ? Object.values(PERMISSOES_ADMIN) : colaborador?.permissoes ?? [],
       acessoTotal: colaborador?.cargo === "administrativo",
     }, 200, { "Cache-Control": "no-store" });
+  }
+
+  // Restaura a senha executiva de Marketing, sem retirar a permissão Admin.
+  // O password gate é verificado NO SERVIDOR antes de executar qualquer
+  // rota de dados protegidos. O cofre existente não é alterado.
+  const marketingAccess = await marketingPasswordApi(request, env);
+  if (marketingAccess) return marketingAccess;
+  if (url.pathname.startsWith("/api/admin/marketing/")) {
+    const blocked = await requireMarketingPassword(request, env);
+    if (blocked) return blocked;
+    if (url.pathname === "/api/admin/marketing/anual") {
+      if (request.method !== "GET") return json({ erro: "Método não permitido." }, 405);
+      const anoRaw=url.searchParams.get("ano");
+      const ano=anoRaw===null?new Date().getFullYear():Number(anoRaw);
+      if(!Number.isInteger(ano)||ano<2020||ano>2100)
+        return json({erro:"Ano inválido."},400);
+      try {
+        const resultado=await montarMarketingAnual(createServiceSupabaseClient(env),ano);
+        return json(resultado,200,{"Cache-Control":"no-store"});
+      } catch {
+        return json({erro:"Previsão anual indisponível na origem. Nenhum valor estimado foi exibido."},503,{"Cache-Control":"no-store"});
+      }
+    }
   }
 
   const monitor = await monitoramentoErros(request, env);

@@ -36,13 +36,13 @@ export async function paginarMarketing<T>(
   throw new Error("LIMITE_MARKETING_EXCEDIDO_SEM_PAGINACAO_TOTAL");
 }
 type ClienteMin={cidade_origem?:string|null;uf_origem?:string|null;municipio_ibge?:string|null;modalidade_venda?:string|null;valor_contrato?:number|null;status_contrato?:string|null;ativo?:boolean|null};
-export function agruparLocalizacao(clientes:ClienteMin[]) {
+export function agruparLocalizacao(clientes:ClienteMin[],opts:{somenteComCarta?:boolean;incluirCancelados?:boolean}={}) {
  const pontos=new Map<string,{uf:string;cidade:string;municipioIbge:string|null;clientes:number;online:number;presencial:number;semModalidade:number}>();
  let comLocalizacao=0,semLocalizacao=0,semCarta=0,semContrato=0;
  for(const c of clientes){
-  if(c.ativo===false||c.status_contrato==="cancelado"){semContrato++;continue;}
+  if(!opts.incluirCancelados&&(c.ativo===false||c.status_contrato==="cancelado")){semContrato++;continue;}
   // Carta com valor de cadastro não é prova de venda fechada; o nome da métrica é explícito.
-  if(!Number.isFinite(Number(c.valor_contrato))||Number(c.valor_contrato)<=0){semCarta++;continue;}
+  if(opts.somenteComCarta!==false&&(!Number.isFinite(Number(c.valor_contrato))||Number(c.valor_contrato)<=0)){semCarta++;continue;}
   const cidade=String(c.cidade_origem||"").trim().replace(/\s+/g," ");
   const uf=String(c.uf_origem||"").trim().toUpperCase();
   if(!cidade||cidade.length>120||!UFS_BR.has(uf)){semLocalizacao++;continue;}
@@ -116,11 +116,25 @@ export async function marketingEcossistemaApi(request:Request,env:Env):Promise<R
  try{
   const db=createServiceSupabaseClient(env);
   if(path.endsWith("/vendas-mapa")){
+   const tipo=u.searchParams.get("tipo")||"contratos";
+   if(tipo!=="clientes"&&tipo!=="contratos")return json({erro:"Camada inválida."},400);
+   if(tipo==="clientes"){
+    // Cadastro é uma métrica independente de negócios ganhos: não misturar.
+    const rows=await paginarMarketing<ClienteMin>(db,"clientes",
+      "id,uf_origem,cidade_origem,municipio_ibge,modalidade_venda,valor_contrato,status_contrato,ativo,created_at",
+      ano,"created_at");
+    const resultado=agruparLocalizacao(rows,{somenteComCarta:false,incluirCancelados:true});
+    return json({pontos:resultado.pontos,ano,disponivel:resultado.pontos.length>0,
+      status:resultado.pontos.length?"parcial":"aguardando_localizacao",
+      metrica:"clientes_cadastradas",origem:"clientes",tipoRegistro:"clientes",
+      cobertura:{lidos:rows.length,...resultado.cobertura},
+      aviso:"Clientes reais cadastradas, inclusive inativas; modalidade informada no Perfil. Não são vendas confirmadas nem contratos assinados."});
+   }
    const vinculadas=await carregarClientesComVendaGanha(db,ano);
    const resultado=agruparLocalizacao(vinculadas.clientes);
    return json({pontos:resultado.pontos,ano,disponivel:resultado.pontos.length>0,
      status:resultado.pontos.length?"parcial":vinculadas.vendasVinculadas===0?"sem_vinculo_rd_cliente":"aguardando_localizacao",
-     metrica:"clientes_com_negocio_ganho_rd_vinculado",origem:"novas_vendas_won+clientes",
+     metrica:"clientes_com_negocio_ganho_rd_vinculado",origem:"novas_vendas_won+clientes",tipoRegistro:"contratos",
      cobertura:{vendasGanhasVinculadas:vinculadas.vendasVinculadas,
        clientesDistintas:vinculadas.clientesDistintas,...resultado.cobertura},
      aviso:"Somente clientes vinculadas a negócios ganhos no RD e com localidade declarada. Ganho no RD não comprova assinatura ou recebimento; sem coordenadas validadas não há pontos geográficos."});
