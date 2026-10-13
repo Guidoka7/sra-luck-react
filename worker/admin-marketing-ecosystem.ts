@@ -63,7 +63,7 @@ export function agruparLocalizacao(clientes:ClienteMin[],opts:{somenteComCarta?:
   else atual.semModalidade++;
   pontos.set(key,atual);
  }
- return {pontos:[...pontos.values()].sort((a,b)=>b.clientes-a.clientes||a.uf.localeCompare(b.uf)||a.cidade.localeCompare(b.cidade)),
+ return {pontos:[...pontos.values()].map(({regioes,...p})=>Object.keys(regioes).length?{...p,regioes}:p).sort((a,b)=>b.clientes-a.clientes||a.uf.localeCompare(b.uf)||a.cidade.localeCompare(b.cidade)),
    cobertura:{comLocalizacao,semLocalizacao,semCarta,semContrato}};
 }
 type VendaVinculada={cliente_id:string|null;rd_station_id:string|null};
