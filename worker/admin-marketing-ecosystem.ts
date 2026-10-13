@@ -61,6 +61,29 @@ export function agruparLocalizacao(clientes:ClienteMin[]) {
  return {pontos:[...pontos.values()].sort((a,b)=>b.clientes-a.clientes||a.uf.localeCompare(b.uf)||a.cidade.localeCompare(b.cidade)),
    cobertura:{comLocalizacao,semLocalizacao,semCarta,semContrato}};
 }
+type VendaVinculada={cliente_id:string|null;rd_station_id:string|null};
+/**
+ * O mapa de VENDAS exige vínculo real entre RD ganho e cliente.
+ * Um cadastro com carta de crédito, isoladamente, não é venda concluída.
+ * Sem FK ligada, devolve mapa vazio em vez de contar clientes arbitrárias.
+ */
+export async function carregarClientesComVendaGanha(db:Db,ano:number){
+ const vendas=await paginarMarketing<VendaVinculada>(db,"novas_vendas",
+  "id,cliente_id,rd_station_id,data_venda",ano,"data_venda",
+  q=>q.eq("rd_status","won").not("cliente_id","is",null).not("rd_station_id","is",null));
+ const ids=[...new Set(vendas.map(v=>v.cliente_id).filter((id):id is string=>typeof id==="string"&&id.length>0))];
+ const clientes:ClienteMin[]=[];
+ // Busca em blocos limitados; nenhuma coluna pessoal é selecionada.
+ for(let i=0;i<ids.length;i+=150){
+  const {data,error}=await db.from("clientes")
+   .select("id,uf_origem,cidade_origem,municipio_ibge,modalidade_venda,valor_contrato,status_contrato,ativo")
+   .in("id",ids.slice(i,i+150));
+  if(error)throw new Error("VINCULO_CLIENTE_GANHO_INDISPONIVEL");
+  clientes.push(...((data||[]) as ClienteMin[]));
+ }
+ if(clientes.length!==ids.length)throw new Error("CLIENTE_VINCULADA_INCONSISTENTE");
+ return {clientes,vendasVinculadas:vendas.length,clientesDistintas:ids.length};
+}
 type NegocioMin={rd_station_id?:string|null;rd_status?:string|null;origem_venda?:string|null;campanha_local?:string|null;tipo_venda?:string|null;valor_contrato?:number|null};
 export function agruparNegociosRd(rows:NegocioMin[]) {
  const registros=new Map<string,{origem:string;campanha:string;modalidade:string;negociosGanhos:number;valorDeclarado:number}>();
@@ -93,12 +116,14 @@ export async function marketingEcossistemaApi(request:Request,env:Env):Promise<R
  try{
   const db=createServiceSupabaseClient(env);
   if(path.endsWith("/vendas-mapa")){
-   const rows=await paginarMarketing<ClienteMin>(db,"clientes","id,uf_origem,cidade_origem,municipio_ibge,modalidade_venda,valor_contrato,status_contrato,ativo,created_at",ano,"created_at");
-   const resultado=agruparLocalizacao(rows);
+   const vinculadas=await carregarClientesComVendaGanha(db,ano);
+   const resultado=agruparLocalizacao(vinculadas.clientes);
    return json({pontos:resultado.pontos,ano,disponivel:resultado.pontos.length>0,
-     status:resultado.pontos.length?"parcial":"aguardando_localizacao",
-     metrica:"clientes_cadastradas_com_carta",origem:"clientes",cobertura:{lidos:rows.length,...resultado.cobertura},
-     aviso:"Cidade informada no Perfil, sem coordenadas verificadas. Cliente com carta cadastrada não comprova venda efetivamente fechada."});
+     status:resultado.pontos.length?"parcial":vinculadas.vendasVinculadas===0?"sem_vinculo_rd_cliente":"aguardando_localizacao",
+     metrica:"clientes_com_negocio_ganho_rd_vinculado",origem:"novas_vendas_won+clientes",
+     cobertura:{vendasGanhasVinculadas:vinculadas.vendasVinculadas,
+       clientesDistintas:vinculadas.clientesDistintas,...resultado.cobertura},
+     aviso:"Somente clientes vinculadas a negócios ganhos no RD e com localidade declarada. Ganho no RD não comprova assinatura ou recebimento; sem coordenadas validadas não há pontos geográficos."});
   }
   const rows=await paginarMarketing<NegocioMin>(db,"novas_vendas","id,rd_station_id,rd_status,origem_venda,campanha_local,tipo_venda,valor_contrato,data_venda",ano,"data_venda",q=>q.eq("rd_status","won"));
   const resultado=agruparNegociosRd(rows);
