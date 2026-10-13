@@ -315,7 +315,7 @@ const COLUNAS_VENDA = `id,rd_station_id,cliente_id,status,contato_cache:rd_snaps
  * a cada etapa e a cada evento do webhook travou o banco com 10 mil+ vendas (30/09/2026): os dados
  * guardados são lidos só das vendas que a etapa/evento vai processar (completarCaches).
  */
-const COLUNAS_INDICE = `id,rd_station_id,cliente_id,status,${COLUNAS_PREENCHIDAS.map(([, c]) => c).join(",")}`;
+const COLUNAS_INDICE = `id,rd_station_id,cliente_id,status,rd_updated_at,${COLUNAS_PREENCHIDAS.map(([, c]) => c).join(",")}`;
 
 /** Contato e origem guardados (rd_snapshot) só das vendas informadas, em lotes. */
 export async function completarCaches(db: Db, indice: IndiceDedupe, idsVenda: string[]) {
@@ -525,6 +525,17 @@ export async function processarNegociacao(db: Db, entrada: {
     const fonteVendedora = funilParaSnapshot(s, config)?.mapeamento.vendedora ?? config.mapeamento.vendedora;
     const patch = venda && pendenteDeCadastro(venda)
       ? patchLocal(venda, valores, indice.editadasNoAdmin?.get(existente.id), false, fonteVendedora === "deal:nome-da-vendedora") : {};
+    // Venda já importada e sem mudança verificável no RD: não regravar o JSON
+    // da negociação nem o updated_at local. Continuar atualizando sempre que
+    // houve mudança de campo, refresh do contato ou da proveniência.
+    const rdAtualizadoEm = Date.parse(stringValue(deal.updated_at));
+    const rdAnteriorEm = Date.parse(stringValue(venda?.linha.rd_updated_at));
+    if(venda && Object.keys(patch).length===0 && Number.isFinite(rdAtualizadoEm)
+      && rdAtualizadoEm===rdAnteriorEm && !entrada.contatoLidoEm
+      && JSON.stringify(origem??null)===JSON.stringify(origemGuardada??null)){
+      return {...base,resultado:"atualizada",nova_venda_id:existente.id,
+        motivo:"Já importada, RD inalterado: nenhuma gravação no banco."};
+    }
     const { error } = await db.from("novas_vendas").update({ ...snapshotUpdatePreservandoLocal(snapshotSelecionado), ...patch }).eq("id", existente.id);
     if (error) return { ...base, resultado: "erro", motivo: "Falha ao atualizar a venda com os dados do RD." };
     if (venda) { Object.assign(venda.linha, patch); if (cacheContato) venda.contato = cacheContato; if (origem) venda.origem = origem; }
@@ -990,7 +1001,7 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
       // Quantas negociações a passada tem no total (catálogo exato), para a tela mostrar "X de Y".
       total: await totalDaPassada(db, config).catch(() => null),
     };
-    const resumo = { ...totais(itens, vistas.size - jaVistas), adiadas, somenteLeitura: true, passada, origens };
+    const resumo = { ...totais(itens, vistas.size - jaVistas), jaImportadasSemGravacao: itens.filter(i=>i.motivo==="Já importada, RD inalterado: nenhuma gravação no banco.").length, adiadas, somenteLeitura: true, passada, origens };
     // Concluir UMA rodada não significa terminar todos os funis. Não usar
     // status "concluida" até que a última etapa do último funil seja lida.
     const status = resumo.erros || !concluida ? "parcial" : "concluida";
