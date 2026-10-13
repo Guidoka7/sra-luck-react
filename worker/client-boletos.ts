@@ -48,7 +48,12 @@ export async function handleClienteBoletos(request: Request, env: Env, boletoId?
       return json({ erro: "Cliente não encontrada." }, 404);
     }
 
-    const { data: boletos, error: erroBoletos } = await supabase.from("boletos").select("*").eq("cliente_id", cliente.id).order("numero_parcela", { ascending: true });
+    const { data: cicloAtivo, error: erroCiclo } = await supabase.from("ciclos_parcelamento")
+      .select("id").eq("cliente_id",cliente.id).eq("ativo",true).maybeSingle();
+    if (erroCiclo || !cicloAtivo) return json({erro:"Não foi possível identificar o contrato financeiro ativo."},503);
+    const { data: boletos, error: erroBoletos } = await supabase.from("boletos").select("*")
+      .eq("cliente_id", cliente.id).eq("ciclo_parcelamento_id",cicloAtivo.id)
+      .order("numero_parcela", { ascending: true });
     if (erroBoletos) {
       log.error("Falha ao carregar boletos", { action: "client.boletos.list", eventCode: "BOLETOS_LIST_FAILED", statusCode: 500, error: erroBoletos });
       return json({ erro: "Erro ao buscar boletos." }, 500);
@@ -123,7 +128,10 @@ export async function handleClienteBoletos(request: Request, env: Env, boletoId?
   }
 
   if (action === "anexar" && request.method === "POST") {
-    const { data: boleto } = await supabase.from("boletos").select("id, cliente_id, numero_parcela, status, comprovante_url").eq("id", boletoId).single();
+    const { data: boleto } = await supabase.from("boletos").select("id, cliente_id, numero_parcela, status, comprovante_url, ciclo_parcelamento_id, ciclos_parcelamento(ativo)").eq("id", boletoId).single();
+    const ciclo=(boleto as any)?.ciclos_parcelamento;
+    if (boleto && !(Array.isArray(ciclo)?ciclo[0]?.ativo:ciclo?.ativo))
+      return json({erro:"Parcela histórica não recebe novos comprovantes."},409);
     if (!boleto || boleto.cliente_id !== sessao.clienteId) return json({ erro: "Boleto não encontrado." }, 404);
     if (boleto.status === "pago") return json({ erro: "Parcela já paga não aceita novo comprovante." }, 409);
     const { data: clienteAntes } = await supabase.from("clientes").select("status_revisao_financeira").eq("id", sessao.clienteId).single();

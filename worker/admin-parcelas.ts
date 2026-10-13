@@ -39,11 +39,15 @@ async function avisarCliente(db: ReturnType<typeof createServiceSupabaseClient>,
 }
 
 async function listarPlano(db: ReturnType<typeof createServiceSupabaseClient>, clienteId: string) {
+  const { data: ciclo, error: erroCiclo } = await db.from("ciclos_parcelamento")
+    .select("id,versao").eq("cliente_id",clienteId).eq("ativo",true).maybeSingle();
+  if (erroCiclo) return { resposta: json({ erro: publicError(erroCiclo) }, 503), cliente: null, boletos: [] as any[] };
   const [{ data: boletos, error }, { data: cliente, error: clienteError }] = await Promise.all([
     db
       .from("boletos")
       .select("*")
       .eq("cliente_id", clienteId)
+      .eq("ciclo_parcelamento_id", ciclo?.id ?? "00000000-0000-0000-0000-000000000000")
       .order("numero_parcela", { ascending: true }),
     db
       .from("clientes")
@@ -131,8 +135,11 @@ async function salvarPlanoDoDrawer(
     return json({ erro: "Primeiro vencimento inválido." }, 400);
   }
 
+  const { data: cicloAtivo, error: erroCiclo } = await db.from("ciclos_parcelamento")
+    .select("id,versao,total_parcelas").eq("cliente_id",clienteId).eq("ativo",true).maybeSingle();
+  if (erroCiclo) return json({ erro: "Migração de ciclos financeiros ainda não aplicada.", codigo: "CICLOS_PENDENTES" }, 409);
   const [{ data: existentes, error: erroExistentes }, { data: clienteAtual, error: erroCliente }] = await Promise.all([
-    db.from("boletos").select("id,numero_parcela,total_parcelas,status").eq("cliente_id", clienteId).limit(241),
+    db.from("boletos").select("id,numero_parcela,total_parcelas,status").eq("cliente_id", clienteId).eq("ciclo_parcelamento_id",cicloAtivo?.id??"00000000-0000-0000-0000-000000000000").limit(241),
     db.from("clientes").select("id,valor_contrato").eq("id", clienteId).maybeSingle(),
   ]);
   if (erroExistentes) return json({ erro: publicError(erroExistentes) }, 500);
@@ -143,10 +150,23 @@ async function salvarPlanoDoDrawer(
   const totalAnterior = Number(existentes?.[0]?.total_parcelas ?? existentes?.length ?? quantidade);
   const pagasOuConferencia = (existentes ?? []).filter(p => p.status === "pago" || p.status === "pendente_confirmacao").length;
   if (solicitouRenegociacao) {
-    // O novo contrato requer ciclos distintos, arquivo histórico e conciliação
-    // de comprovantes/recebimentos; nunca reutilizar a RPC de reajuste v2.
-    // Nenhuma escrita ocorre antes deste retorno.
-    return json({ erro: "Renegociação em novo contrato ainda não homologada. O novo plano deverá iniciar em 1/" + renegociarParaParcelas + " e preservar os pagamentos antigos no histórico. Nenhuma parcela foi alterada." }, 409);
+    if (!cicloAtivo || !jaTinhaPlano) return json({ erro: "Não há contrato existente para renegociar." }, 409);
+    if (!primeiroVencimento) return json({ erro: "Informe o primeiro vencimento do novo contrato." }, 400);
+    if (!valorParcela) return json({ erro: "Informe o valor atualizado da parcela, já com os pagamentos antigos abatidos." }, 400);
+    if (!body.chaveIdempotencia || !/^[a-f0-9-]{36}$/i.test(String(body.chaveIdempotencia))) {
+      return json({ erro: "Identificador da renegociação inválido." }, 400);
+    }
+    const { data, error } = await db.rpc("renegociar_parcelamento_cliente", {
+      p_cliente_id:clienteId,p_quantidade:renegociarParaParcelas,
+      p_valor_parcela:valorParcela,p_primeiro_vencimento:primeiroVencimento,
+      p_valor_contrato:valorContrato,p_taxa_percentual:taxa,
+      p_usuario:usuario,p_chave_idempotencia:body.chaveIdempotencia,
+    });
+    if (error) return json({ erro: publicError(error,"Não foi possível renegociar. Nenhuma parcela foi alterada.") }, 409);
+    const novas=(data??[]).map((p:any)=>({...p,valor:Number(p.valor)}));
+    await avisarCliente(db,clienteId,{tipo:"parcelamento_atualizado",quantidadeParcelas:renegociarParaParcelas});
+    return json({sucesso:true,boletos:novas,parcelas:novas,
+      plano:{quantidadeParcelas:renegociarParaParcelas,valorParcela,primeiroVencimento,versao:cicloAtivo.versao+1}});
   }
   if (jaTinhaPlano && quantidade !== totalAnterior && pagasOuConferencia > 0) {
     return json({ erro: "Alterar a quantidade com parcelas pagas exige criar uma nova versão do contrato. Nenhuma parcela foi alterada." }, 409);
@@ -260,7 +280,7 @@ export async function adminParcelas(request: Request, env: Env): Promise<Respons
       .eq("entidade_id", clienteId)
       .in("acao", [
         "editou_parcela", "reabriu_parcela", "excluiu_parcela", "suspendeu_parcelas", "gerou_parcelas",
-        "alterou_quantidade_parcelas", "registrou_observacao", "criou_plano_financeiro", "ajustou_plano_financeiro",
+        "alterou_quantidade_parcelas", "registrou_observacao", "criou_plano_financeiro", "ajustou_plano_financeiro", "renegociou_contrato_financeiro",
       ])
       .order("created_at", { ascending: false })
       .limit(100);

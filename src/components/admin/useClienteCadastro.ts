@@ -231,7 +231,9 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
       const base = { valorContrato: cartaNumero, quantidadeParcelas: quantidade, taxaPercentual: taxaNumero, valorParcela: parcelaNumero };
       const body = jaTemFinanceiro
         ? { ...base, recalcularAbertas: true, primeiroVencimento: vencimento || undefined,
-            ...(renegociarParaParcelas !== undefined ? { renegociarParaParcelas } : {}) }
+            ...(renegociarParaParcelas !== undefined ? {
+              renegociarParaParcelas, chaveIdempotencia: crypto.randomUUID(),
+            } : {}) }
         : { ...base, primeiroVencimento: vencimento };
       if (!jaTemFinanceiro && !vencimento) { toast.error("Informe o 1º vencimento para gerar as parcelas."); return false; }
       const r = await fetch(url, { method: jaTemFinanceiro ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
