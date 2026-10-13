@@ -39,6 +39,43 @@ where cp.cliente_id=b.cliente_id and cp.versao=1 and b.ciclo_parcelamento_id is 
 drop index if exists public.uniq_boleto_por_parcela;
 create unique index if not exists uniq_boleto_cliente_ciclo_numero
  on public.boletos(cliente_id,ciclo_parcelamento_id,numero_parcela);
+-- Associação automática para os fluxos legados que criam o primeiro plano
+-- (inclusive o formulário de primeira venda). Novo ciclo é criado sob lock
+-- da cliente, impedindo dois contratos originais concorrentes.
+create or replace function public.atribuir_ciclo_boleto_na_criacao()
+returns trigger language plpgsql set search_path=public as $
+declare
+ v_ciclo uuid;
+ v_dados public.clientes%rowtype;
+begin
+ if new.ciclo_parcelamento_id is not null then
+   if not exists(select 1 from public.ciclos_parcelamento cp
+     where cp.id=new.ciclo_parcelamento_id and cp.cliente_id=new.cliente_id and cp.ativo)
+   then raise exception 'Ciclo do boleto inválido ou encerrado'; end if;
+   return new;
+ end if;
+ select * into v_dados from public.clientes where id=new.cliente_id for update;
+ if not found then raise exception 'Cliente não encontrada'; end if;
+ select id into v_ciclo from public.ciclos_parcelamento
+   where cliente_id=new.cliente_id and ativo;
+ if v_ciclo is null then
+   insert into public.ciclos_parcelamento(
+     cliente_id,versao,total_parcelas,valor_parcela,primeiro_vencimento,
+     valor_contrato,taxa_percentual,motivo
+   ) values (
+     new.cliente_id,1,new.total_parcelas,new.valor,new.data_vencimento,
+     v_dados.valor_contrato,v_dados.taxa_administrativa_percentual,'geração inicial automática'
+   ) returning id into v_ciclo;
+ end if;
+ new.ciclo_parcelamento_id:=v_ciclo;
+ return new;
+end;
+$;
+drop trigger if exists trg_atribuir_ciclo_boleto_na_criacao on public.boletos;
+create trigger trg_atribuir_ciclo_boleto_na_criacao
+before insert on public.boletos for each row
+execute function public.atribuir_ciclo_boleto_na_criacao();
+
 -- Não permitir novos boletos sem ciclo depois de backfill.
 -- Linhas preexistentes já foram associadas; checagem NOT VALID minimiza lock.
 alter table public.boletos drop constraint if exists boletos_ciclo_obrigatorio_chk;
@@ -52,21 +89,24 @@ grant select on public.ciclos_parcelamento to service_role;
 create or replace function public.bloquear_alteracao_boleto_historico()
 returns trigger language plpgsql set search_path=public as $$
 begin
- if tg_op='UPDATE'
-    and exists(select 1 from public.ciclos_parcelamento cp where cp.id=old.ciclo_parcelamento_id and not cp.ativo)
-    and (
-      new.status is distinct from old.status
-      or new.valor is distinct from old.valor
-      or new.data_vencimento is distinct from old.data_vencimento
-    ) then
-   raise exception 'Parcela do contrato anterior está arquivada; use conciliação específica';
+ if exists(select 1 from public.ciclos_parcelamento cp where cp.id=old.ciclo_parcelamento_id and not cp.ativo) then
+   if tg_op='DELETE' then raise exception 'Não é possível excluir parcelas do contrato histórico'; end if;
+   if new.status is distinct from old.status
+     or new.valor is distinct from old.valor
+     or new.data_vencimento is distinct from old.data_vencimento
+     or new.comprovante_url is distinct from old.comprovante_url
+     or new.boleto_url is distinct from old.boleto_url
+     or new.ciclo_parcelamento_id is distinct from old.ciclo_parcelamento_id
+     or new.carne_id is distinct from old.carne_id then
+     raise exception 'Parcela do contrato anterior está arquivada; use conciliação específica';
+   end if;
  end if;
- return new;
+ return case when tg_op='DELETE' then old else new end;
 end;
 $$;
 drop trigger if exists trg_bloquear_alteracao_boleto_historico on public.boletos;
 create trigger trg_bloquear_alteracao_boleto_historico
-before update on public.boletos for each row
+before update or delete on public.boletos for each row
 execute function public.bloquear_alteracao_boleto_historico();
 
 -- Percentual para revisão e elegibilidade: apenas parcela do contrato ativo.
@@ -113,9 +153,15 @@ begin
  select * into v_atual from public.ciclos_parcelamento
  where cliente_id=p_cliente_id and ativo for update;
  if not found then raise exception 'Contrato financeiro ativo não encontrado'; end if;
- -- Idempotência por chave no motivo, valida contra duplicação concorrente.
+ -- Sob o lock da cliente, retry da mesma chave devolve o novo plano:
+ -- não duplica contratos nem repete notificações / reconta pagamentos.
  if exists(select 1 from public.ciclos_parcelamento where cliente_id=p_cliente_id and motivo='renegociacao:'||p_chave_idempotencia::text) then
-   raise exception 'Renegociação já registrada';
+   return query
+     select b.* from public.boletos b
+     join public.ciclos_parcelamento cp on cp.id=b.ciclo_parcelamento_id
+     where cp.cliente_id=p_cliente_id and cp.motivo='renegociacao:'||p_chave_idempotencia::text
+     order by b.numero_parcela;
+   return;
  end if;
  -- Em conferência, pagamentos parciais e vinculações externas sem baixa
  -- exigem conciliação antes de encerrar as obrigações do ciclo anterior.
