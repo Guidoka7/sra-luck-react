@@ -3,10 +3,16 @@ const protegida=(p:Pick<Boleto,"status">)=>p.status==="pago"||p.status==="penden
 const inteiroPositivo=(v:unknown):number|null=>{
  const n=Number(v);return Number.isInteger(n)&&n>0?n:null;
 };
-/** Prévia no frontend. O total definitivo é calculado na RPC com bloqueio de linhas. */
+/**
+ * Contrato RENEGOCIADO: histórico pago não entra na numeração do novo ciclo.
+ * 4 pagas antigas + escolha de 60 -> novo contrato 1/60...60/60.
+ * Prévia apenas conceitual; a execução depende de RPC versionada homologada.
+ */
 export function simularNovoParcelamento(boletos:readonly Pick<Boleto,"status">[],novas:number){
- const protegidas=boletos.filter(protegida).length;
- return Number.isInteger(novas)&&novas>=1&&protegidas+novas<=240?{protegidas,total:protegidas+novas}:null;
+ const pagasHistoricas=boletos.filter(protegida).length;
+ return Number.isInteger(novas)&&novas>=1&&novas<=240
+  ?{pagasHistoricas,novoTotal:novas,primeiraParcela:`1/${novas}`,ultimaParcela:`${novas}/${novas}`}
+  :null;
 }
 /** Resumo baseado em registros auditados, sem regravar histórico financeiro. */
 export function resumoParcelamento(boletos:readonly Boleto[],historico:readonly LogAlteracao[]){
@@ -19,7 +25,13 @@ export function resumoParcelamento(boletos:readonly Boleto[],historico:readonly 
   inteiroPositivo(ajustes[0]?.detalhes?.quantidade_anterior) ?? totalAtual;
  const proxima=boletos.find(p=>!protegida(p))??null;
  const protegidas=boletos.filter(protegida).length;
- const novoParcelamento=inteiroPositivo(ultimo?.detalhes?.novo_parcelamento)??Math.max(0,totalAtual-protegidas);
+ // Logs da versão antiga "novo_parcelamento" podem representar soma incorreta.
+ // Não inferir que existe um novo contrato a partir desse campo.
+ const novoParcelamento=inteiroPositivo(ultimo?.detalhes?.novo_contrato_total)??totalAtual;
+ const ajusteLegadoComSoma = Boolean(
+  ultimo?.detalhes?.novo_parcelamento &&
+  Number(ultimo?.detalhes?.quantidade_parcelas) === Number(ultimo?.detalhes?.parcelas_preservadas) + Number(ultimo?.detalhes?.novo_parcelamento)
+ );
  return {atualizado:ajustes.length>0,parcelasOriginais:inicial,novoParcelamento,totalAtual,protegidas,
-  proxima,valorAtualizado:proxima?.valor??null};
+  proxima,valorAtualizado:proxima?.valor??null,ajusteLegadoComSoma};
 }

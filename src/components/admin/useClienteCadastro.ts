@@ -220,7 +220,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
     }
   }
 
-  async function gerarOuAjustarParcelas(novoParcelamento?: number) {
+  async function gerarOuAjustarParcelas(renegociarParaParcelas?: number) {
     if (!cliente?.id) return false;
     if (cartaNumero <= 0) { toast.error("Informe a carta de crédito."); return false; }
     if (parcelaNumero <= 0) { toast.error("Informe o valor da parcela."); return false; }
@@ -231,7 +231,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
       const base = { valorContrato: cartaNumero, quantidadeParcelas: quantidade, taxaPercentual: taxaNumero, valorParcela: parcelaNumero };
       const body = jaTemFinanceiro
         ? { ...base, recalcularAbertas: true, primeiroVencimento: vencimento || undefined,
-            ...(novoParcelamento !== undefined ? { novoParcelamento } : {}) }
+            ...(renegociarParaParcelas !== undefined ? { renegociarParaParcelas } : {}) }
         : { ...base, primeiroVencimento: vencimento };
       if (!jaTemFinanceiro && !vencimento) { toast.error("Informe o 1º vencimento para gerar as parcelas."); return false; }
       const r = await fetch(url, { method: jaTemFinanceiro ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
