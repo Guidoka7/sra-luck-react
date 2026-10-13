@@ -1,7 +1,7 @@
 import type { SalesChannel, SalesMapPoint } from "./marketing-sales-map-data";
 import { vendasNoCanal } from "./marketing-sales-map-data";
 
-export type TerritorialLayer = "contratos" | "leads" | "investimento";
+export type TerritorialLayer = "clientes" | "contratos" | "leads" | "investimento";
 export type TerritorialView = "cidades" | "evolucao" | "origens";
 export type RankedCity = SalesMapPoint & { contratos: number };
 const collator = new Intl.Collator("pt-BR", { sensitivity:"base" });
