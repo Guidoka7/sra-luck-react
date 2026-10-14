@@ -1,0 +1,360 @@
+/* Sra. Luck Marketing — atmosfera editorial, tema contextual, sem imagens externas.
+   A mesma malha visual serve para Previsão Anual, Mapeamento e respectivos dialogs. */
+.mk.mk-v2 {
+  --mk-theme-accent: #9e5f78;
+  --mk-theme-gold: #b58a52;
+  --mk-theme-surface: #fffdfd;
+  --mk-theme-subtle: #f8f0f2;
+  --mk-theme-line: #ecdee2;
+  --mk-theme-ink: #483545;
+  --mk-theme-muted: #806d7b;
+  --mk-theme-elevation: 0 11px 28px rgba(95, 54, 78, .07);
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse 57% 175px at 52% 0, rgba(188, 119, 148, .23), transparent 84%),
+    radial-gradient(ellipse 38% 260px at 100% 2%, rgba(214, 173, 115, .17), transparent 83%),
+    radial-gradient(ellipse 35% 190px at 0% 12%, rgba(248, 222, 233, .68), transparent 88%),
+    linear-gradient(180deg, #f1e4e9 0, #f7eff0 165px, #fcf9f8 385px, #fcf9f8 100%);
+  color: var(--mk-theme-ink);
+  transition: background-color .25s ease, color .25s ease;
+}
+
+/* O topo é uma região da página, nunca uma placa atrás da marca. */
+.mk.mk-v2 .mk-compact-nav {
+  border-bottom: 1px solid rgba(152, 89, 112, .20);
+}
+.mk.mk-v2 .mk-compact-nav-middle {
+  color: #816676;
+}
+.mk.mk-v2 .mk-compact-head h1,
+.mk.mk-v2 .mk-geo-head h1 {
+  color: #432c3d;
+}
+.mk.mk-v2 .mk-brand-official-logo {
+  background: transparent;
+}
+.mk.mk-v2 .mk-section-nav {
+  box-shadow: 0 7px 18px rgba(117, 67, 88, .05);
+}
+
+/* Controle de tema: compacto e discreto, sem reproduzir o visual da marca. */
+.mk.mk-v2 .mk-compact-nav-actions .mk-theme-toggle {
+  display: inline-grid;
+  place-items: center;
+  height: 32px;
+  width: 34px;
+  min-width: 34px;
+  min-height: 32px;
+  padding: 0;
+  border: 1px solid rgba(151, 92, 118, .24);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .58);
+  color: #87566d;
+  box-shadow: inset 0 1px rgba(255,255,255,.8);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  cursor: pointer;
+}
+.mk.mk-v2 .mk-theme-toggle-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.mk.mk-v2 .mk-compact-nav-actions .mk-theme-toggle:hover {
+  border-color: #ad758c;
+  background: rgba(255, 255, 255, .9);
+}
+.mk.mk-v2 .mk-compact-nav-actions .mk-theme-toggle:focus-visible {
+  outline: 2px solid #c58fa2;
+  outline-offset: 3px;
+}
+
+/* Tema noturno — vinho profundo, superfícies em ameixa e acentos champanhe. */
+.mk.mk-v2.mk-theme-dark {
+  color-scheme: dark;
+  --mk-theme-accent: #e3a6be;
+  --mk-theme-gold: #e8c08c;
+  --mk-theme-surface: #241a26;
+  --mk-theme-subtle: #2b202e;
+  --mk-theme-line: #503849;
+  --mk-theme-ink: #f8edf3;
+  --mk-theme-muted: #c6acbb;
+  --mk-theme-elevation: 0 14px 34px rgba(0, 0, 0, .23);
+  --mk-green: #51ceb0;
+  --mk-purple: #e2a1bd;
+  --mk-coral: #ffa78b;
+  --mk-paid: #69bfdc;
+  --mk-late: #f0ac78;
+  background:
+    radial-gradient(ellipse 73% 275px at 49% -6%, rgba(176, 90, 130, .33), transparent 80%),
+    radial-gradient(ellipse 38% 250px at 100% 0%, rgba(201, 149, 88, .13), transparent 88%),
+    radial-gradient(ellipse 45% 320px at 0% 9%, rgba(116, 48, 82, .26), transparent 83%),
+    linear-gradient(180deg, #382332 0, #251926 165px, #17121c 455px, #15111b 100%);
+}
+.mk.mk-v2.mk-geo-page.mk-theme-dark {
+  background:
+    radial-gradient(ellipse 73% 275px at 49% -6%, rgba(176, 90, 130, .33), transparent 80%),
+    radial-gradient(ellipse 38% 250px at 100% 0%, rgba(201, 149, 88, .13), transparent 88%),
+    radial-gradient(ellipse 45% 320px at 0% 9%, rgba(116, 48, 82, .26), transparent 83%),
+    linear-gradient(180deg, #382332 0, #251926 165px, #17121c 455px, #15111b 100%);
+}
+.mk.mk-v2.mk-theme-dark .mk-compact-nav {
+  border-bottom-color: rgba(231, 174, 195, .24);
+}
+.mk.mk-v2.mk-theme-dark :is(.mk-compact-nav-middle, .mk-coverage-note, .mk-compact-footer, .mk-panel-disclaimer, .mk-geo-disclaimer) {
+  color: #c1a6b7;
+}
+.mk.mk-v2.mk-theme-dark :is(.mk-kicker, .mk-geo-caption, .mk-brand-official-label) {
+  color: #e2b7c7;
+}
+.mk.mk-v2.mk-theme-dark :is(.mk-compact-head h1, .mk-geo-head h1, .mk-focus-left h2, .mk-panel-title h3, .mk-mini-heading strong, .mk-report-header h3, .mk-donut-heading h3, .mk-donut-center > strong, .mk-comparison-heading h3, .mk-geo-map-top h2, .mk-geo-channel-card h2, .mk-ti-title h2, .mk-ti-row-head h3, .mk-state-head h2, .mk-state-city-heading h3, .mk-cancel-dialog-head h2, .mk-cancel-section-head h3) {
+  color: #fff5fa;
+}
+.mk.mk-v2.mk-theme-dark :is(.mk-compact-head h1 span, .mk-geo-head h1 span) {
+  color: #e8b0c7;
+}
+.mk.mk-v2.mk-theme-dark :is(.mk-geo-head p, .mk-report-header p, .mk-donut-heading p, .mk-comparison-heading p, .mk-focus-left h2 small, .mk-year-hint, .mk-year-legend, .mk-panel-title small, .mk-geo-map-mapnote, .mk-geo-map-bottom, .mk-geo-heat-key, .mk-geo-map-source, .mk-geo-no-data, .mk-ti-scope, .mk-ti-row-head p, .mk-ti-metrics, .mk-ti-placeholder-side p, .mk-ti-unavailable p, .mk-state-head p, .mk-cancel-dialog-head p) {
+  color: var(--mk-theme-muted);
+}
+
+/* Contêineres: mesma hierarquia para todos os módulos, sem recobrir gráficos. */
+.mk.mk-v2.mk-theme-dark :is(
+  .mk-section-nav, .mk-year-controls, .mk-switch-month,
+  .mk-head-totals > span, .mk-mini, .mk-month-stats article,
+  .mk-big-calendar, .mk-focus-panel, .mk-receipts-list, .mk-receipts-donut,
+  .mk-comparison-panel, .mk-eligibility-panel, .mk-flow-hero,
+  .mk-geo-command, .mk-geo-map-card, .mk-geo-channel-card, .mk-geo-mini,
+  .mk-ti-workspace, .mk-geo-focus-tools, .mk-geo-year, .mk-geo-focus-zoom,
+  .mk-state-dialog, .mk-geo-modal, .mk-cancel-dialog,
+  .mk-cancel-compact, .mk-cancel-chart-section, .mk-cancel-timeline, .mk-cancel-roster
+) {
+  background: linear-gradient(153deg, #2b202e 0%, #211925 100%);
+  border-color: var(--mk-theme-line);
+  color: var(--mk-theme-ink);
+  box-shadow: var(--mk-theme-elevation), inset 0 1px 0 rgba(255,255,255,.025);
+}
+.mk.mk-v2.mk-theme-dark :is(
+  .mk-head-totals > span, .mk-mini, .mk-geo-mini, .mk-geo-command,
+  .mk-ti-workspace, .mk-geo-map-card, .mk-geo-channel-card, .mk-cancel-compact
+) {
+  box-shadow: 0 8px 22px rgba(0,0,0,.14), inset 0 1px 0 rgba(255,255,255,.03);
+}
+.mk.mk-v2.mk-theme-dark :is(.mk-mini, .mk-geo-mini, .mk-head-totals > span, .mk-month-stats article, .mk-ti-workspace, .mk-state-dialog) {
+  border-color: #493344;
+}
+
+/* Cards semânticos: diferenciados, sem perder a leitura verde/rosa original. */
+.mk.mk-v2.mk-theme-dark .mk-head-totals .mk-head-in,
+.mk.mk-v2.mk-theme-dark .mk-flow-hero:not(.mk-flow-hero-out),
+.mk.mk-v2.mk-theme-dark .mk-net-projection:not(.mk-net-negative) {
+  background: linear-gradient(145deg, #20312f, #20262d);
+  border-color: #345d53;
+}
+.mk.mk-v2.mk-theme-dark .mk-head-totals .mk-head-out,
+.mk.mk-v2.mk-theme-dark .mk-flow-hero-out,
+.mk.mk-v2.mk-theme-dark .mk-net-negative {
+  background: linear-gradient(145deg, #39252f, #2a202b);
+  border-color: #604355;
+}
+.mk.mk-v2.mk-theme-dark :is(.mk-net-projection strong, .mk-flow-figure strong) {
+  color: #8ee2c4;
+}
+.mk.mk-v2.mk-theme-dark .mk-flow-hero-out .mk-flow-figure strong {
+  color: #f1b5c9;
+}
+.mk.mk-v2.mk-theme-dark :is(.mk-flow-hero::after, .mk-flow-hero::before) {
+  opacity: .18;
+}
+
+/* Calendário: números, focos, eventos e listas legíveis. */
+.mk.mk-v2.mk-theme-dark :is(.mk-mini-day, .mk-big-day, .mk-big-week, .mk-big-legend) {
+  background: #211a26;
+  border-color: #403040;
+  color: #dacbd4;
+}
+.mk.mk-v2.mk-theme-dark :is(.mk-mini-number, .mk-big-number, .mk-mini-fin > span, .mk-mini-week, .mk-big-week span, .mk-mini-bottom, .mk-mini-counts, .mk-panel-title small, .mk-compact-record-info small, .mk-list-row small, .mk-head-totals small) {
+  color: #c4afbe;
+}
+.mk.mk-v2.mk-theme-dark :is(.mk-mini-heading strong, .mk-mini-fin > strong, .mk-month-stats strong, .mk-head-totals b, .mk-list-value b, .mk-compact-record-info strong, .mk-list-row strong) {
+  color: #fcf2f6;
+}
+.mk.mk-v2.mk-theme-dark .mk-big-day:hover:not(:disabled) { background: #332332; }
+.mk.mk-v2.mk-theme-dark .mk-big-day.mk-big-selected {
+  background: #412738;
+  box-shadow: inset 0 0 0 1px #af758d;
+}
+.mk.mk-v2.mk-theme-dark .mk-big-day.mk-big-out { background: #1d1823; }
+.mk.mk-v2.mk-theme-dark .mk-big-selected .mk-big-number { color: #f7ccdf; background: #684459; }
+.mk.mk-v2.mk-theme-dark .mk-big-today .mk-big-number,
+.mk.mk-v2.mk-theme-dark .mk-mini-today .mk-mini-number { color: #fff; background: #a65a7b; }
+.mk.mk-v2.mk-theme-dark :is(.mk-mini-bottom, .mk-list-row, .mk-compact-record, .mk-scroll-list, .mk-big-week, .mk-big-legend) {
+  border-color: #463241;
+}
+.mk.mk-v2.mk-theme-dark .mk-pill-in { background:#1c3831; color:#90e5c7; }
+.mk.mk-v2.mk-theme-dark .mk-pill-paid { background:#1c3340; color:#93d8ec; }
+.mk.mk-v2.mk-theme-dark .mk-pill-late { background:#402d29; color:#f1c099; }
+.mk.mk-v2.mk-theme-dark .mk-pill-eligible { background:#42293d; color:#f4b7d0; }
+.mk.mk-v2.mk-theme-dark .mk-pill-surgery { background:#432d29; color:#ffc0a9; }
+
+/* Filtros, alternância, pesquisa e estados de navegação. */
+.mk.mk-v2.mk-theme-dark :is(
+  .mk-scope-buttons, .mk-category-buttons, .mk-ti-tabs, .mk-ti-layer-switch,
+  .mk-search-export label, .mk-ti-search, .mk-state-search, .mk-cancel-search,
+  .mk-ti-origin-track, .mk-ti-city-bar, .mk-eligibility-track, .mk-compare-track
+) {
+  background: #231b28;
+  border-color: #50394a;
+  color: #ebd9e3;
+}
+.mk.mk-v2.mk-theme-dark :is(
+  .mk-scope-buttons .mk-active, .mk-category-buttons .mk-active,
+  .mk-ti-tabs button.active, .mk-ti-origin-list button.selected,
+  .mk-geo-filter.active, .mk-eligibility-choice-active,
+  .mk-compare-selected, .mk-state-city-item.selected
+) {
+  background: #482b40;
+  border-color: #96627d;
+  color: #ffdaeb;
+}
+.mk.mk-v2.mk-theme-dark :is(
+  .mk-back-year, .mk-year-controls button, .mk-switch-month button,
+  .mk-search-export button, .mk-geo-map-top-right button,
+  .mk-geo-command-right button,
+  .mk-geo-detail-close, .mk-state-close,
+  .mk-geo-report-foot button,
+  .mk-ti-clear, .mk-state-search > button, .mk-cancel-close,
+  .mk-cancel-filter-row button, .mk-cancel-month-nav button,
+  .mk-cancel-dialog-foot > button, .mk-cancel-hero-facts button,
+  .mk-geo-focus-btn, .mk-geo-focus-zoom,
+  .mk-geo-focus-tools > select, .mk-geo-focus-tools > div
+) {
+  background: #302332;
+  border-color: #584054;
+  color: #f2c5d6;
+}
+.mk.mk-v2.mk-theme-dark :is(.mk-scope-buttons button, .mk-category-buttons button, .mk-ti-tabs button, .mk-ti-layer-switch button, .mk-geo-filter, .mk-geo-year button) {
+  color: #d8baca;
+}
+.mk.mk-v2.mk-theme-dark :is(.mk-search-export input, .mk-ti-search input, .mk-state-search input, .mk-cancel-search input, .mk-geo-year select, .mk-locality-state-select select, .mk-geo-focus-tools select) {
+  color: #f9eaf0;
+  background-color: transparent;
+}
+.mk.mk-v2.mk-theme-dark input::placeholder { color: #ad91a2; opacity: 1; }
+.mk.mk-v2.mk-theme-dark :is(button, input, select, a):focus-visible {
+  outline: 2px solid #e6a4c1;
+  outline-offset: 2px;
+}
+.mk.mk-v2.mk-theme-dark .mk-compact-nav-actions :is(button, a) {
+  background: rgba(39, 27, 39, .76);
+  border-color: #6b455c;
+  color: #f2cfde;
+}
+.mk.mk-v2.mk-theme-dark .mk-compact-nav-actions :is(button, a):hover {
+  background: #493146;
+  border-color: #b17a97;
+}
+.mk.mk-v2.mk-theme-dark .mk-theme-toggle {
+  color: #f6d7b2;
+}
+
+/* Componentes internos: sem "ilhas" brancas. */
+.mk.mk-v2.mk-theme-dark :is(
+  .mk-compare-row, .mk-eligibility-hero, .mk-eligibility-choice,
+  .mk-donut-breakdown-row, .mk-active-receipt-filter, .mk-record-tag,
+  .mk-geo-legend-row, .mk-geo-selection, .mk-geo-no-data, .mk-geo-map-stage,
+  .mk-geo-map-fog-a, .mk-geo-map-fog-b, .mk-geo-panel-symbol, .mk-geo-mini-icon,
+  .mk-ti-context, .mk-ti-origin-list button, .mk-ti-rank, .mk-ti-total,
+  .mk-state-kpis > div, .mk-state-city-item, .mk-state-city-detail,
+  .mk-state-list-empty, .mk-state-group-title small, .mk-state-city-symbol,
+  .mk-state-more, .mk-state-more small, .mk-geo-report-table-wrap th,
+  .mk-cancel-icon, .mk-cancel-scope-card, .mk-cancel-hero-facts button,
+  .mk-cancel-audit-facts > div, .mk-cancel-stack, .mk-cancel-monthbar,
+  .mk-cancel-filter-row button, .mk-cancel-clarity
+) {
+  background: #302332;
+  border-color: #523a4c;
+  color: #f0dbe5;
+}
+.mk.mk-v2.mk-theme-dark .mk-geo-map-stage {
+  /* Território continua geograficamente fiel: nenhum filtro que altere o mapa de calor. */
+  background: radial-gradient(ellipse at 55% 36%, #372936, #201b27 82%);
+}
+.mk.mk-v2.mk-theme-dark :is(.mk-geo-map-fog-a, .mk-geo-map-fog-b) {
+  opacity: .13;
+}
+.mk.mk-v2.mk-theme-dark :is(
+  .mk-ti-city, .mk-ti-city-name b, .mk-ti-metrics strong, .mk-ti-row-head h3,
+  .mk-ti-origin-list button b, .mk-geo-legend-row strong, .mk-geo-mini strong,
+  .mk-geo-selection strong, .mk-state-city-name, .mk-state-city-value,
+  .mk-state-kpis strong, .mk-cancel-scope-card strong,
+  .mk-cancel-hero-facts button strong, .mk-cancel-audit-facts b
+) {
+  color: #f5dfea;
+}
+.mk.mk-v2.mk-theme-dark :is(
+  .mk-ti-city-name small, .mk-ti-count, .mk-geo-legend-row em,
+  .mk-geo-mini small, .mk-state-city-name small, .mk-state-city-value small,
+  .mk-cancel-compact-label small, .mk-cancel-scope-card small, .mk-cancel-evidence-item,
+  .mk-cancel-person > span, .mk-cancel-legend, .mk-cancel-evidence > p,
+  .mk-cancel-dialog-foot, .mk-ti-scope
+) {
+  color: #c4adbb;
+}
+.mk.mk-v2.mk-theme-dark :is(
+  .mk-ti-footer, .mk-ti-header, .mk-ti-month-track,
+  .mk-geo-report-table-wrap th, .mk-geo-report-table-wrap td,
+  .mk-state-city-detail, .mk-state-footnote, .mk-cancel-dialog-head,
+  .mk-cancel-person, .mk-cancel-evidence-item, .mk-cancel-evidence
+) {
+  border-color: #4a3445;
+}
+.mk.mk-v2.mk-theme-dark .mk-geo-report-table-wrap td { color: #e1cbd6; }
+.mk.mk-v2.mk-theme-dark .mk-geo-uf { fill: #efdce5; }
+.mk.mk-v2.mk-theme-dark .mk-locality-map,
+.mk.mk-v2.mk-theme-dark .mk-locality-unassigned,
+.mk.mk-v2.mk-theme-dark .mk-locality-empty {
+  background: #251d2b;
+  border-color: #52394b;
+  color: #ead4df;
+}
+.mk.mk-v2.mk-theme-dark .mk-locality-map :is(small, span),
+.mk.mk-v2.mk-theme-dark .mk-locality-unassigned p,
+.mk.mk-v2.mk-theme-dark .mk-locality-empty p { color: #ceb6c4; }
+
+/* Cancelamentos: riscos em vermelho e recuperações em verde, com superfícies noturnas. */
+.mk.mk-v2.mk-theme-dark .mk-cancel-dialog {
+  background: radial-gradient(ellipse at 100% 0%, #422c3a, #211a26 65%);
+}
+.mk.mk-v2.mk-theme-dark .mk-cancel-compact-nums b { color: #e4d1dd; }
+.mk.mk-v2.mk-theme-dark .mk-cancel-clarity { color: #e5c59d; }
+.mk.mk-v2.mk-theme-dark .mk-cancel-ring-center strong,
+.mk.mk-v2.mk-theme-dark .mk-cancel-evidence-item b { color: #ff8f9f; }
+.mk.mk-v2.mk-theme-dark .mk-cancel-stack { background: #392b36; }
+.mk.mk-v2.mk-theme-dark .mk-cancel-roster { border-color: #574051; }
+
+/* Controles globais persistem nos dois temas; o tema escuro não afeta a área Admin. */
+@media (max-width: 560px) {
+  .mk.mk-v2 .mk-compact-nav-actions .mk-theme-toggle {
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mk.mk-v2 {
+    transition: none;
+  }
+  .mk.mk-v2 .mk-theme-toggle-icon {
+    transition: none;
+  }
+}
+
+/* Mapeamento tem um fundo legado próprio: preservar o gradiente também no claro. */
+.mk.mk-v2.mk-geo-page.mk-theme-light {
+  background:
+    radial-gradient(ellipse 57% 175px at 52% 0, rgba(188, 119, 148, .23), transparent 84%),
+    radial-gradient(ellipse 38% 260px at 100% 2%, rgba(214, 173, 115, .17), transparent 83%),
+    radial-gradient(ellipse 35% 190px at 0% 12%, rgba(248, 222, 233, .68), transparent 88%),
+    linear-gradient(180deg, #f1e4e9 0, #f7eff0 165px, #fcf9f8 385px, #fcf9f8 100%);
+}

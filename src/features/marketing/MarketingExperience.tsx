@@ -6,10 +6,13 @@ import type { CancellationCohort } from "../../../worker/marketing-cancellation"
 import { CancellationCompact,CancellationExpanded } from "./MarketingCancellations";
 import { MarketingSectionNav } from "./MarketingSectionNav";
 import { MarketingBrand } from "./MarketingBrand";
+import { MarketingThemeToggle } from "./MarketingThemeToggle";
+import { useMarketingTheme } from "./useMarketingTheme";
 import { calendarDays,localTodayBR,WEEKDAYS,type CalendarDay } from "./marketing-calendar";
 import { monthlyReceiptProjection, type ReceiptStatus } from "./marketing-projection";
 import { monthlyEligibility,monthlySurgeryFinance,totalLiberacoesDoMes } from "./marketing-context-charts";
 import "./marketing-experience.css";
+import "./marketing-theme.css";
 
 const MONTHS=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 const SHORT=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
@@ -202,6 +205,7 @@ function MonthFocus({m,index,onBack,onMove,reduce,cancelCohort,onCancelOpen}:{m:
  </motion.section>;
 }
 export default function MarketingExperience(){
+ const { theme, toggleTheme } = useMarketingTheme();
  const today=useMemo(()=>localTodayBR(),[]);
  const [year,setYear]=useState(Number(today.slice(0,4)));
  const [index,setIndex]=useState(Number(today.slice(5,7))-1);
@@ -227,8 +231,8 @@ export default function MarketingExperience(){
  const openCancellation=(scope:"ano"|"mes",monthIndex:number)=>{setCancelScope(scope);setCancelInitialIndex(monthIndex);setCancelOpen(true);};
  const totals=useMemo(()=>months.reduce((a,m)=>({receipt:a.receipt+m.recebimentosPrevistos,release:a.release+totalLiberacoesDoMes(m),eligible:a.eligible+m.solicitacoesPrevistas,surgery:a.surgery+m.cirurgiasAgendadas}),{receipt:0,release:0,eligible:0,surgery:0}),[months]);
  function moveMonth(delta:-1|1){const next=index+delta;if(next<0){setIndex(11);setYear(y=>Math.max(2020,y-1));}else if(next>11){setIndex(0);setYear(y=>Math.min(2100,y+1));}else setIndex(next);}
- return <main className="mk mk-v2"><div className="mk-shell">
-  <header className="mk-compact-nav"><MarketingBrand /><span className="mk-compact-nav-middle">Planejamento executivo</span><div className="mk-compact-nav-actions"><button type="button" title="Atualizar" aria-label="Atualizar dados" onClick={()=>setRevision(n=>n+1)}><RefreshCw size={17}/></button><a href="/admin/visao-geral"><ArrowLeft size={15}/> Painel</a></div></header>
+ return <main className={`mk mk-v2 mk-theme-${theme}`} data-mk-theme={theme}><div className="mk-shell">
+  <header className="mk-compact-nav"><MarketingBrand /><span className="mk-compact-nav-middle">Planejamento executivo</span><div className="mk-compact-nav-actions"><MarketingThemeToggle theme={theme} onToggle={toggleTheme}/><button type="button" title="Atualizar" aria-label="Atualizar dados" onClick={()=>setRevision(n=>n+1)}><RefreshCw size={17}/></button><a href="/admin/visao-geral"><ArrowLeft size={15}/> Painel</a></div></header>
   <MarketingSectionNav active="previsao"/>
   <div className="mk-compact-head"><div><span className="mk-kicker"><Sparkles size={13}/> VISÃO ESTRATÉGICA</span><h1>Previsão anual <span>/ {year}</span></h1></div><div className="mk-compact-head-right">
    {view==="year"&&<div className="mk-year-controls"><button type="button" aria-label="Ano anterior" disabled={year<=2020} onClick={()=>setYear(y=>y-1)}><ChevronLeft size={18}/></button><strong>{year}</strong><button type="button" aria-label="Próximo ano" disabled={year>=2100} onClick={()=>setYear(y=>y+1)}><ChevronRight size={18}/></button></div>}

@@ -4,6 +4,8 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, ArrowUpRight, Check, CircleHelp, Crosshair, DatabaseZap, FileText, CalendarDays, ChevronLeft, ChevronRight, Globe2, Layers3, MapPin, MousePointer2, RefreshCw, RotateCcw, ShieldCheck, X, Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
 import { MarketingSectionNav } from "./MarketingSectionNav";
 import { MarketingBrand } from "./MarketingBrand";
+import { MarketingThemeToggle } from "./MarketingThemeToggle";
+import { useMarketingTheme } from "./useMarketingTheme";
 import { MarketingStateModal } from "./MarketingStateModal";
 import { MarketingClientsReport } from "./MarketingClientsReport";
 import { MarketingTerritorialWorkspace } from "./MarketingTerritorialWorkspace";
@@ -16,6 +18,7 @@ import { corDoEstado, mapaCalorPorEstado, cidadesComMovimento } from "./marketin
 import "./marketing-experience.css";
 import "./marketing-mapping-sales.css";
 import "./marketing-territorial-intelligence.css";
+import "./marketing-theme.css";
 
 type StateGeometry = { type:"Polygon"|"MultiPolygon"; coordinates:number[][][]|number[][][][] };
 type StateFeature = { type:"Feature"; properties:{nome:string;sigla:string;cd_geocuf:string}; geometry: StateGeometry };
@@ -77,6 +80,7 @@ function PiePanel({data,channel,onChannel,selectedUf,ready,reduce,clientes}:{dat
  </section>;
 }
 export default function MarketingMappingSales(){
+ const { theme, toggleTheme } = useMarketingTheme();
  const reduce=useReducedMotion();const [channel,setChannel]=useState<SalesChannel>("ambos");const [uf,setUf]=useState<string|null>(null);
  const [layer,setLayer]=useState<TerritorialLayer>("clientes");const [origin,setOrigin]=useState("");
  const [focus,setFocus]=useState(false);
@@ -140,8 +144,8 @@ export default function MarketingMappingSales(){
  const closeState=()=>setModalUf(null);
  function openReport(){setModalUf(null);setReport(true);}
  function chooseLayer(next:TerritorialLayer){setLayer(next);setCity(null);setModalUf(null);setReport(false);setOrigin("");}
- return <main className={`mk mk-v2 mk-geo-page ${focus?"mk-geo-focus-active":""}`}><div className="mk-shell">
-   <header className="mk-compact-nav"><MarketingBrand /><span className="mk-compact-nav-middle">Inteligência territorial</span><div className="mk-compact-nav-actions"><a href="/admin/visao-geral"><ArrowLeft size={15}/> Painel</a></div></header>
+ return <main className={`mk mk-v2 mk-geo-page mk-theme-${theme} ${focus?"mk-geo-focus-active":""}`} data-mk-theme={theme}><div className="mk-shell">
+   <header className="mk-compact-nav"><MarketingBrand /><span className="mk-compact-nav-middle">Inteligência territorial</span><div className="mk-compact-nav-actions"><MarketingThemeToggle theme={theme} onToggle={toggleTheme}/><a href="/admin/visao-geral"><ArrowLeft size={15}/> Painel</a></div></header>
    <MarketingSectionNav active="vendas"/>
    <motion.header className="mk-geo-head" initial={reduce?false:{opacity:0,y:14}} animate={{opacity:1,y:0}} transition={{duration:.5}}>
       <div><span className="mk-kicker"><Globe2 size={13}/> INTELIGÊNCIA GEOGRÁFICA · BRASIL</span><h1>Onde as clientes <span>estão.</span></h1><p>Explore a origem das clientes e dos contratos por município, com contagens separadas e verificáveis.</p></div>
