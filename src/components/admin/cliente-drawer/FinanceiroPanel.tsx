@@ -236,7 +236,7 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
         <div className={styles.cardBody}>{editandoPlano || total === 0 ? <div className={styles.formGrid}>
           <Field label="Carta de crédito" id="fin-carta"><input id="fin-carta" className={styles.input} inputMode="decimal" value={cad.carta} onChange={(e) => cad.atualizarCarta(e.target.value)} /></Field>
           <Field label="Taxa administrativa (%)" id="fin-taxa"><input id="fin-taxa" className={styles.input} inputMode="decimal" value={cad.taxa} onChange={(e) => cad.atualizarTaxa(e.target.value)} /></Field>
-          <Field label={total ? "Novo contrato (total de parcelas)" : "Nº de parcelas"} id="fin-qtd">
+          <Field label={total ? "Parcelas do contrato (total)" : "Nº de parcelas"} id="fin-qtd">
             {total
               ? <select id="fin-qtd" className={styles.input} value={String(quantidadeNova)}
                   onChange={e=>setNovoParcelamento(Number(e.target.value))}>
@@ -257,18 +257,18 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
             Iniciar novo contrato (inclusive com a mesma quantidade de parcelas).
           </label>}
           <Field label={total ? "Valor atualizado da parcela" : "Valor da parcela"} id="fin-parc"><input id="fin-parc" className={styles.input} inputMode="decimal" value={cad.parcela} onChange={(e) => cad.atualizarParcela(e.target.value)} /></Field>
-          <Field label={total ? "Vencimento da primeira parcela em aberto (opcional)" : "1º vencimento"} id="fin-venc" wide><input id="fin-venc" className={styles.input} type="date" value={cad.vencimento} onChange={(e) => cad.setVencimento(e.target.value)} /></Field>
+          <Field label={total ? ((renegociacaoSolicitada || quantidadeNova !== resumo.totalAtual) ? "1º vencimento do novo contrato (obrigatório)" : "Novo vencimento da primeira parcela em aberto (opcional)") : "1º vencimento"} id="fin-venc" wide><input id="fin-venc" className={styles.input} type="date" value={cad.vencimento} onChange={(e) => cad.setVencimento(e.target.value)} /></Field>
           <p className={`${styles.muted} ${styles.span2}`} style={{ margin: 0 }}>
-            {total && previa ? `Novo contrato: ${previa.primeiraParcela} até ${previa.ultimaParcela}. ${previa.pagasHistoricas} parcelas antigas pagas/em conferência ficam no histórico. ` : ""}
+            {total && (renegociacaoSolicitada || quantidadeNova !== resumo.totalAtual) && previa ? `Novo contrato: ${previa.primeiraParcela} até ${previa.ultimaParcela}. ${previa.pagasHistoricas} parcelas antigas pagas/em conferência ficam no histórico. ` : ""}
             {total ? "Valores pagos no plano antigo devem ser abatidos do saldo renegociado, sem somar parcelas à nova quantidade. " : ""}
-            {total ? "A nova data começa na primeira em aberto; histórico e comprovantes são preservados." : "O primeiro vencimento inicia o plano financeiro."}
+            {total ? ((renegociacaoSolicitada || quantidadeNova !== resumo.totalAtual) ? "O vencimento informado será da nova parcela 1/N. Comprovantes antigos permanecem no histórico." : "A nova data começa na primeira parcela em aberto do contrato atual.") : "O primeiro vencimento inicia o plano financeiro."}
           </p>
           <div className={styles.span2}><button type="button" className={`${styles.modalBtn} ${styles.primary}`} style={{ width: "100%" }} disabled={cad.salvandoFin} onClick={() => void salvarPlano()} aria-busy={cad.salvandoFin}>{cad.salvandoFin ? "Salvando..." : total ? "Salvar ajuste do plano" : "Criar financeiro"}</button></div>
         </div> : <div className={styles.finPlanDisplay}>
           <div className={styles.finInfo}>
             <Info label="Carta de crédito" value={cad.carta ? `R$ ${cad.carta}` : ""} />
             <Info label="Taxa administrativa" value={cad.taxa ? `${cad.taxa}%` : ""} />
-            <Info label="Nº de parcelas" value={`${resumo.parcelasOriginais} parcelas`} />
+            <Info label="Nº de parcelas" value={`${resumo.totalAtual} parcelas`} />
             <Info label="Início do plano" value={formatDate(cad.cliente?.inicio_plano ?? boletos[0]?.data_vencimento)} />
           </div>
           {resumo.atualizado && <section className={styles.finChangeGroup} aria-label="Parcelamento atualizado">

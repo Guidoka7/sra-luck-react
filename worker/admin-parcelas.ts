@@ -168,6 +168,11 @@ async function salvarPlanoDoDrawer(
     return json({sucesso:true,boletos:novas,parcelas:novas,
       plano:{quantidadeParcelas:renegociarParaParcelas,valorParcela,primeiroVencimento,versao:cicloAtivo.versao+1}});
   }
+  // A RPC legada de reajuste filtra apenas por cliente_id; após uma
+  // renegociação ela encontraria boletos de TODOS os ciclos. Não a chamar.
+  if (cicloAtivo && Number(cicloAtivo.versao) > 1) {
+    return json({ erro: "Reajuste do novo contrato indisponível até a migração da rotina por ciclo. Nenhum pagamento ou boleto foi alterado." }, 409);
+  }
   if (jaTinhaPlano && quantidade !== totalAnterior && pagasOuConferencia > 0) {
     return json({ erro: "Alterar a quantidade com parcelas pagas exige criar uma nova versão do contrato. Nenhuma parcela foi alterada." }, 409);
   }
