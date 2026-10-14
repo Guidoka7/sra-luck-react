@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { BuscaSelecaoLocal } from "./BuscaSelecaoLocal";
 import { useRegrasApp } from "@/lib/regrasOperacionais";
 import { formatarCpf } from "@/lib/cpf";
 import { dataNascimentoValida, getAppAccessRequirements } from "../../../../worker/app-access";
@@ -9,9 +10,11 @@ import { formatCurrency, formatDate, formatDateTime, descreverHistorico } from "
 import styles from "./ClienteDrawer.module.css";
 import { ADMIN_PERMISSIONS, usePermissaoAdmin } from "@/lib/adminAccess";
 import { ContaAzulVinculo } from "./ContaAzulVinculo";
+import { municipiosDoEstado } from "@/features/marketing/marketing-state-city-data";
+import { chaveLocalizacao, LOCALIDADES_ORIGEM_DF, localidadeDfParaCampos, REGIOES_ADMINISTRATIVAS_DF, UFS_BR_CADASTRO } from "@/lib/localizacaoBrasil";
 
 type Secao = "personal" | "procedure" | "sale" | "notes";
-const UFS = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
+
 
 /**
  * Aba Perfil (padrão visual da referência k338). Estado e persistência vêm
@@ -28,6 +31,9 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
   const [editando, setEditando] = useState<Record<Secao, boolean>>({ personal: criando, procedure: criando, sale: criando, notes: criando });
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
   const [historicoAberto, setHistoricoAberto] = useState(false);
+  const municipios = municipiosDoEstado(cad.ufOrigem);
+  const opcoesCidades = cad.ufOrigem === "DF" ? LOCALIDADES_ORIGEM_DF : municipios.map(m => m.nome);
+  const cidadeExibida = cad.ufOrigem === "DF" ? (cad.regiaoOrigem || cad.cidadeOrigem) : cad.cidadeOrigem;
   useEffect(() => { setHistoricoAberto(false); }, [cad.cliente?.id]);
 
   const hojeIso = new Date().toISOString().slice(0, 10);
@@ -36,13 +42,13 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
   const acessoComDadosInvalidos = cad.acessoLiberado && !requisitos.canRelease;
 
   function editar(s: Secao) {
-    setSnapshot((a) => ({ ...a, nome: cad.nome, cpf: cad.cpf, nascimento: cad.nascimento, telefone: cad.telefone ?? "", email: cad.email ?? "", procedimento: cad.procedimento ?? "", carta: cad.carta, consultora: cad.consultora, ufOrigem: cad.ufOrigem, cidadeOrigem: cad.cidadeOrigem, municipioIbge: cad.municipioIbge, modalidadeVenda: cad.modalidadeVenda, observacoes: cad.observacoes ?? "" }));
+    setSnapshot((a) => ({ ...a, nome: cad.nome, cpf: cad.cpf, nascimento: cad.nascimento, telefone: cad.telefone ?? "", email: cad.email ?? "", procedimento: cad.procedimento ?? "", carta: cad.carta, consultora: cad.consultora, ufOrigem: cad.ufOrigem, cidadeOrigem: cad.cidadeOrigem, municipioIbge: cad.municipioIbge, regiaoOrigem: cad.regiaoOrigem, modalidadeVenda: cad.modalidadeVenda, observacoes: cad.observacoes ?? "" }));
     setEditando((e) => ({ ...e, [s]: true }));
   }
   function cancelar(s: Secao) {
     if (s === "personal") { cad.setNome(snapshot.nome ?? cad.nome); cad.setCpf(snapshot.cpf ?? cad.cpf); cad.setNascimento(snapshot.nascimento ?? cad.nascimento); cad.setTelefone(snapshot.telefone ?? ""); cad.setEmail(snapshot.email ?? ""); }
     if (s === "procedure") { cad.setProcedimento(snapshot.procedimento ?? ""); if (snapshot.carta != null) cad.atualizarCarta(snapshot.carta); }
-    if (s === "sale") { cad.setConsultora(snapshot.consultora ?? ""); cad.setUfOrigem(snapshot.ufOrigem ?? ""); cad.setCidadeOrigem(snapshot.cidadeOrigem ?? ""); cad.setMunicipioIbge(snapshot.municipioIbge ?? ""); cad.setModalidadeVenda(snapshot.modalidadeVenda ?? ""); }
+    if (s === "sale") { cad.setConsultora(snapshot.consultora ?? ""); cad.setUfOrigem(snapshot.ufOrigem ?? ""); cad.setCidadeOrigem(snapshot.cidadeOrigem ?? ""); cad.setMunicipioIbge(snapshot.municipioIbge ?? ""); cad.setRegiaoOrigem(snapshot.regiaoOrigem ?? ""); cad.setModalidadeVenda(snapshot.modalidadeVenda ?? ""); }
     if (s === "notes") cad.setObservacoes(snapshot.observacoes ?? "");
     setEditando((e) => ({ ...e, [s]: false }));
   }
@@ -134,16 +140,43 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
           <Field label="Banco"><div className={styles.modalValue}>{cad.cliente?.banco || "—"}</div></Field>
 
           <Field label="UF de origem" id="perfil-uf">
-            <select id="perfil-uf" className={styles.input} value={cad.ufOrigem} onChange={(e) => cad.setUfOrigem(e.target.value)}>
+            <select id="perfil-uf" className={styles.input} value={cad.ufOrigem} onChange={(e) => {
+              cad.setUfOrigem(e.target.value);
+              cad.setCidadeOrigem(""); cad.setMunicipioIbge(""); cad.setRegiaoOrigem("");
+            }}>
               <option value="">Não informada</option>
-              {UFS.map((uf) => <option key={uf} value={uf}>{uf}</option>)}
+              {UFS_BR_CADASTRO.map(([uf,nome]) => <option key={uf} value={uf}>{nome} ({uf})</option>)}
             </select>
           </Field>
-          <Field label="Cidade de origem" id="perfil-cidade">
-            <input id="perfil-cidade" className={styles.input} value={cad.cidadeOrigem} maxLength={120} onChange={(e) => cad.setCidadeOrigem(e.target.value)} placeholder="Cidade declarada pela cliente" />
+          <Field label={cad.ufOrigem === "DF" ? "Cidade / Localidade de origem" : "Cidade de origem"} id="perfil-cidade">
+            <BuscaSelecaoLocal id="perfil-cidade" value={cidadeExibida} options={opcoesCidades}
+              selectOnly={cad.ufOrigem === "DF"}
+              inputClassName={styles.input} disabled={!cad.ufOrigem}
+              placeholder={cad.ufOrigem === "DF" ? "Brasília ou uma das 35 regiões" : cad.ufOrigem ? "Selecione ou digite uma cidade" : "Selecione a UF primeiro"}
+              onChange={(cidade) => {
+                if (cad.ufOrigem === "DF") {
+                  const escolha = localidadeDfParaCampos(cidade);
+                  if (!escolha) return;
+                  cad.setCidadeOrigem(escolha.cidade);
+                  cad.setMunicipioIbge(escolha.municipioIbge);
+                  cad.setRegiaoOrigem(escolha.regiao);
+                  return;
+                }
+                cad.setCidadeOrigem(cidade);
+                const selecionada = municipios.find(m => chaveLocalizacao(m.nome) === chaveLocalizacao(cidade));
+                cad.setMunicipioIbge(selecionada?.municipioId ?? "");
+              }}
+            />
           </Field>
-          <Field label="Código IBGE (se validado)" id="perfil-ibge">
-            <input id="perfil-ibge" className={styles.input} value={cad.municipioIbge} maxLength={7} inputMode="numeric" onChange={(e) => cad.setMunicipioIbge(e.target.value.replace(/\D/g,"").slice(0,7))} placeholder="7 dígitos" />
+          <Field label={cad.ufOrigem === "DF" ? "Região Administrativa" : "Região / Localidade"} id="perfil-regiao">
+            {cad.ufOrigem === "DF"
+              ? <BuscaSelecaoLocal id="perfil-regiao" value={cad.regiaoOrigem}
+                  options={REGIOES_ADMINISTRATIVAS_DF} selectOnly inputClassName={styles.input}
+                  disabled={!cad.cidadeOrigem} placeholder="Selecione ou digite a Região Administrativa"
+                  onChange={cad.setRegiaoOrigem} />
+              : <input id="perfil-regiao" className={styles.input} value={cad.regiaoOrigem} maxLength={120}
+                  disabled={!cad.cidadeOrigem} onChange={e => cad.setRegiaoOrigem(e.target.value)}
+                  placeholder="Bairro, distrito ou localidade (opcional)" />}
           </Field>
           <Field label="Atendimento da venda" id="perfil-modalidade">
             <select id="perfil-modalidade" className={styles.input} value={cad.modalidadeVenda} onChange={(e) => cad.setModalidadeVenda(e.target.value)}>
@@ -153,6 +186,7 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
         </div> : <div className={styles.saleGrid}>
           <Info label="Vendedora" value={cad.consultora} />
           <Info label="UF / Cidade" value={[cad.cidadeOrigem,cad.ufOrigem].filter(Boolean).join(" / ")} />
+          <Info label="Região / Localidade" value={cad.regiaoOrigem} />
           <Info label="Atendimento" value={cad.modalidadeVenda === "online" ? "Online" : cad.modalidadeVenda === "presencial" ? "Presencial" : ""} />
           <Info label="Campanha / Origem" value={cad.cliente?.origem_venda ?? cad.preCadastro?.origem_venda ?? ""} />
           <div><span className={styles.label}>Banco</span><div className={`${styles.value} ${styles.inline}`}><DrawerIcon name="bank" className={styles.bank} aria-hidden="true" />{cad.cliente?.banco || "—"}</div></div>

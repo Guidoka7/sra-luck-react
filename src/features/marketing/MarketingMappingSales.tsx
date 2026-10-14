@@ -90,6 +90,14 @@ export default function MarketingMappingSales(){
  const [data,setData]=useState<SalesMapResponse>(EMPTY_SALES_MAP);const [state,setState]=useState<"loading"|"loaded"|"error">("loading");const [error,setError]=useState("");
  const [rev,setRev]=useState(0);
  useEffect(()=>{
+  const atualizar=()=>setRev(n=>n+1);
+  window.addEventListener("sra-luck:localizacao-atualizada",atualizar);
+  const aoVoltar=()=>{if(document.visibilityState==="visible")atualizar();};
+  document.addEventListener("visibilitychange",aoVoltar);
+  const intervalo=window.setInterval(()=>{if(document.visibilityState==="visible")atualizar();},60000);
+  return()=>{window.removeEventListener("sra-luck:localizacao-atualizada",atualizar);document.removeEventListener("visibilitychange",aoVoltar);window.clearInterval(intervalo);};
+ },[]);
+ useEffect(()=>{
   const controller=new AbortController();setState("loading");setError("");setData({...EMPTY_SALES_MAP,ano:year});
   fetch("/api/admin/marketing/vendas-mapa?ano="+year+"&tipo="+(layer==="clientes"?"clientes":"contratos"),{credentials:"same-origin",cache:"no-store",signal:controller.signal})
   .then(async response=>{const result:unknown=await response.json();if(!response.ok)throw new Error(typeof result==="object"&&result&&"erro" in result?String(result.erro):"Não foi possível carregar o mapa.");const normalized=adaptarMapaGeograficoReal(result,year);if(!normalized)throw new Error("A fonte geográfica ainda não fornece dados validados para o painel.");return normalized;})
@@ -142,7 +150,7 @@ export default function MarketingMappingSales(){
    <div className="mk-geo-command mk-ti-command">
     <label className="mk-locality-state-select">Explorar estado <select aria-label="Explorar cidades e regiões por estado" value={uf??""} onChange={e=>{if(e.target.value)chooseUf(e.target.value);else {setUf(null);setCity(null);setModalUf(null);}}}><option value="">Todo o Brasil</option>{geometry.map(f=><option key={f.properties.sigla} value={f.properties.sigla}>{f.properties.nome} · {f.properties.sigla}</option>)}</select></label>
     <div className="mk-ti-layer-switch" role="group" aria-label="Camada de inteligência territorial">
-     {([{key:"clientes",title:"Clientes"},{key:"contratos",title:"Contratos"},{key:"leads",title:"Leads"},{key:"investimento",title:"Investimento"}] as const).map(o=><button type="button" key={o.key} aria-pressed={layer===o.key} className={layer===o.key?"active":""} onClick={()=>chooseLayer(o.key)}>{o.title}</button>)}
+     {([{key:"clientes",title:"Clientes"}] as const).map(o=><button type="button" key={o.key} aria-pressed={layer===o.key} className={layer===o.key?"active":""} onClick={()=>chooseLayer(o.key)}>{o.title}</button>)}
     </div>
     <div className="mk-geo-filters" role="group" aria-label="Filtrar modalidade de contratação">
       <span className="mk-geo-filters-label">MODALIDADE</span>

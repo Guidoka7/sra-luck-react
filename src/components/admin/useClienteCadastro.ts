@@ -6,6 +6,8 @@ import type { Boleto, Carne, Cliente, ImportacaoBoleto, LogAlteracao, NovaVenda,
 import { STATUS_CONTRATO_LABEL, TAXA_ADMINISTRATIVA_PADRAO } from "@/types/database";
 import { financeiroApi } from "@/features/financeiro/financeiroApi";
 import { dataNascimentoValida } from "../../../worker/app-access";
+import { municipiosDoEstado } from "@/features/marketing/marketing-state-city-data";
+import { chaveLocalizacao, REGIOES_ADMINISTRATIVAS_DF } from "@/lib/localizacaoBrasil";
 const moedaNumero = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
@@ -29,6 +31,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   const [ufOrigem, setUfOrigem] = useState(cliente?.uf_origem ?? "");
   const [cidadeOrigem, setCidadeOrigem] = useState(cliente?.cidade_origem ?? "");
   const [municipioIbge, setMunicipioIbge] = useState(cliente?.municipio_ibge ?? "");
+  const [regiaoOrigem, setRegiaoOrigem] = useState(cliente?.regiao_origem ?? "");
   const modalidadeInicial = cliente?.modalidade_venda ?? preCadastro?.tipo_venda ?? "";
   const [modalidadeVenda, setModalidadeVenda] = useState(
     /^(online|presencial)$/i.test(modalidadeInicial) ? modalidadeInicial.toLowerCase() : ""
@@ -152,6 +155,13 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
     if (!dataNascimentoValida(nascimento)) return toast.error("Informe uma data de nascimento válida.");
     const cpfLimpo = cpf.replace(/\D/g, "");
     if (!editando && cpfLimpo.length !== 11) return toast.error("Informe um CPF válido para concluir o cadastro.");
+    if (ufOrigem || cidadeOrigem) {
+      if (!ufOrigem || !cidadeOrigem) return toast.error("Selecione UF e cidade para definir a localização.");
+      const municipio = municipiosDoEstado(ufOrigem).find(m => chaveLocalizacao(m.nome) === chaveLocalizacao(cidadeOrigem));
+      if (!municipio) return toast.error("Selecione uma cidade válida para a UF informada.");
+      if (ufOrigem === "DF" && regiaoOrigem && !REGIOES_ADMINISTRATIVAS_DF.some(r=>chaveLocalizacao(r)===chaveLocalizacao(regiaoOrigem)))
+        return toast.error("Selecione uma Região Administrativa válida do DF.");
+    }
     setSalvandoPerfil(true);
     try {
       const origemCrm = Boolean(preCadastro && !editando);
@@ -177,8 +187,9 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
             ...(ufOrigem !== (cliente?.uf_origem ?? "") ? { ufOrigem } : {}),
             ...(cidadeOrigem !== (cliente?.cidade_origem ?? "") ? { cidadeOrigem } : {}),
             ...(municipioIbge !== (cliente?.municipio_ibge ?? "") ? { municipioIbge } : {}),
+            ...(regiaoOrigem !== (cliente?.regiao_origem ?? "") ? { regiaoOrigem } : {}),
             ...(modalidadeVenda !== (cliente?.modalidade_venda ?? "") ? { modalidadeVenda } : {}),
-          } : { ufOrigem, cidadeOrigem, municipioIbge, modalidadeVenda }),
+          } : { ufOrigem, cidadeOrigem, municipioIbge, regiaoOrigem, modalidadeVenda }),
           valorContrato: cartaNumero || undefined,
           taxaAdministrativaPercentual: taxaNumero || undefined,
           quantidadeParcelas: quantidade || undefined,
@@ -187,6 +198,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
       const d = await r.json();
       if (!r.ok) throw new Error(d.erro ?? "Não foi possível salvar.");
       toast.success(editando ? "Perfil atualizado." : origemCrm ? "Pré-cadastro concluído. Cliente vinculada ao CRM." : "Cliente cadastrada. Configure o financeiro na aba Financeiro.");
+      if (typeof window !== "undefined") window.dispatchEvent(new Event("sra-luck:localizacao-atualizada"));
       onSalvo(d.cliente ?? undefined);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Erro ao salvar.");
@@ -503,7 +515,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
 
   return {
     cliente, preCadastro, editando,
-    consultora, setConsultora, ufOrigem, setUfOrigem, cidadeOrigem, setCidadeOrigem, municipioIbge, setMunicipioIbge, modalidadeVenda, setModalidadeVenda, acessoLiberado, acessoLiberadoEm, liberandoAcesso, liberarAcessoApp,
+    consultora, setConsultora, ufOrigem, setUfOrigem, cidadeOrigem, setCidadeOrigem, municipioIbge, setMunicipioIbge, regiaoOrigem, setRegiaoOrigem, modalidadeVenda, setModalidadeVenda, acessoLiberado, acessoLiberadoEm, liberandoAcesso, liberarAcessoApp,
     alterandoParcela, alterarParcela, anexarComprovante, comprovanteHref, carregarPerfilExtra,
     nome, setNome, cpf, setCpf, nascimento, setNascimento, telefone, setTelefone, email, setEmail, procedimento, setProcedimento, observacoes, setObservacoes,
     salvandoPerfil, salvarPerfil,

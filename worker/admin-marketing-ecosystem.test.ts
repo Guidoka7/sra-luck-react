@@ -20,7 +20,7 @@ describe("Perfil — origem territorial e modalidade explícitas", () => {
   expect(validarGeografiaDoPerfil({})).toEqual({ok:true,patch:{}});
  });
  it("apagar cidade remove IBGE anterior sem inferir novo município",()=>{
-  expect(validarGeografiaDoPerfil({cidadeOrigem:""})).toEqual({ok:true,patch:{cidade_origem:null,municipio_ibge:null}});
+  expect(validarGeografiaDoPerfil({cidadeOrigem:""})).toEqual({ok:true,patch:{cidade_origem:null,municipio_ibge:null,regiao_origem:null}});
  });
 });
 
@@ -36,6 +36,15 @@ describe("Marketing — contratos agregados sem PII e sem localização presumid
   expect(r.pontos).toEqual([{uf:"DF",cidade:"Brasília",municipioIbge:"5300108",clientes:2,online:1,presencial:1,semModalidade:0}]);
   expect(r.cobertura).toEqual({comLocalizacao:2,semLocalizacao:1,semCarta:1,semContrato:1});
   expect(JSON.stringify(r)).not.toMatch(/cpf|telefone|email|nome_completo/i);
+ });
+ it("agrega regiões da cidade e deduplica clientes por id sem criar novo município",()=>{
+  const r=agruparLocalizacao([
+   {id:"a",uf_origem:"DF",cidade_origem:"Brasília",regiao_origem:"Ceilândia",modalidade_venda:"online",valor_contrato:12000,ativo:true},
+   {id:"a",uf_origem:"DF",cidade_origem:"Brasília",regiao_origem:"Ceilândia",modalidade_venda:"online",valor_contrato:12000,ativo:true},
+   {id:"b",uf_origem:"DF",cidade_origem:"Brasília",regiao_origem:"Águas Claras",modalidade_venda:"presencial",valor_contrato:12000,ativo:true},
+  ]);
+  expect(r.pontos).toHaveLength(1);
+  expect(r.pontos[0]).toMatchObject({uf:"DF",cidade:"Brasília",clientes:2,online:1,presencial:1,regioes:{"Ceilândia":1,"Águas Claras":1}});
  });
  it("só contabiliza negócios ganhos RD distintos, sem confundir com recebimento",()=>{
   const r=agruparNegociosRd([

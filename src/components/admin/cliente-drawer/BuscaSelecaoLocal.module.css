@@ -1,0 +1,13 @@
+.fieldWrap{position:relative;min-width:0}
+.fieldWrap input{padding-right:27px!important}
+.chevron{position:absolute;right:10px;top:50%;transform:translateY(-53%);color:#8b6870;pointer-events:none;font-size:16px}
+.menu,.menuDark{position:fixed;z-index:1200;max-height:282px;min-width:0;display:flex;flex-direction:column;border:1px solid rgba(122,38,50,.22);border-radius:9px;background:#fffdfd;color:#3D2A2C;box-shadow:0 14px 36px rgba(40,20,28,.18);overflow:hidden;font:12px Inter,Arial,sans-serif}
+.summary{flex:none;padding:8px 10px;border-bottom:1px solid rgba(122,38,50,.08);font-size:10px;color:#926C72;font-weight:700}
+.options{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:4px}
+.option,.active{display:block;width:100%;min-height:30px;text-align:left;border:0;border-radius:6px;background:transparent;color:inherit;padding:7px 9px;font-size:12px;cursor:pointer}
+.active,.option:hover{background:#F6E4E6;color:#7A2632}
+.empty{display:block;padding:12px 8px;color:#8b6870}
+.menuDark{background:#31252C;color:#FAF2F4;border-color:#6D4655;box-shadow:0 14px 36px rgba(0,0,0,.4)}
+.menuDark .summary{color:#DCA0B2;border-color:#6D4655}
+.menuDark .active,.menuDark .option:hover{background:#5F3546;color:#FFF}
+.menuDark .empty{color:#DCA0B2}

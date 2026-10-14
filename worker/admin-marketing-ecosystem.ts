@@ -1,6 +1,7 @@
 import { exigirAdmin, PERMISSOES_ADMIN } from "./admin-auth";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { UFS_BR, modalidadeComprovada } from "./cliente-geografia";
+import { colunaRegiaoAusente, semColunaRegiao } from "./regiao-compat";
 
 /**
  * Contratos agregados do Dev Console Marketing (somente leitura).
@@ -25,9 +26,13 @@ export async function paginarMarketing<T>(
   // Datas da empresa usam America/Sao_Paulo (UTC-03 a partir de 2020).
   const inicio=`${year}-01-01T03:00:00Z`, fim=`${year+1}-01-01T03:00:00Z`;
   for(let page=0;page<MAX_PAGES;page++){
-    let query=db.from(table).select(campos).gte(col,inicio).lt(col,fim);
-    if(filter)query=filter(query);
-    const {data,error}=await query.order(col,{ascending:true}).order("id",{ascending:true}).range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    const buscar=async(regiao:boolean)=>{
+      let query=db.from(table).select(regiao?campos:semColunaRegiao(campos)).gte(col,inicio).lt(col,fim);
+      if(filter)query=filter(query);
+      return query.order(col,{ascending:true}).order("id",{ascending:true}).range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    };
+    let {data,error}=await buscar(true);
+    if(table==="clientes"&&colunaRegiaoAusente(error))({data,error}=await buscar(false));
     if(error)throw new Error("FONTE_MARKETING_NAO_DISPONIVEL");
     const rows=(data||[]) as T[];
     out.push(...rows);
@@ -35,11 +40,14 @@ export async function paginarMarketing<T>(
   }
   throw new Error("LIMITE_MARKETING_EXCEDIDO_SEM_PAGINACAO_TOTAL");
 }
-type ClienteMin={cidade_origem?:string|null;uf_origem?:string|null;municipio_ibge?:string|null;modalidade_venda?:string|null;valor_contrato?:number|null;status_contrato?:string|null;ativo?:boolean|null};
+type ClienteMin={id?:string;cidade_origem?:string|null;uf_origem?:string|null;regiao_origem?:string|null;municipio_ibge?:string|null;modalidade_venda?:string|null;valor_contrato?:number|null;status_contrato?:string|null;ativo?:boolean|null};
 export function agruparLocalizacao(clientes:ClienteMin[],opts:{somenteComCarta?:boolean;incluirCancelados?:boolean}={}) {
- const pontos=new Map<string,{uf:string;cidade:string;municipioIbge:string|null;clientes:number;online:number;presencial:number;semModalidade:number}>();
+ const pontos=new Map<string,{uf:string;cidade:string;regioes:Record<string,number>;municipioIbge:string|null;clientes:number;online:number;presencial:number;semModalidade:number}>();
+ const clientesVistos=new Set<string>();
  let comLocalizacao=0,semLocalizacao=0,semCarta=0,semContrato=0;
  for(const c of clientes){
+  if(c.id && clientesVistos.has(c.id))continue;
+  if(c.id)clientesVistos.add(c.id);
   if(!opts.incluirCancelados&&(c.ativo===false||c.status_contrato==="cancelado")){semContrato++;continue;}
   // Carta com valor de cadastro não é prova de venda fechada; o nome da métrica é explícito.
   if(opts.somenteComCarta!==false&&(!Number.isFinite(Number(c.valor_contrato))||Number(c.valor_contrato)<=0)){semCarta++;continue;}
@@ -49,7 +57,9 @@ export function agruparLocalizacao(clientes:ClienteMin[],opts:{somenteComCarta?:
   comLocalizacao++;
   const ibge=/^\d{7}$/.test(String(c.municipio_ibge||""))?String(c.municipio_ibge):null;
   const key=`${uf}:${cidade.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()}`;
-  const atual=pontos.get(key)||{uf,cidade,municipioIbge:ibge,clientes:0,online:0,presencial:0,semModalidade:0};
+  const atual=pontos.get(key)||{uf,cidade,regioes:{},municipioIbge:ibge,clientes:0,online:0,presencial:0,semModalidade:0};
+  const regiao=String(c.regiao_origem||"").trim().replace(/\\s+/g," ");
+  if(regiao)atual.regioes[regiao]=(atual.regioes[regiao]||0)+1;
   // Se a mesma cidade vier com códigos IBGE divergentes, não escolher um arbitrariamente.
   if(atual.municipioIbge!==ibge) atual.municipioIbge=null;
   atual.clientes++;
@@ -58,7 +68,7 @@ export function agruparLocalizacao(clientes:ClienteMin[],opts:{somenteComCarta?:
   else atual.semModalidade++;
   pontos.set(key,atual);
  }
- return {pontos:[...pontos.values()].sort((a,b)=>b.clientes-a.clientes||a.uf.localeCompare(b.uf)||a.cidade.localeCompare(b.cidade)),
+ return {pontos:[...pontos.values()].map(({regioes,...p})=>Object.keys(regioes).length?{...p,regioes}:p).sort((a,b)=>b.clientes-a.clientes||a.uf.localeCompare(b.uf)||a.cidade.localeCompare(b.cidade)),
    cobertura:{comLocalizacao,semLocalizacao,semCarta,semContrato}};
 }
 type VendaVinculada={cliente_id:string|null;rd_station_id:string|null};
@@ -75,9 +85,10 @@ export async function carregarClientesComVendaGanha(db:Db,ano:number){
  const clientes:ClienteMin[]=[];
  // Busca em blocos limitados; nenhuma coluna pessoal é selecionada.
  for(let i=0;i<ids.length;i+=150){
-  const {data,error}=await db.from("clientes")
-   .select("id,uf_origem,cidade_origem,municipio_ibge,modalidade_venda,valor_contrato,status_contrato,ativo")
-   .in("id",ids.slice(i,i+150));
+  const campos="id,uf_origem,cidade_origem,regiao_origem,municipio_ibge,modalidade_venda,valor_contrato,status_contrato,ativo";
+  const buscar=(comRegiao:boolean)=>db.from("clientes").select(comRegiao?campos:semColunaRegiao(campos)).in("id",ids.slice(i,i+150));
+  let {data,error}=await buscar(true);
+  if(colunaRegiaoAusente(error))({data,error}=await buscar(false));
   if(error)throw new Error("VINCULO_CLIENTE_GANHO_INDISPONIVEL");
   clientes.push(...((data||[]) as ClienteMin[]));
  }
@@ -121,7 +132,7 @@ export async function marketingEcossistemaApi(request:Request,env:Env):Promise<R
    if(tipo==="clientes"){
     // Cadastro é uma métrica independente de negócios ganhos: não misturar.
     const rows=await paginarMarketing<ClienteMin>(db,"clientes",
-      "id,uf_origem,cidade_origem,municipio_ibge,modalidade_venda,valor_contrato,status_contrato,ativo,created_at",
+      "id,uf_origem,cidade_origem,regiao_origem,municipio_ibge,modalidade_venda,valor_contrato,status_contrato,ativo,created_at",
       ano,"created_at");
     const resultado=agruparLocalizacao(rows,{somenteComCarta:false,incluirCancelados:true});
     return json({pontos:resultado.pontos,ano,disponivel:resultado.pontos.length>0,
