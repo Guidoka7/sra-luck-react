@@ -130,7 +130,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   }
   function atualizarParcela(valor: string) { setParcelaManual(true); setParcela(mascararMoedaInput(valor)); }
 
-  async function carregarBoletos() { if (!cliente?.id) { setBoletos([]); setParcelaManual(false); setCarregandoFin(false); return; } setCarregandoFin(true); try { const r = await fetch(`/api/admin/clientes/${cliente.id}/boletos`, { cache: "no-store" }); const d = await r.json(); if (!r.ok) throw new Error(d.erro ?? "Não foi possível carregar os boletos."); const lista = d.boletos ?? []; setBoletos(lista); const qtdCarregada = Number(lista[0]?.total_parcelas ?? d.cliente?.quantidade_parcelas ?? quantidadeInicial) as QuantidadeParcelas; const taxaCarregada = Number(d.cliente?.taxa_administrativa_percentual ?? 0); const taxaEfetiva = taxaCarregada > 0 ? taxaCarregada : (TAXA_ADMINISTRATIVA_PADRAO[qtdCarregada] ?? 0); const cartaCarregada = Number(d.cliente?.valor_contrato ?? 0); if (d.cliente?.valor_contrato != null) setCarta(moedaNumero(cartaCarregada)); setTaxa(String(taxaEfetiva).replace(".", ",")); if (qtdCarregada) setQuantidade(qtdCarregada); if (d.cliente?.custo_total != null && taxaCarregada > 0) setTotal(moedaNumero(Number(d.cliente.custo_total))); else if (cartaCarregada > 0) setTotal(moedaNumero(cartaCarregada * (1 + taxaEfetiva / 100))); if (lista[0]?.valor) { setParcela(moedaNumero(Number(lista[0].valor))); setParcelaManual(true); } else if (cartaCarregada > 0 && qtdCarregada) { setParcela(moedaNumero((cartaCarregada * (1 + taxaEfetiva / 100)) / qtdCarregada)); setParcelaManual(false); } else setParcelaManual(false); } catch (e) { toast.error(e instanceof Error ? e.message : "Erro ao carregar parcelas."); } finally { setCarregandoFin(false); } }
+  async function carregarBoletos() { if (!cliente?.id) { setBoletos([]); setParcelaManual(false); setCarregandoFin(false); return; } setCarregandoFin(true); try { const r = await fetch(`/api/admin/clientes/${cliente.id}/boletos`, { cache: "no-store" }); const d = await r.json(); if (!r.ok) throw new Error(d.erro ?? "Não foi possível carregar os boletos."); const lista = d.boletos ?? []; setBoletos(lista); const qtdCarregada = Number(lista[0]?.total_parcelas ?? d.cliente?.quantidade_parcelas ?? quantidadeInicial) as QuantidadeParcelas; const taxaCarregada = Number(d.cliente?.taxa_administrativa_percentual ?? 0); const taxaEfetiva = taxaCarregada > 0 ? taxaCarregada : (TAXA_ADMINISTRATIVA_PADRAO[qtdCarregada] ?? 0); const cartaCarregada = Number(d.cliente?.valor_contrato ?? 0); if (d.cliente?.valor_contrato != null) setCarta(moedaNumero(cartaCarregada)); setTaxa(String(taxaEfetiva).replace(".", ",")); if (qtdCarregada) setQuantidade(qtdCarregada); if (d.cliente?.custo_total != null && taxaCarregada > 0) setTotal(moedaNumero(Number(d.cliente.custo_total))); else if (cartaCarregada > 0) setTotal(moedaNumero(cartaCarregada * (1 + taxaEfetiva / 100))); const primeiraAjustavel = lista.find((b: Boleto) => b.status !== "pago" && b.status !== "pendente_confirmacao"); if (primeiraAjustavel?.valor) { setParcela(moedaNumero(Number(primeiraAjustavel.valor))); setParcelaManual(true); } else if (cartaCarregada > 0 && qtdCarregada) { setParcela(moedaNumero((cartaCarregada * (1 + taxaEfetiva / 100)) / qtdCarregada)); setParcelaManual(false); } else setParcelaManual(false); } catch (e) { toast.error(e instanceof Error ? e.message : "Erro ao carregar parcelas."); } finally { setCarregandoFin(false); } }
   useEffect(() => { void carregarBoletos(); }, [cliente?.id]);
 
   async function carregarPerfilExtra() {
@@ -232,29 +232,34 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
     }
   }
 
-  async function gerarOuAjustarParcelas() {
-    if (!cliente?.id) return;
-    if (cartaNumero <= 0) return toast.error("Informe a carta de crédito.");
-    if (parcelaNumero <= 0) return toast.error("Informe o valor da parcela.");
+  async function gerarOuAjustarParcelas(renegociarParaParcelas?: number) {
+    if (!cliente?.id) return false;
+    if (cartaNumero <= 0) { toast.error("Informe a carta de crédito."); return false; }
+    if (parcelaNumero <= 0) { toast.error("Informe o valor da parcela."); return false; }
     setSalvandoFin(true);
     try {
       const jaTemFinanceiro = boletos.length > 0;
       const url = `/api/admin/clientes/${cliente.id}/boletos`;
       const base = { valorContrato: cartaNumero, quantidadeParcelas: quantidade, taxaPercentual: taxaNumero, valorParcela: parcelaNumero };
       const body = jaTemFinanceiro
-        ? { ...base, recalcularAbertas: true, primeiroVencimento: vencimento || undefined }
+        ? { ...base, recalcularAbertas: true, primeiroVencimento: vencimento || undefined,
+            ...(renegociarParaParcelas !== undefined ? { renegociarParaParcelas } : {}) }
         : { ...base, primeiroVencimento: vencimento };
-      if (!jaTemFinanceiro && !vencimento) return toast.error("Informe o 1º vencimento para gerar as parcelas.");
+      if (!jaTemFinanceiro && !vencimento) { toast.error("Informe o 1º vencimento para gerar as parcelas."); return false; }
       const r = await fetch(url, { method: jaTemFinanceiro ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const d = await r.json();
       if (!r.ok) throw new Error(d.erro ?? "Não foi possível salvar o plano financeiro.");
       setBoletos(d.boletos ?? []);
+      if (d.plano?.quantidadeParcelas) setQuantidade(Number(d.plano.quantidadeParcelas));
       setParcelaManual(true);
       toast.success(jaTemFinanceiro ? "Parcelamento atualizado." : "Financeiro criado.");
       void carregarBoletos();
+      void carregarPerfilExtra();
       onSalvo();
+      return true;
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Erro ao salvar plano financeiro.");
+      return false;
     } finally {
       setSalvandoFin(false);
     }

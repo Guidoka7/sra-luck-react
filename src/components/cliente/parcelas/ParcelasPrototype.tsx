@@ -1,3 +1,4 @@
+import { lockBodyScroll } from "../../../lib/bodyScrollLock";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronDown, ChevronRight, Copy, CreditCard, Download, FileText, Loader2, Paperclip, QrCode, ShieldCheck, X } from "lucide-react";
@@ -488,14 +489,13 @@ function BoletoViewer({ boleto, onClose }: { boleto: Boleto; onClose: () => void
   }, [boleto.id, boleto.boleto_url]);
 
   useEffect(() => {
-    const overflowAnterior = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseScroll = lockBodyScroll();
     function aoPressionarTecla(evento: KeyboardEvent) {
       if (evento.key === "Escape") onClose();
     }
     document.addEventListener("keydown", aoPressionarTecla);
     return () => {
-      document.body.style.overflow = overflowAnterior;
+      releaseScroll();
       document.removeEventListener("keydown", aoPressionarTecla);
     };
   }, [onClose]);

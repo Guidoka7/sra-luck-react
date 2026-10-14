@@ -8,7 +8,7 @@ const A = "a".repeat(24), B = "b".repeat(24);
 const campo = (fonte: string, rotulo = fonte) => ({ fonte, rotulo });
 const funil = (pipelineId: string, camposSelecionados: ReturnType<typeof campo>[]) => ({ pipelineId, etapas: [], mapeamento: { ...PADRAO_CRM.mapeamento }, camposSelecionados });
 const config: ConfigCrm = { ...PADRAO_CRM, funis: [funil(A, [campo("deal:sdr", "Responsável SDR"), campo("deal:compareceu"), campo("deal:valor"), campo("contact:modalidades"), campo("deal:ausente")]), funil(B, [campo("deal_field:status", "Situação")])] };
-const deal = { id: "D1", name: "QA", pipeline_id: A, status: "won", contact_ids: ["C1"], custom_fields: { sdr: "Fernanda", compareceu: false, valor: 0 } };
+const deal = { id: "D1", updated_at: new Date().toISOString(), name: "QA", pipeline_id: A, status: "won", contact_ids: ["C1"], custom_fields: { sdr: "Fernanda", compareceu: false, valor: 0 } };
 const contato = { id: "C1", name: "QA", custom_fields: { modalidades: ["Online", "Presencial"] } };
 const snapshot = normalizarDealRd(deal)!;
 

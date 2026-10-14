@@ -1,8 +1,7 @@
-import coordenadas from "./brazil-centroids.json";
-import nomesMunicipios from "./brazil-municipalities.json";
+import { regionalLocality, resolveLocality } from "./marketing-locality-catalog";
 /** Public-facing aggregated sales heatmap contract.
  * No customer identities, addresses or exact personal coordinates belong in this payload.
- * Coordinates MUST represent the validated municipality centre, with an IBGE code and UF.
+ * Coordinates represent an official municipality or DF locality reference, never a person.
  * One contract counts once; contract kind must be established from the official sale record.
  */
 export type SalesChannel = "ambos" | "online" | "presencial";
@@ -69,7 +68,8 @@ export function isSalesMapResponse(value: unknown): value is SalesMapResponse {
     const x=p as Record<string,unknown>;
     if(typeof x.municipioId!=="string" || ids.has(x.municipioId))return false;
     ids.add(x.municipioId);
-    return /^\d{7}$/.test(x.municipioId) &&
+    const region=regionalLocality(x.municipioId);
+    return (/^\d{7}$/.test(x.municipioId) || Boolean(region && x.uf==="DF" && x.municipio===region.nome && x.latitude===region.latitude && x.longitude===region.longitude)) &&
       typeof x.municipio==="string" && x.municipio.trim().length>0 &&
       typeof x.uf==="string" && UFS.has(x.uf) &&
       typeof x.latitude==="number" && Number.isFinite(x.latitude) && x.latitude>=-34 && x.latitude<=6 &&
@@ -80,22 +80,23 @@ export function isSalesMapResponse(value: unknown): value is SalesMapResponse {
 export function vendasNoCanal(p: SalesMapPoint, canal: SalesChannel) {
   return canal==="ambos"?p.online+p.presencial:canal==="online"?p.online:p.presencial;
 }
-export function resumoMapa(pontos: SalesMapPoint[], canal: SalesChannel, uf?:string|null) {
+export function resumoMapa(pontos: SalesMapPoint[], canal: SalesChannel, uf?:string|null, semCidade:SalesUnlocatedState[]=[]) {
   const visible=pontos.filter(p=>!uf || p.uf===uf);
+  const unknown=semCidade.filter(p=>!uf||p.uf===uf).reduce((acc,p)=>({online:acc.online+p.online,presencial:acc.presencial+p.presencial,filtradas:acc.filtradas+(canal==="ambos"?p.online+p.presencial:p[canal]),cidades:0}),{online:0,presencial:0,filtradas:0,cidades:0});
   return visible.reduce((acc,p)=>({
     online:acc.online+p.online,
     presencial:acc.presencial+p.presencial,
     filtradas:acc.filtradas+vendasNoCanal(p,canal),
     cidades:acc.cidades+(vendasNoCanal(p,canal)>0?1:0),
-  }),{online:0,presencial:0,filtradas:0,cidades:0});
+  }),unknown);
 }
 export function heatIntensity(value:number,maxValue:number) {
   return maxValue>0 && value>0?Math.min(1,Math.sqrt(value/maxValue)):0;
 }
 
 /** Adaptador estrito entre o contrato atual do React e a visualização original.
- * Só gera marcadores de município com IBGE + cidade/UF coerentes e centróide
- * catalogado. Localizações parciais contam apenas na UF, sem coordenadas falsas.
+ * Só gera marcadores com cidade/UF coerentes e referência oficial catalogada.
+ * Localidades do DF têm IDs próprios, separados dos códigos IBGE. Localizações parciais contam apenas na UF, sem coordenadas falsas.
  * Nunca usa valor de carta como prova de contrato vendido.
  */
 export function adaptarMapaGeograficoReal(raw:unknown,ano:number):SalesMapResponse|null{
@@ -104,18 +105,8 @@ export function adaptarMapaGeograficoReal(raw:unknown,ano:number):SalesMapRespon
  const data=raw as Record<string,unknown>;
  if(data.ano!==ano||!Array.isArray(data.pontos)||data.pontos.length>6000||
   !data.cobertura||typeof data.cobertura!=="object")return null;
- const centroids=coordenadas as unknown as Record<string,[number,number]>;
- const cities=nomesMunicipios as Record<string,string>;
  const stateTotals=new Map<string,SalesUnlocatedState>();
- const points:SalesMapPoint[]=[];
- const norm=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/\s+/g," ");
- const catalog=new Map<string,string>();
- for(const [code,name] of Object.entries(cities)){
-  if(typeof name!=="string")continue;
-  const prefix=code.slice(0,2);
-  catalog.set(prefix+":"+norm(name),code);
- }
- const prefixes:Record<string,string>={AC:"12",AL:"27",AM:"13",AP:"16",BA:"29",CE:"23",DF:"53",ES:"32",GO:"52",MA:"21",MG:"31",MS:"50",MT:"51",PA:"15",PB:"25",PE:"26",PI:"22",PR:"41",RJ:"33",RN:"24",RO:"11",RR:"14",RS:"43",SC:"42",SE:"28",SP:"35",TO:"17"};
+ const pointTotals=new Map<string,SalesMapPoint>();
  let semCanal=0,semGeolocalizacao=0;
  for(const item of data.pontos){
   if(!item||typeof item!=="object")return null;
@@ -125,20 +116,12 @@ export function adaptarMapaGeograficoReal(raw:unknown,ano:number):SalesMapRespon
    !count(p.semModalidade)||!count(p.clientes)||
    p.online+p.presencial+p.semModalidade!==p.clientes)return null;
   semCanal+=p.semModalidade;
-  // Código IBGE é opcional no cadastro; resolver pelo catálogo oficial já embarcado.
-  const informado=typeof p.municipioIbge==="string"?p.municipioIbge:"";
-  const id=catalog.get(prefixes[p.uf]+":"+norm(p.cidade))??informado;
-  const official=cities[id],coord=centroids[id];
-  const valid=/^\d{7}$/.test(id)&&prefixes[p.uf]===id.slice(0,2)&&
-   typeof official==="string"&&norm(official)===norm(p.cidade)&&
-   Array.isArray(coord)&&coord.length===2&&
-   coord.every(Number.isFinite)&&coord[0]>=-34&&coord[0]<=6&&coord[1]>=-74.5&&coord[1]<=-34;
-  if(valid){
+  const id=typeof p.municipioIbge==="string"?p.municipioIbge:"";
+  const locality=resolveLocality(p.uf,p.cidade,id);
+  if(locality){
    if(p.online+p.presencial){
-    const existente=points.find(x=>x.municipioId===id);
-    if(existente){existente.online+=p.online;existente.presencial+=p.presencial;}
-    else points.push({municipioId:id,municipio:official,uf:p.uf,
-      latitude:coord[0],longitude:coord[1],online:p.online,presencial:p.presencial});
+    const previous=pointTotals.get(locality.municipioId);
+    pointTotals.set(locality.municipioId,{...locality,online:(previous?.online??0)+p.online,presencial:(previous?.presencial??0)+p.presencial});
    }
   }else{
    semGeolocalizacao+=p.clientes;
@@ -150,9 +133,11 @@ export function adaptarMapaGeograficoReal(raw:unknown,ano:number):SalesMapRespon
  const coverage=data.cobertura as Record<string,unknown>;
  if(count(coverage.semLocalizacao))semGeolocalizacao+=coverage.semLocalizacao;
  const semCidadePorUf=[...stateTotals.values()].filter(x=>x.online+x.presencial>0);
+ const points=[...pointTotals.values()];
  const pronto=points.length>0||semCidadePorUf.length>0;
  const converted:SalesMapResponse={
   source:"sra_luck_operacional",ano,
+  ...(data.tipoRegistro==="clientes"||data.tipoRegistro==="contratos"?{tipoRegistro:data.tipoRegistro}:{}),
   status:pronto?"pronto":"aguardando_integracao",
   atualizadoEm:new Date().toISOString(),pontos:points,semCidadePorUf,
   semGeolocalizacao,semCanal};

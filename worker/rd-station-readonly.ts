@@ -602,12 +602,12 @@ export const TAMANHO_PAGINA_RD = PAGE_SIZE;
  * A importação em etapas avança `desde` a cada página: cada consulta começa perto do início
  * do resultado e nunca encosta no limite de 10 mil registros por filtro do RD.
  */
-export async function paginaDeals(env: Env, filtro: string, desde: string | null, pagina: number): Promise<Json[]> {
+export async function paginaDeals(env: Env, filtro: string, desde: string | null, pagina: number, campoData: "created_at" | "updated_at" = "created_at"): Promise<Json[]> {
   const q = new URLSearchParams();
   q.set("page[number]", String(pagina));
   q.set("page[size]", String(PAGE_SIZE));
-  q.set("sort[created_at]", "asc");
-  const completo = [filtro, desde ? `created_at:>="${desde}"` : ""].filter(Boolean).join(" ");
+  q.set(`sort[${campoData}]`, "asc");
+  const completo = [filtro, desde ? `${campoData}:>="${desde}"` : ""].filter(Boolean).join(" ");
   if (completo) q.set("filter", completo);
   const resposta = await rdGet(env, `/deals?${q.toString()}`);
   return arrayValue(resposta.data).map(objectValue);
@@ -961,13 +961,13 @@ async function rotasCrm(request: Request, env: Env, adminId: string, path: strin
     const ids = Array.isArray(corpo.ids) ? corpo.ids.map(String).filter((x) => /^[0-9a-f-]{36}$/.test(x)) : [];
     if (!["importar", "descartar", "usar-perfil", "mais-completo"].includes(acao)) return json({ erro: "Ação inválida." }, 400);
     if (!ids.length || ids.length > 1000) return json({ erro: "Selecione de 1 a 1000 itens." }, 400);
-    return json(await revisarEmLote(db, acao as AcaoRevisaoLote, ids, `admin:${adminId}`));
+    return json(await revisarEmLote(db, acao as AcaoRevisaoLote, ids, `admin:${adminId}`, env));
   }
   const revisar = path.match(/\/importacoes\/itens\/([0-9a-f-]{36})\/(importar|descartar|usar-perfil)$/);
   if (revisar && request.method === "POST") {
     if (!sameOrigin(request)) return json({ erro: "Requisição de origem não autorizada." }, 403);
     const ator = `admin:${adminId}`;
-    const r = revisar[2] === "importar" ? await importarMesmoAssim(db, revisar[1], ator)
+    const r = revisar[2] === "importar" ? await importarMesmoAssim(db, revisar[1], ator, env)
       : revisar[2] === "usar-perfil" ? await usarPerfilDaDuplicata(db, revisar[1], ator)
       : await descartarRevisao(db, revisar[1], ator);
     return r.ok ? json(r) : json({ erro: r.erro }, r.status);

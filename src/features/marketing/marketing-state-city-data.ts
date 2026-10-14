@@ -18,7 +18,8 @@ export function municipioPorCodigo(id:string){return all.find(m=>m.municipioId==
 export type CityWithSales=Municipality&{online:number;presencial:number;volume:number;temVendas:boolean};
 export function cidadesOrdenadas(uf:string,pontos:SalesMapPoint[],canal:SalesChannel){
  const byCity=new Map(pontos.filter(p=>p.uf===uf).map(p=>[p.municipioId,p]));
- const rows:CityWithSales[]=municipiosDoEstado(uf).map(m=>{
+ const localities=[...municipiosDoEstado(uf),...pontos.filter(p=>p.uf===uf&&p.municipioId.startsWith("DF-LOCAL-")).map(p=>({municipioId:p.municipioId,nome:p.municipio,uf:p.uf}))];
+ const rows:CityWithSales[]=localities.map(m=>{
   const p=byCity.get(m.municipioId);
   const online=p?.online??0,presencial=p?.presencial??0;
   const volume=p?vendasNoCanal(p,canal):0;

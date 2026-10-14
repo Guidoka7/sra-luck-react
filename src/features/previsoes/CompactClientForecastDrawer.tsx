@@ -1,5 +1,7 @@
 "use client";
 
+import { lockBodyScroll } from "../../lib/bodyScrollLock";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -251,12 +253,11 @@ export function CompactClientForecastDrawer({ client, rules, onClose }: { client
   }, [load]);
 
   useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseScroll = lockBodyScroll();
     const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
     window.addEventListener("keydown", closeOnEscape);
     return () => {
-      document.body.style.overflow = previousOverflow;
+      releaseScroll();
       window.removeEventListener("keydown", closeOnEscape);
     };
   }, [onClose]);

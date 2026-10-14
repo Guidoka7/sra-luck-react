@@ -1,3 +1,4 @@
+import { lockBodyScroll } from "../../lib/bodyScrollLock";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { AlertTriangle, BriefcaseBusiness, CalendarDays, CheckCircle2, ExternalLink, FileUp, History, Loader2, Pencil, ReceiptText, RotateCcw, ShieldCheck, Trash2, UserRound, WalletCards, X } from "lucide-react";
 import { StatusPill } from "@/components/admin/ExecutiveUI";
@@ -103,11 +104,10 @@ export function RecebivelDrawer({ id, onClose, onAction, onUpdated }: { id: stri
     return () => { ativo = false; };
   }, [id]);
   useEffect(() => {
-    const overflowAnterior = document.body.style.overflow;
+    const releaseScroll = lockBodyScroll();
     const fecharComEscape = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
-    document.body.style.overflow = "hidden";
     window.addEventListener("keydown", fecharComEscape);
-    return () => { document.body.style.overflow = overflowAnterior; window.removeEventListener("keydown", fecharComEscape); };
+    return () => { releaseScroll(); window.removeEventListener("keydown", fecharComEscape); };
   }, [onClose]);
   async function alterar(acao: "suspender" | "reabrir" | "excluir" | "observar") {
     if (acao === "excluir" && !window.confirm("Excluir esta parcela em aberto? Esta ação não pode ser desfeita.")) return;
