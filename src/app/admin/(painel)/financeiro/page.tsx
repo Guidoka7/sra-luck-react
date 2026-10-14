@@ -25,7 +25,7 @@ import { adicionarDiasCivil, hojeSaoPaulo } from "@/lib/dataCivil";
 
 type FinanceiroBucket = FunilClienteBucket | "recebidos";
 
-const ORDEM: FinanceiroBucket[] = ["aguardando_conferencia", "recebidos", "todos", "suspensos", "negativados", "cancelados"];
+const ORDEM: FinanceiroBucket[] = ["aguardando_conferencia", "recebidos", "ativos", "suspensos", "negativados", "cancelados"];
 
 const FUNIL_NOTA: Record<FunilClienteBucket, string> = {
   aguardando_conferencia: "Clientes que enviaram comprovantes de pagamento e aguardam análise do Financeiro.",
