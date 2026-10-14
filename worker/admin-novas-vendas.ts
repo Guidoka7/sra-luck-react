@@ -1,3 +1,4 @@
+import { validarCamposVenda } from "../src/lib/opcoesVenda";
 import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
@@ -164,7 +165,7 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
     const busca = (url.searchParams.get("busca") ?? "").trim().replace(/[%_,()*\\]/g, " ").replace(/\s+/g, " ").slice(0, 80);
     const desde = url.searchParams.get("desde");
     let query = db.from("novas_vendas")
-      .select("id,rd_station_id,cliente_id,nome_completo,cpf,telefone,email,data_venda,vendedora_responsavel,valor_contrato,quantidade_parcelas,valor_parcela,taxa_administrativa,tipo_venda,origem_venda,campanha_local,status,created_at,updated_at,vendedora_id", { count: "exact" })
+      .select("id,rd_station_id,cliente_id,nome_completo,cpf,telefone,email,data_venda,vendedora_responsavel,valor_contrato,quantidade_parcelas,valor_parcela,taxa_administrativa,tipo_venda,banco_local,origem_venda,campanha_local,status,created_at,updated_at,vendedora_id", { count: "exact" })
       .eq("status", "aguardando_cadastro").is("cliente_id", null);
     if (busca) {
       const termo = `%${busca}%`;
@@ -205,7 +206,7 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
     for (let pagina = 0; pagina < 100; pagina++) {
       const de = pagina * PAGE_SIZE;
       let query = db.from("novas_vendas")
-        .select("id,rd_station_id,cliente_id,nome_completo,cpf,telefone,email,data_venda,vendedora_responsavel,valor_contrato,quantidade_parcelas,valor_parcela,taxa_administrativa,tipo_venda,origem_venda,status,created_at,updated_at,vendedora_id", { count: "exact" });
+        .select("id,rd_station_id,cliente_id,nome_completo,cpf,telefone,email,data_venda,vendedora_responsavel,valor_contrato,quantidade_parcelas,valor_parcela,taxa_administrativa,tipo_venda,banco_local,origem_venda,status,created_at,updated_at,vendedora_id", { count: "exact" });
       if (status) query = query.eq("status", status);
       if (status === "aguardando_cadastro") query = query.is("cliente_id", null);
       if (escopoAtual && funis.length) query = query.in("rd_pipeline_id", funis);
@@ -285,6 +286,8 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
     const telefone = body.telefone !== undefined ? String(body.telefone ?? "").trim() || null : venda.telefone;
     const email = body.email !== undefined ? String(body.email ?? "").trim() || null : venda.email;
     const procedimento = body.procedimento !== undefined ? String(body.procedimento ?? "").trim() || null : null;
+    const camposVenda = validarCamposVenda(body);
+    if (camposVenda.erro) return json({ erro: camposVenda.erro }, 400);
     const consultora = body.consultora !== undefined ? String(body.consultora ?? "").trim() || null : venda.vendedora_responsavel ?? null;
     const observacoes = body.observacoes !== undefined ? String(body.observacoes ?? "").trim() || null : null;
     const valorContrato = body.valorContrato !== undefined ? Number(body.valorContrato) : Number(venda.valor_contrato ?? 0);
@@ -313,6 +316,9 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
       telefone,
       email,
       procedimento,
+      banco: venda.banco_local ?? null,
+      origem_venda: venda.origem_venda ?? null,
+      ...camposVenda.patch,
       consultora,
       observacoes_internas: observacoes,
       valor_contrato: valorContrato,

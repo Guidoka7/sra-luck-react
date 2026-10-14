@@ -27,6 +27,8 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   const [email, setEmail] = useState(cliente?.email ?? preCadastro?.email ?? "");
   const [procedimento, setProcedimento] = useState(cliente?.procedimento ?? "");
   const [observacoes, setObservacoes] = useState(cliente?.observacoes_internas ?? "");
+  const [banco, setBanco] = useState(cliente?.banco ?? preCadastro?.banco_local ?? "");
+  const [origemVenda, setOrigemVenda] = useState(cliente?.origem_venda ?? preCadastro?.origem_venda ?? "");
   const [consultora, setConsultora] = useState(cliente?.consultora ?? preCadastro?.vendedora_responsavel ?? "");
   const [ufOrigem, setUfOrigem] = useState(cliente?.uf_origem ?? "");
   const [cidadeOrigem, setCidadeOrigem] = useState(cliente?.cidade_origem ?? "");
@@ -181,6 +183,8 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
           email,
           procedimento,
           consultora: consultora.trim() || null,
+          ...(banco !== (cliente?.banco ?? preCadastro?.banco_local ?? "") ? { banco: banco.trim() || null } : {}),
+          ...(origemVenda !== (cliente?.origem_venda ?? preCadastro?.origem_venda ?? "") ? { origemVenda: origemVenda.trim() || null } : {}),
           observacoes,
           // Ao editar, preserve valores existentes quando nenhum campo geográfico foi mudado.
           ...(editando ? {
@@ -515,7 +519,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
 
   return {
     cliente, preCadastro, editando,
-    consultora, setConsultora, ufOrigem, setUfOrigem, cidadeOrigem, setCidadeOrigem, municipioIbge, setMunicipioIbge, regiaoOrigem, setRegiaoOrigem, modalidadeVenda, setModalidadeVenda, acessoLiberado, acessoLiberadoEm, liberandoAcesso, liberarAcessoApp,
+    banco, setBanco, origemVenda, setOrigemVenda, consultora, setConsultora, ufOrigem, setUfOrigem, cidadeOrigem, setCidadeOrigem, municipioIbge, setMunicipioIbge, regiaoOrigem, setRegiaoOrigem, modalidadeVenda, setModalidadeVenda, acessoLiberado, acessoLiberadoEm, liberandoAcesso, liberarAcessoApp,
     alterandoParcela, alterarParcela, anexarComprovante, comprovanteHref, carregarPerfilExtra,
     nome, setNome, cpf, setCpf, nascimento, setNascimento, telefone, setTelefone, email, setEmail, procedimento, setProcedimento, observacoes, setObservacoes,
     salvandoPerfil, salvarPerfil,
