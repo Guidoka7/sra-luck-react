@@ -210,7 +210,7 @@
 .mk.mk-v2.mk-theme-dark :is(
   .mk-scope-buttons .mk-active, .mk-category-buttons .mk-active,
   .mk-ti-tabs button.active, .mk-ti-origin-list button.selected,
-  .mk-geo-page .mk-geo-filter.active, .mk-eligibility-choice-active,
+  .mk-geo-filter.active, .mk-eligibility-choice-active,
   .mk-compare-selected, .mk-state-city-item.selected
 ) {
   background: #482b40;
@@ -219,15 +219,15 @@
 }
 .mk.mk-v2.mk-theme-dark :is(
   .mk-back-year, .mk-year-controls button, .mk-switch-month button,
-  .mk-search-export button, .mk-geo-page .mk-geo-map-top-right button,
-  .mk-geo-page .mk-geo-command-right button,
-  .mk-geo-page .mk-geo-detail-close, .mk-geo-page .mk-state-close,
-  .mk-geo-page .mk-geo-report-foot button,
+  .mk-search-export button, .mk-geo-map-top-right button,
+  .mk-geo-command-right button,
+  .mk-geo-detail-close, .mk-state-close,
+  .mk-geo-report-foot button,
   .mk-ti-clear, .mk-state-search > button, .mk-cancel-close,
   .mk-cancel-filter-row button, .mk-cancel-month-nav button,
   .mk-cancel-dialog-foot > button, .mk-cancel-hero-facts button,
-  .mk-geo-page .mk-geo-focus-btn, .mk-geo-page .mk-geo-focus-zoom,
-  .mk-geo-page .mk-geo-focus-tools > select, .mk-geo-page .mk-geo-focus-tools > div
+  .mk-geo-focus-btn, .mk-geo-focus-zoom,
+  .mk-geo-focus-tools > select, .mk-geo-focus-tools > div
 ) {
   background: #302332;
   border-color: #584054;
