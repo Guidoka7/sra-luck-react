@@ -326,6 +326,13 @@ export async function adminParcelas(request: Request, env: Env): Promise<Respons
   // do plano. O drawer de Clientes usa a operação transacional acima para
   // criar/ajustar a quantidade total do contrato.
   if (acao === "gerar") {
+    // Endpoint antigo de adição usa o número máximo de todos os boletos
+    // e atualiza total_parcelas sem filtro de ciclo. Bloquear após v2.
+    const { data: ciclo, error: erroCiclo }=await db.from("ciclos_parcelamento")
+      .select("id,versao").eq("cliente_id",clienteId).eq("ativo",true).maybeSingle();
+    if (erroCiclo) return json({ erro:"Não foi possível conferir o ciclo vigente. Nenhuma parcela foi alterada." },503);
+    if (ciclo && Number(ciclo.versao)>1)
+      return json({ erro:"Adicionar parcelas ao contrato renegociado exige rotina versionada. Nenhuma parcela foi alterada." },409);
     const quantidade = Number(body.quantidade);
     const valorParcela = body.valorParcela === undefined || body.valorParcela === "" ? null : Number(body.valorParcela);
     const primeiroVencimento = body.primeiroVencimento || null;

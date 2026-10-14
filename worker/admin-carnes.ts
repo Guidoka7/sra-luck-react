@@ -221,8 +221,8 @@ export async function adminCarnes(request: Request, env: Env): Promise<Response 
 
       const [{ data: boletosCliente }, { data: clienteRow }] = await Promise.all([
         db.from("boletos")
-          .select("id,numero_parcela,total_parcelas,valor,data_vencimento,boleto_url,identificador_externo,instituicao_financeira")
-          .eq("cliente_id", clienteId)
+          .select("id,numero_parcela,total_parcelas,valor,data_vencimento,boleto_url,identificador_externo,instituicao_financeira,ciclos_parcelamento!inner(ativo)")
+          .eq("ciclos_parcelamento.ativo",true).eq("cliente_id", clienteId)
           .order("numero_parcela", { ascending: true }),
         db.from("clientes").select("cpf").eq("id", clienteId).maybeSingle(),
       ]);
