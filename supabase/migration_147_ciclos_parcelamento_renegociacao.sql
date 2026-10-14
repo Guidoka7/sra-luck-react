@@ -91,14 +91,8 @@ returns trigger language plpgsql set search_path=public as $$
 begin
  if exists(select 1 from public.ciclos_parcelamento cp where cp.id=old.ciclo_parcelamento_id and not cp.ativo) then
    if tg_op='DELETE' then raise exception 'Não é possível excluir parcelas do contrato histórico'; end if;
-   if new.status is distinct from old.status
-     or new.valor is distinct from old.valor
-     or new.data_vencimento is distinct from old.data_vencimento
-     or new.comprovante_url is distinct from old.comprovante_url
-     or new.boleto_url is distinct from old.boleto_url
-     or new.ciclo_parcelamento_id is distinct from old.ciclo_parcelamento_id
-     or new.carne_id is distinct from old.carne_id then
-     raise exception 'Parcela do contrato anterior está arquivada; use conciliação específica';
+   if to_jsonb(new) is distinct from to_jsonb(old) then
+     raise exception 'Parcela do contrato anterior é imutável; faça conciliação em lançamento separado';
    end if;
  end if;
  if tg_op='DELETE' then return old; end if;
@@ -181,8 +175,13 @@ begin
  end if;
  -- Crédito apenas informativo: o operador informa a parcela FINAL já abatida.
  -- Não subtrair novamente este valor da parcela informada.
- select coalesce(sum(coalesce(b.valor,0)),0)::numeric(14,2)
+ select coalesce(sum(coalesce(r.valor_confirmado,b.valor_recebido,b.valor)),0)::numeric(14,2)
    into v_pago from public.boletos b
+   left join lateral (
+     select sum(fr.valor_recebido) as valor_confirmado
+     from public.financeiro_recebimentos fr
+     where fr.boleto_id=b.id and fr.status_validacao='validado'
+   ) r on true
    where b.ciclo_parcelamento_id=v_atual.id and b.status='pago';
  v_versao:=v_atual.versao+1;
  v_novo:=gen_random_uuid();
