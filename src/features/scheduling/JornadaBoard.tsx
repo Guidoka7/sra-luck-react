@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Info, Search } from "lucide-react";
-import { motion } from "framer-motion";
+import { AlertTriangle, ChevronDown, Info, Search, SlidersHorizontal } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
 import { ETAPAS, ROTULO_RESPONSAVEL, bloqueios, contextoDe, situacao, type AcaoJornada, type Responsavel } from "./jornada";
 import type { CartaoCliente, EstagioCentral, VisaoGeralResponse } from "./types";
 
@@ -36,6 +36,9 @@ export function JornadaBoard({ dados, etapa, selecionadoId, onAbrirCliente, onAc
   const [ordem, setOrdem] = useState<Ordem>("urgencia");
   const [quem, setQuem] = useState<FiltroQuem>("todos");
   const [filtroParcelas, setFiltroParcelas] = useState<FiltroParcelas>("ate6");
+  const [menuParcelasAberto, setMenuParcelasAberto] = useState(false);
+  const menuParcelasRef = useRef<HTMLDivElement>(null);
+  const botaoParcelasRef = useRef<HTMLButtonElement>(null);
   const hoje = dados.hoje;
   const ctx = useMemo(() => contextoDe(dados), [dados]);
   const alertas = useMemo(() => bloqueios(dados), [dados]);
@@ -45,6 +48,16 @@ export function JornadaBoard({ dados, etapa, selecionadoId, onAbrirCliente, onAc
   useEffect(() => {
     if (etapa) colunasRef.current[etapa]?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
   }, [etapa]);
+
+  // Fecha o menu compacto ao clicar fora; não interfere nas outras etapas.
+  useEffect(() => {
+    if (!menuParcelasAberto) return;
+    const fechar = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menuParcelasRef.current?.contains(event.target)) setMenuParcelasAberto(false);
+    };
+    document.addEventListener("pointerdown", fechar);
+    return () => document.removeEventListener("pointerdown", fechar);
+  }, [menuParcelasAberto]);
 
   const termo = busca.trim().toLocaleLowerCase("pt-BR");
   const contagensParcelas = useMemo(() => {
@@ -57,6 +70,15 @@ export function JornadaBoard({ dados, etapa, selecionadoId, onAbrirCliente, onAc
       exatas: Array.from({ length: 6 }, (_, i) => fila.filter((c) => filtrarPorParcelasFaltantes(c, `${i + 1}`)).length),
     };
   }, [dados.filas.preEligibility]);
+  const opcoesParcelas = useMemo((): Array<{ id: FiltroParcelas; label: string; total: number }> => [
+    { id: "ate6", label: "Até 6 parcelas", total: contagensParcelas.ate6 },
+    { id: "elegiveis", label: "Já elegíveis", total: contagensParcelas.elegiveis },
+    ...contagensParcelas.exatas.map((total, i) => ({ id: String(i + 1) as FiltroParcelas, label: i === 0 ? "Falta 1 parcela" : `Faltam ${i + 1} parcelas`, total })),
+    { id: "7mais", label: "7 ou mais", total: contagensParcelas.mais7 },
+    { id: "todas", label: "Todas", total: contagensParcelas.todas },
+  ], [contagensParcelas]);
+  const filtroAtual = opcoesParcelas.find((opcao) => opcao.id === filtroParcelas)?.label ?? "Até 6 parcelas";
+
   const colunas = useMemo(() => ETAPAS.map((e) => {
     const todos = dados.filas[e.id]
       .filter((c) => e.id !== "preEligibility" || filtrarPorParcelasFaltantes(c, filtroParcelas))
@@ -106,35 +128,13 @@ export function JornadaBoard({ dados, etapa, selecionadoId, onAbrirCliente, onAc
       </div>
     </div>
 
-    <div className="ag-proximidade" aria-label="Filtros da etapa Pagando parcelas">
-      <div className="ag-proximidade-head">
-        <div><strong>Pagando parcelas · proximidade da meta</strong><small>Filtre pelas parcelas que faltam até o percentual mínimo do contrato.</small></div>
-        <span>{contagensParcelas.ate6} clientes a até 6 parcelas da meta</span>
-      </div>
-      <div className="ag-proximidade-opcoes" role="group" aria-label="Quantidade de parcelas faltantes">
-        {([
-          ["ate6", "Até 6", contagensParcelas.ate6],
-          ["elegiveis", "Elegíveis", contagensParcelas.elegiveis],
-          ...contagensParcelas.exatas.map((quantidade, i) => [String(i + 1), String(i + 1), quantidade]),
-          ["7mais", "7+", contagensParcelas.mais7],
-          ["todas", "Todas", contagensParcelas.todas],
-        ] as Array<[FiltroParcelas, string, number]>).map(([id, rotulo, quantidade]) =>
-          <motion.button key={id} type="button" className="ag-proximidade-filtro"
-            aria-pressed={filtroParcelas === id} onClick={() => setFiltroParcelas(id)}
-            whileTap={{ scale: 0.96 }} transition={{ duration: 0.13 }}
-            title={id === "elegiveis" ? "Já atingiu o mínimo para solicitar liberação" : id === "ate6" ? "Faltam de zero a seis parcelas" : id === "7mais" ? "Faltam sete ou mais parcelas" : id === "todas" ? "Todas as clientes desta etapa" : `Faltam exatamente ${rotulo} parcela(s)`}>
-            {rotulo}<small>{quantidade}</small>
-          </motion.button>)}
-      </div>
-    </div>
-
     <div className="ag-quadro-wrap">
       <div className="ag-quadro">
         {colunas.map(({ etapa: e, total, por, itens }) => {
           const acoes = itens.filter((x) => x.s.responsavel === "equipe");
           const espera = itens.filter((x) => x.s.responsavel !== "equipe");
           return <section key={e.id} ref={(el) => { colunasRef.current[e.id] = el; }}
-            className={`ag-coluna${etapa === e.id ? " is-destaque" : ""}`} aria-labelledby={`ag-col-${e.id}`}>
+            className={`ag-coluna${etapa === e.id ? " is-destaque" : ""}${e.id === "preEligibility" ? " is-parcelas" : ""}`} aria-labelledby={`ag-col-${e.id}`}>
             <header className="ag-coluna-head">
               <div className="ag-coluna-titulo">
                 <span className="ag-coluna-num" aria-hidden="true">{e.numero}</span>
@@ -146,6 +146,37 @@ export function JornadaBoard({ dados, etapa, selecionadoId, onAbrirCliente, onAc
               </div>
               <div className="ag-coluna-barra" role="img" aria-label={`${por.equipe} com a equipe, ${por.cliente} com a cliente, ${por.sistema} automático`}>
                 {total > 0 && (["equipe", "cliente", "sistema"] as Responsavel[]).map((r) => por[r] > 0 && <span key={r} className={`is-${r}`} style={{ flexGrow: por[r] }} />)}
+              </div>
+              {e.id === "preEligibility" && <div className="ag-parcelas-controle" ref={menuParcelasRef} onKeyDown={(event) => {
+                if (event.key === "Escape" && menuParcelasAberto) {
+                  event.preventDefault(); event.stopPropagation();
+                  setMenuParcelasAberto(false);
+                  botaoParcelasRef.current?.focus();
+                }
+              }}>
+                <button type="button" ref={botaoParcelasRef} className="ag-parcelas-botao"
+                  aria-label={`Filtrar Pagando parcelas: ${filtroAtual}`}
+                  aria-expanded={menuParcelasAberto} aria-controls="ag-parcelas-opcoes"
+                  onClick={() => setMenuParcelasAberto((aberto) => !aberto)}>
+                  <SlidersHorizontal size={12} aria-hidden="true" />
+                  <span>{filtroAtual}</span>
+                  <ChevronDown size={12} aria-hidden="true" />
+                </button>
+                <AnimatePresence initial={false}>
+                  {menuParcelasAberto && <motion.div id="ag-parcelas-opcoes" className="ag-parcelas-menu"
+                    role="group" aria-label="Filtrar por quantidade de parcelas faltantes"
+                    initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.12 }}>
+                    {opcoesParcelas.map((opcao) => <button key={opcao.id} type="button" className="ag-parcelas-opcao"
+                      aria-pressed={filtroParcelas === opcao.id}
+                      onClick={() => {
+                        setFiltroParcelas(opcao.id); setMenuParcelasAberto(false);
+                        botaoParcelasRef.current?.focus();
+                      }}>
+                      <span>{opcao.label}</span><small>{opcao.total}</small>
+                    </button>)}
+                  </motion.div>}
+                </AnimatePresence>
               </div>
             </header>
 
