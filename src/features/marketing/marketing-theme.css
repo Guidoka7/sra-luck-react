@@ -349,3 +349,12 @@
     transition: none;
   }
 }
+
+/* Mapeamento tem um fundo legado próprio: preservar o gradiente também no claro. */
+.mk.mk-v2.mk-geo-page.mk-theme-light {
+  background:
+    radial-gradient(ellipse 57% 175px at 52% 0, rgba(188, 119, 148, .23), transparent 84%),
+    radial-gradient(ellipse 38% 260px at 100% 2%, rgba(214, 173, 115, .17), transparent 83%),
+    radial-gradient(ellipse 35% 190px at 0% 12%, rgba(248, 222, 233, .68), transparent 88%),
+    linear-gradient(180deg, #f1e4e9 0, #f7eff0 165px, #fcf9f8 385px, #fcf9f8 100%);
+}
