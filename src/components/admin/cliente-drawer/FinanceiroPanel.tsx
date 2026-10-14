@@ -59,6 +59,7 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
   const saldo = Math.max(0, totalPlano - totalPago);
   const pctValor = totalPlano > 0 ? Math.min(100, (totalPago / totalPlano) * 100) : 0;
   const total = boletos.length;
+  const faixasOriginais = cad.planoOriginal?.faixas ?? (Number(cad.cicloFinanceiro?.versao)===1?cad.cicloFinanceiro?.resultado?.faixas:undefined);
   const resumo = useMemo(() => resumoParcelamento(boletos,cad.historico),[boletos,cad.historico]);
   const quantidadeNova = flex ? faixas.reduce((s,f)=>s+f.quantidade,0) : novoParcelamento ?? (resumo.totalAtual || cad.quantidade);
   const planoPorFaixas = flex;
@@ -262,6 +263,9 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
             <Info label="Nº de parcelas" value={`${cad.planoOriginal?.quantidade??resumo.parcelasOriginais} parcelas`}/>
             <Info label="Valor original da parcela" value={formatCurrency(cad.planoOriginal?.valorParcela??Number(boletos[0]?.valor??0))}/>
           </div>}
+          {total>0 && faixasOriginais && faixasOriginais.length>1 && <div className={styles.finInfo}>
+            {faixasOriginais.map((f,i)=><Info key={i} label={`Faixa original ${i+1}`} value={`${f.quantidade}x de ${f.valorMinimo===f.valorMaximo?formatCurrency(f.valorMinimo):`${formatCurrency(f.valorMinimo)} a ${formatCurrency(f.valorMaximo)}`}`}/>)}
+          </div>}
           {(editandoPlano||!total) ? <motion.section className={total?styles.finChangeGroup:undefined} initial={movimentoReduzido?false:{opacity:0,y:6}} animate={{opacity:1,y:0}} transition={{duration:.18}} aria-label={total?"Novo parcelamento":"Criar plano financeiro"}>
             {total>0 && <div className={styles.finChangeHeading}>Novo parcelamento</div>}
             <div className={styles.formGrid}>
@@ -285,7 +289,7 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
               <div className={styles.finChangeWide}><Info label="Total do novo plano" value={formatCurrency(flex?(faixas.some(f=>!f.valor.trim())?cad.totalNumero:faixas.reduce((s,f)=>s+f.quantidade*Number(f.valor.replace(",",".")),0)):quantidadeNova*cad.parcelaNumero)}/></div>
               <div className={styles.span2}><button className={`${styles.modalBtn} ${styles.primary}`} type="button" disabled={cad.salvandoFin} onClick={()=>void salvarPlano()}>Conferir e salvar parcelamento</button></div>
             </div>
-          </motion.section> : (resumo.atualizado||cad.cicloFinanceiro||cad.boletosHistoricos.length>0) && <section className={styles.finChangeGroup} aria-label="Parcelamento atualizado">
+          </motion.section> : (resumo.atualizado||Number(cad.cicloFinanceiro?.versao??0)>1||cad.boletosHistoricos.length>0) && <section className={styles.finChangeGroup} aria-label="Parcelamento atualizado">
             <div className={styles.finChangeHeading}>Parcelamento atual</div>
             <div className={styles.finChangeGrid}>
               {cad.planoOriginal&&Math.abs(cad.cartaNumero-cad.planoOriginal.carta)>.009&&<Info label="Nova carta de crédito" value={formatCurrency(cad.cartaNumero)}/>}
