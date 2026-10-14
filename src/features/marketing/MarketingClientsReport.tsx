@@ -1,3 +1,4 @@
+import { lockBodyScroll } from "../../lib/bodyScrollLock";
 import { useEffect, useMemo, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Download, FileText, Info, Search, X } from "lucide-react";
@@ -15,6 +16,7 @@ function valid(r:unknown,year:number):r is ReportResponse{
 }
 function csvCell(t:string){return '"'+t.replace(/^[=+@\-\t\r]/,"'$&").replace(/"/g,'""')+'"';}
 export function MarketingClientsReport({ano,canal,uf,origem="",clientes=false,onClose}:{ano:number;canal:SalesChannel;uf:string|null;origem?:string;clientes?:boolean;onClose:()=>void}){
+ useEffect(()=>lockBodyScroll(),[]);
  const reduce=useReducedMotion();
  const [report,setReport]=useState<ReportResponse|null>(null),[status,setStatus]=useState<"loading"|"done"|"error">("loading"),[error,setError]=useState("");
  const [search,setSearch]=useState("");

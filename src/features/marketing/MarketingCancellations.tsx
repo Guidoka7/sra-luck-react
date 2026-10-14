@@ -1,3 +1,4 @@
+import { lockBodyScroll } from "../../lib/bodyScrollLock";
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, CalendarRange, ChevronLeft, ChevronRight, Info, Search, ShieldCheck, TrendingDown, Users, X } from "lucide-react";
@@ -52,9 +53,8 @@ export function CancellationExpanded({data,initialScope,initialIndex,onClose}:{d
  useEffect(()=>{
   const esc=(e:KeyboardEvent)=>{if(e.key==="Escape")onClose();};
   document.addEventListener("keydown",esc);
-  const old=document.body.style.overflow;
-  document.body.style.overflow="hidden";
-  return()=>{document.removeEventListener("keydown",esc);document.body.style.overflow=old;};
+  const releaseScroll = lockBodyScroll();
+  return()=>{document.removeEventListener("keydown",esc);releaseScroll();};
  },[onClose]);
  return <motion.div className="mk-cancel-backdrop" role="presentation" onClick={e=>{if(e.target===e.currentTarget)onClose();}}
   initial={reduce?false:{opacity:0}} animate={{opacity:1}} exit={reduce?undefined:{opacity:0}} transition={{duration:.2}}>

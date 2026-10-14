@@ -1,3 +1,4 @@
+import { lockBodyScroll } from "../../../lib/bodyScrollLock";
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
@@ -161,10 +162,9 @@ export function ClienteDrawer(props: ClienteDrawerProps) {
 
   useEffect(() => {
     lastFocused.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseScroll = lockBodyScroll();
     const frame = requestAnimationFrame(() => { setEntered(true); drawerRef.current?.focus(); });
-    return () => { cancelAnimationFrame(frame); document.body.style.overflow = overflow; if (closeTimer.current) window.clearTimeout(closeTimer.current); };
+    return () => { cancelAnimationFrame(frame); releaseScroll(); if (closeTimer.current) window.clearTimeout(closeTimer.current); };
   }, []);
 
   const requestClose = useCallback(() => {

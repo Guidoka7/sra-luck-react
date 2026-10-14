@@ -1,3 +1,4 @@
+import { lockBodyScroll } from "../../lib/bodyScrollLock";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, ArrowUpRight, Check, CircleHelp, Crosshair, DatabaseZap, FileText, CalendarDays, ChevronLeft, ChevronRight, Globe2, Layers3, MapPin, MousePointer2, RefreshCw, RotateCcw, ShieldCheck, X, Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
@@ -98,12 +99,12 @@ export default function MarketingMappingSales(){
  },[rev,year,layer]);
  useEffect(()=>{if(!report)return;const onKey=(e:KeyboardEvent)=>{if(e.key==="Escape")setReport(false)};window.addEventListener("keydown",onKey);return()=>window.removeEventListener("keydown",onKey)},[report]);
  const ready=data.status==="pronto"&&state==="loaded";
+ useEffect(()=>focus?lockBodyScroll():undefined,[focus]);
  useEffect(()=>{
   if(!focus)return;
-  const prev=document.body.style.overflow;document.body.style.overflow="hidden";
   const key=(e:KeyboardEvent)=>{if(e.key==="Escape"&&!modalUf&&!report)setFocus(false);};
   window.addEventListener("keydown",key);
-  return()=>{document.body.style.overflow=prev;window.removeEventListener("keydown",key);};
+  return()=>window.removeEventListener("keydown",key);
  },[focus,modalUf,report]);
  const clientesLayer=layer==="clientes";
   const geographicLayer=clientesLayer||layer==="contratos";

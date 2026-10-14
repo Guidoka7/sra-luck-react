@@ -1,3 +1,4 @@
+import { lockBodyScroll } from "../../lib/bodyScrollLock";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, ArrowUpRight, CircleHelp, Search, Sparkles, X } from "lucide-react";
@@ -26,7 +27,7 @@ export function MarketingStateModal({uf,estado,ano,canal,pontos,semCidade,pronto
  const leading=comVendas.filter(matches);
  useEffect(()=>{
   lastFocus.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
-  const before=document.body.style.overflow;document.body.style.overflow="hidden";
+  const releaseScroll = lockBodyScroll();
   modal.current?.focus();
   function onKey(e:KeyboardEvent){
    if(e.key==="Escape"){e.preventDefault();closeRef.current();}
@@ -38,7 +39,7 @@ export function MarketingStateModal({uf,estado,ano,canal,pontos,semCidade,pronto
    else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
   }
   document.addEventListener("keydown",onKey);
-  return()=>{document.body.style.overflow=before;document.removeEventListener("keydown",onKey);lastFocus.current?.focus();};
+  return()=>{releaseScroll();document.removeEventListener("keydown",onKey);lastFocus.current?.focus();};
  },[uf]);
  function item(r:CityWithSales){
   const volume=pronto?format(r.volume):"—";
