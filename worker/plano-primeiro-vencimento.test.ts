@@ -96,7 +96,7 @@ describe("renegociação inicia um novo contrato sem somar parcelas antigas",()=
   expect(block).not.toContain('label="Procedimento"');
   expect(block).not.toContain('<Info label="Valor da parcela"');
   expect(block).toContain("Parcelamento atualizado");
-  expect(code).toContain("gerarOuAjustarParcelas(quantidadeNova,{assinatura:");
+  expect(code).toContain("gerarOuAjustarParcelas(total?quantidadeNova:undefined,{assinatura:");
   expect(code).toContain("Novo contrato (total de parcelas)");
  });
  it("RPC antiga soma, mas a API recusa essa entrada e nunca repassa nova soma",()=>{

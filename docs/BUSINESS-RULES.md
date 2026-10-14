@@ -387,3 +387,10 @@ Para eventos financeiros, agenda, permissões, comissões e mudanças críticas,
 Nenhuma regra operacional descrita como "atual", "inicial" ou "exemplo" deve virar constante difícil de alterar sem necessidade técnica.
 
 O produto precisa aceitar evolução de fluxo, design, integrações, taxas, prazos, políticas e permissões sem desorganização estrutural.
+## Parcelamento personalizado e contrato Flex
+
+A operação pode escolher uma quantidade excepcional inteira de 1 a 240 parcelas, além das opções usuais. Uma quantidade excepcional mantém a taxa administrativa informada e permite sua revisão; não deve zerar a taxa automaticamente.
+
+O contrato Flex pode conter faixas consecutivas com quantidades e valores diferentes, por exemplo 6 parcelas de um valor e 30 de outro. Adicionar uma faixa aumenta a quantidade total do plano proposto. A soma dos valores deve fechar o saldo da carta com a taxa; somente a última faixa pode deixar o valor em branco para distribuir automaticamente o saldo restante, ajustando os centavos.
+
+A criação e a renegociação por faixas exigem prévia e confirmação transacional. Para contratos existentes, os pagamentos conciliados anteriores são abatidos uma única vez e preservados no histórico. Reagendar mantém os valores de cada faixa. Nenhuma renegociação real é aplicada automaticamente pela publicação do código.

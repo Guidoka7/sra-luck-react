@@ -10,6 +10,7 @@ import { LeitorCarneModal, type LeituraCarneConcluida } from "@/features/leitor-
 import { ADMIN_PERMISSIONS, usePermissaoAdmin } from "@/lib/adminAccess";
 import { ContaAzulVinculo } from "./ContaAzulVinculo";
 import { resumoParcelamento, simularNovoParcelamento } from "@/lib/financeiro/resumoParcelamento";
+import { QuantidadeParcelasField } from "./QuantidadeParcelasField";
 
 export interface FinanceiroPanelHandle { salvar: () => Promise<void>; editando: () => boolean }
 
@@ -42,6 +43,8 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
   const anexoRef = useRef<HTMLInputElement>(null);
   const [anexoAlvo, setAnexoAlvo] = useState<Boleto | null>(null);
   const [novoParcelamento, setNovoParcelamento] = useState<number | null>(null);
+  const [flex, setFlex] = useState(false);
+  const [faixas, setFaixas] = useState<{quantidade:number;valor:string}[]>([{quantidade:6,valor:""},{quantidade:30,valor:""}]);
   const [leitorAberto, setLeitorAberto] = useState(false);
   const [carneLidoAguardandoCadastro, setCarneLidoAguardandoCadastro] = useState(false);
   const [carneEditandoId, setCarneEditandoId] = useState<string | null>(null);
@@ -55,22 +58,24 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
   const pctValor = totalPlano > 0 ? Math.min(100, (totalPago / totalPlano) * 100) : 0;
   const total = boletos.length;
   const resumo = useMemo(() => resumoParcelamento(boletos,cad.historico),[boletos,cad.historico]);
-  const quantidadeNova = novoParcelamento ?? resumo.totalAtual;
+  const quantidadeNova = flex ? faixas.reduce((s,f)=>s+f.quantidade,0) : novoParcelamento ?? (resumo.totalAtual || cad.quantidade);
+  const planoPorFaixas = flex || (!total && !QUANTIDADE_PARCELAS_OPCOES.includes(cad.quantidade));
+  const faixasJson = JSON.stringify(flex ? faixas.map(f=>({quantidade:f.quantidade,valor:f.valor.trim()===""?null:Number(f.valor.replace(",","."))})) : [{quantidade:cad.quantidade,valor:null}]);
   const previa = simularNovoParcelamento(boletos,quantidadeNova);
   const progresso = total > 0 ? (pagos.length / total) * 100 : 0;
   const faltam = Math.max(0, cad.metaParcelas - cad.pagas);
   const financeiroHistorico = useMemo(() => cad.historico.filter(ehHistoricoFinanceiro), [cad.historico]);
-  const [previaReal,setPreviaReal]=useState<{assinatura:string;saldo:number;creditoAnterior:number;totalBruto:number;parcelaMinima:number;parcelaMaxima:number}|null>(null);
+  const [previaReal,setPreviaReal]=useState<{assinatura:string;saldo:number;creditoAnterior:number;totalBruto:number;parcelaMinima:number;parcelaMaxima:number;faixas?:{quantidade:number;primeira:number;ultima:number;valorMinimo:number;valorMaximo:number}[]}|null>(null);
   const [erroPrevia,setErroPrevia]=useState("");
   const [idempotencia,setIdempotencia]=useState("");
   useEffect(()=>{
     if(modal?.tipo!=="ajuste")return;
     const controller=new AbortController();setPreviaReal(null);setErroPrevia("");setIdempotencia(crypto.randomUUID());
-    fetch(`/api/admin/clientes/${cad.cliente?.id}/boletos`,{method:"PATCH",headers:{"Content-Type":"application/json"},signal:controller.signal,body:JSON.stringify({previa:true,renegociarParaParcelas:quantidadeNova,quantidadeParcelas:cad.quantidade,valorContrato:cad.cartaNumero,taxaPercentual:cad.taxaNumero,primeiroVencimento:cad.vencimento})})
+    fetch(`/api/admin/clientes/${cad.cliente?.id}/boletos`,{method:boletos.length?"PATCH":"POST",headers:{"Content-Type":"application/json"},signal:controller.signal,body:JSON.stringify({previa:true,...(boletos.length?{renegociarParaParcelas:quantidadeNova}:{}),quantidadeParcelas:flex?quantidadeNova:cad.quantidade,valorContrato:cad.cartaNumero,taxaPercentual:cad.taxaNumero,primeiroVencimento:cad.vencimento,...(planoPorFaixas?{faixasParcelas:JSON.parse(faixasJson)}:{})})})
     .then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.erro??"Não foi possível conferir a renegociação.");setPreviaReal(d.previa);})
     .catch(e=>{if(!controller.signal.aborted)setErroPrevia(e instanceof Error?e.message:"Não foi possível conferir a renegociação.");});
     return ()=>controller.abort();
-  },[modal?.tipo,cad.cliente?.id,quantidadeNova,cad.quantidade,cad.cartaNumero,cad.taxaNumero,cad.vencimento]);
+  },[modal?.tipo,cad.cliente?.id,quantidadeNova,cad.quantidade,cad.cartaNumero,cad.taxaNumero,cad.vencimento,flex,planoPorFaixas,faixasJson,boletos.length]);
 
 
   useEffect(() => {
@@ -84,7 +89,17 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
 
   async function salvarPlano() {
     if (!editandoPlano && boletos.length) return;
-    if (boletos.length && (novoParcelamento !== null || quantidadeNova !== resumo.totalAtual)) {
+    const quantidadeEscolhida = flex || boletos.length ? quantidadeNova : cad.quantidade;
+    if (!Number.isInteger(quantidadeEscolhida) || quantidadeEscolhida < 1 || quantidadeEscolhida > 240) {
+      toast.error("Informe um número inteiro de 1 a 240 parcelas.");
+      return;
+    }
+    if (flex) {
+      const invalida = faixas.findIndex((f,i)=>!Number.isInteger(f.quantidade)||f.quantidade<1||
+        (f.valor.trim()==="" ? i!==faixas.length-1 : !/^\d+(?:[,.]\d{1,2})?$/.test(f.valor.trim())||Number(f.valor.replace(",","."))<=0));
+      if (invalida>=0) { toast.error(`Confira a quantidade e o valor da faixa ${invalida+1}. Use um valor como 300,00; somente o último valor pode ficar em branco.`); return; }
+    }
+    if (planoPorFaixas || (boletos.length && (novoParcelamento !== null || quantidadeNova !== resumo.totalAtual))) {
       if (!previa) { toast.error("Escolha um novo contrato de 1 a 240 parcelas."); return; }
       setModal({ tipo: "ajuste" });
       return;
@@ -240,27 +255,27 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
         <div className={styles.cardHead}>
           <div role="heading" aria-level={3} className={styles.cardTitle}><DrawerIcon name="document" aria-hidden="true" />{total ? "Plano financeiro" : "Criar financeiro"}</div>
           {total > 0 && (editandoPlano
-            ? <button className={styles.cancel} type="button" onClick={() => { setEditandoPlano(false); setNovoParcelamento(null); void cad.carregarBoletos(); }}>Cancelar</button>
-            : <button className={styles.edit} type="button" onClick={() => { setNovoParcelamento(resumo.totalAtual); setEditandoPlano(true); }}><DrawerIcon name="edit" aria-hidden="true" /> Editar</button>)}
+            ? <button className={styles.cancel} type="button" onClick={() => { setEditandoPlano(false); setNovoParcelamento(null); setFlex(false); void cad.carregarBoletos(); }}>Cancelar</button>
+            : <button className={styles.edit} type="button" onClick={() => { setNovoParcelamento(resumo.totalAtual); const salvas=cad.cicloFinanceiro?.resultado?.faixasConfiguradas;setFlex(Boolean(salvas));if(salvas)setFaixas(salvas.map(f=>({quantidade:f.quantidade,valor:f.valor==null?"":String(f.valor)})));setEditandoPlano(true); }}><DrawerIcon name="edit" aria-hidden="true" /> Editar</button>)}
         </div>
         <div className={styles.cardBody}>{editandoPlano || total === 0 ? <div className={styles.formGrid}>
           <Field label="Carta de crédito" id="fin-carta"><input id="fin-carta" className={styles.input} inputMode="decimal" value={cad.carta} onChange={(e) => cad.atualizarCarta(e.target.value)} /></Field>
           <Field label="Taxa administrativa (%)" id="fin-taxa"><input id="fin-taxa" className={styles.input} inputMode="decimal" value={cad.taxa} onChange={(e) => cad.atualizarTaxa(e.target.value)} /></Field>
-          <Field label={total ? "Novo contrato (total de parcelas)" : "Nº de parcelas"} id="fin-qtd">
-            {total
-              ? <select id="fin-qtd" className={styles.input} value={String(quantidadeNova)}
-                  onChange={e=>setNovoParcelamento(Number(e.target.value))}>
-                  {[...new Set([resumo.totalAtual,...QUANTIDADE_PARCELAS_OPCOES])]
-                    .filter(q=>q>0&&q<=240)
-                    .sort((a,b)=>a-b)
-                    .map(q=><option key={q} value={q}>{q}x (novo contrato)</option>)}
-                </select>
-              : <select id="fin-qtd" className={styles.input} value={String(cad.quantidade)}
-                  onChange={e=>cad.atualizarQuantidade(e.target.value)}>
-                  {QUANTIDADE_PARCELAS_OPCOES.map(q=><option key={q} value={q}>{q}x</option>)}
-                </select>}
-          </Field>
-          <Field label={total ? "Valor atualizado da parcela" : "Valor da parcela"} id="fin-parc"><input id="fin-parc" className={styles.input} inputMode="decimal" value={cad.parcela} onChange={(e) => cad.atualizarParcela(e.target.value)} /></Field>
+          <div className={styles.span2}><label><input type="checkbox" checked={flex} onChange={e=>{setFlex(e.target.checked);if(e.target.checked){const q=total?quantidadeNova:cad.quantidade;const primeiras=Math.min(6,Math.max(1,q-1));setFaixas([{quantidade:primeiras,valor:String(Number(cad.boletos[0]?.valor??0)||Number(cad.parcela.replaceAll(".","").replace(",","."))||0)},{quantidade:Math.max(1,q-primeiras),valor:""}]);}}}/> Contrato Flex — valores por faixa de parcelas</label></div>
+          {!flex && <Field label={total ? "Novo contrato (total de parcelas)" : "Nº de parcelas"} id="fin-qtd">
+            <QuantidadeParcelasField id="fin-qtd" value={total ? quantidadeNova : cad.quantidade}
+              onChange={q => total ? setNovoParcelamento(q) : cad.atualizarQuantidade(String(q))} />
+          </Field>}
+          {!flex && <Field label={planoPorFaixas ? "Valor da parcela (calculado)" : total ? "Valor atualizado da parcela" : "Valor da parcela"} id="fin-parc"><input id="fin-parc" className={styles.input} inputMode="decimal" value={cad.parcela} readOnly={planoPorFaixas} onChange={(e) => cad.atualizarParcela(e.target.value)} /></Field>}
+          {flex && <div className={styles.span2}>
+            {faixas.map((f,i)=><div key={i} className={styles.formGrid}>
+              <Field label={`Faixa ${i+1} — quantidade`} id={`flex-q-${i}`}><input id={`flex-q-${i}`} className={styles.input} type="number" min={1} max={240} step={1} value={f.quantidade||""} onChange={e=>setFaixas(atual=>atual.map((x,j)=>j===i?{...x,quantidade:Number(e.target.value)}:x))}/></Field>
+              <Field label="Valor de cada parcela (R$)" id={`flex-v-${i}`}><input id={`flex-v-${i}`} className={styles.input} inputMode="decimal" value={f.valor} placeholder={i===faixas.length-1?"Saldo restante (automático)":"Ex.: 300,00"} onChange={e=>setFaixas(atual=>atual.map((x,j)=>j===i?{...x,valor:e.target.value}:x))}/></Field>
+              {faixas.length>2 && <button type="button" className={styles.cancel} onClick={()=>setFaixas(atual=>atual.filter((_,j)=>j!==i))}>Remover faixa {i+1}</button>}
+            </div>)}
+            <button type="button" className={styles.edit} disabled={faixas.length>=20} onClick={()=>setFaixas(atual=>[...atual,{quantidade:1,valor:""}])}>+ Adicionar faixa de parcelas</button>
+            <p className={styles.muted}>Total: {quantidadeNova} parcelas. Informe os valores por faixa ou deixe apenas o último valor em branco para distribuir o saldo restante. A prévia confere a soma com a carta e a taxa.</p>
+          </div>}
           <Field label={total ? "Vencimento da primeira parcela em aberto (opcional)" : "1º vencimento"} id="fin-venc" wide><input id="fin-venc" className={styles.input} type="date" value={cad.vencimento} onChange={(e) => cad.setVencimento(e.target.value)} /></Field>
           <p className={`${styles.muted} ${styles.span2}`} style={{ margin: 0 }}>
             {total && previa ? `Novo contrato: ${previa.primeiraParcela} até ${previa.ultimaParcela}. ${previa.pagasHistoricas} parcelas antigas pagas/em conferência ficam no histórico. ` : ""}
@@ -275,6 +290,9 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
             <Info label="Nº de parcelas" value={`${resumo.parcelasOriginais} parcelas`} />
             <Info label="Início do plano" value={formatDate(cad.cliente?.inicio_plano ?? boletos[0]?.data_vencimento)} />
           </div>
+          {cad.cicloFinanceiro?.resultado?.faixas && <div className={styles.finInfo}>
+            {cad.cicloFinanceiro.resultado.faixas.map((f,i)=><Info key={i} label={`Parcelas ${f.primeira} a ${f.ultima}`} value={`${f.quantidade}x de ${f.valorMinimo===f.valorMaximo?formatCurrency(f.valorMinimo):`${formatCurrency(f.valorMinimo)} a ${formatCurrency(f.valorMaximo)}`}`}/>)}
+          </div>}
           {resumo.atualizado && <section className={styles.finChangeGroup} aria-label="Parcelamento atualizado">
             <div className={styles.finChangeHeading}>Parcelamento atualizado</div>
             <div className={styles.finChangeGrid}>
@@ -481,10 +499,11 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
 
     {cad.boletosHistoricos.length>0&&<details className={styles.card}><summary className={styles.cardHead}>Contratos anteriores · {cad.boletosHistoricos.length} parcelas no histórico</summary><div className={styles.cardBody}><p>Pagamentos e comprovantes preservados. Estes títulos não são cobranças do contrato ativo.</p><table><thead><tr><th>Parcela anterior</th><th>Valor</th><th>Status</th><th>Pagamento</th><th>Comprovante</th></tr></thead><tbody>{cad.boletosHistoricos.map(b=><tr key={b.id}><td>{b.numero_parcela}/{b.total_parcelas}</td><td>{formatCurrency(Number(b.valor))}</td><td>{PARCELA_LABEL[statusParcela(b,hoje)]}</td><td>{formatDate(b.data_pagamento)}</td><td>{b.comprovante_url?<a href={b.comprovante_url} target="_blank" rel="noopener noreferrer">Abrir</a>:"—"}</td></tr>)}</tbody></table></div></details>}
 
-    {modal?.tipo === "ajuste" && <Shell titulo="Confirmar novo parcelamento" onClose={() => !cad.salvandoFin && setModal(null)}>
+    {modal?.tipo === "ajuste" && <Shell titulo={flex?"Confirmar contrato Flex":"Confirmar novo parcelamento"} onClose={() => !cad.salvandoFin && setModal(null)}>
       <div className={styles.warning}>O novo contrato terá <strong>{quantidadeNova} parcelas, de 1/{quantidadeNova} a {quantidadeNova}/{quantidadeNova}</strong>. As {resumo.protegidas} parcelas já pagas/em conferência permanecem apenas no histórico; os pagamentos devem abater o saldo renegociado. O crédito conciliado será descontado uma única vez; o novo contrato começa na parcela 1.</div>
       {erroPrevia?<p role="alert" className={styles.warning}>{erroPrevia}</p>:previaReal?<div className={styles.infoGrid}><Box label="Total com taxa" value={formatCurrency(Number(previaReal.totalBruto))}/><Box label="Crédito anterior" value={formatCurrency(Number(previaReal.creditoAnterior))}/><Box label="Novo saldo" value={formatCurrency(Number(previaReal.saldo))}/><Box label="Valor das parcelas" value={Number(previaReal.parcelaMinima)===Number(previaReal.parcelaMaxima)?formatCurrency(Number(previaReal.parcelaMinima)):`${formatCurrency(Number(previaReal.parcelaMinima))} a ${formatCurrency(Number(previaReal.parcelaMaxima))}`}/></div>:<p role="status">Conferindo pagamentos e saldo…</p>}
-      <div className={styles.modalActions}><button className={`${styles.modalBtn} ${styles.secondary}`} type="button" onClick={() => setModal(null)}>Cancelar</button><button className={`${styles.modalBtn} ${styles.primary}`} type="button" disabled={cad.salvandoFin||!previaReal} onClick={async () => { if(!previaReal)return;const sucesso=await cad.gerarOuAjustarParcelas(quantidadeNova,{assinatura:previaReal.assinatura,idempotencia}); if(!sucesso)return; setNovoParcelamento(null); cad.setVencimento(""); setModal(null); setEditandoPlano(false); }}>{cad.salvandoFin ? "Salvando..." : "Confirmar novo parcelamento"}</button></div>
+      {previaReal?.faixas?.map((f,i)=><p key={i}>Parcelas {f.primeira} a {f.ultima}: {f.quantidade}x de {f.valorMinimo===f.valorMaximo?formatCurrency(f.valorMinimo):`${formatCurrency(f.valorMinimo)} a ${formatCurrency(f.valorMaximo)}`}</p>)}
+      <div className={styles.modalActions}><button className={`${styles.modalBtn} ${styles.secondary}`} type="button" onClick={() => setModal(null)}>Cancelar</button><button className={`${styles.modalBtn} ${styles.primary}`} type="button" disabled={cad.salvandoFin||!previaReal} onClick={async () => { if(!previaReal)return;const sucesso=await cad.gerarOuAjustarParcelas(total?quantidadeNova:undefined,{assinatura:previaReal.assinatura,idempotencia},planoPorFaixas?JSON.parse(faixasJson):undefined); if(!sucesso)return; setNovoParcelamento(null); setFlex(false);cad.setVencimento(""); setModal(null); setEditandoPlano(false); }}>{cad.salvandoFin ? "Salvando..." : "Confirmar novo parcelamento"}</button></div>
     </Shell>}
   </div>;
 });
