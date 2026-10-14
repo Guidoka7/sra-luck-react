@@ -25,7 +25,7 @@ import { adicionarDiasCivil, hojeSaoPaulo } from "@/lib/dataCivil";
 
 type FinanceiroBucket = FunilClienteBucket | "recebidos";
 
-const ORDEM: FinanceiroBucket[] = ["aguardando_conferencia", "recebidos", "ativos", "todos", "suspensos", "negativados", "cancelados"];
+const ORDEM: FinanceiroBucket[] = ["aguardando_conferencia", "recebidos", "todos", "suspensos", "negativados", "cancelados"];
 
 const FUNIL_NOTA: Record<FunilClienteBucket, string> = {
   aguardando_conferencia: "Clientes que enviaram comprovantes de pagamento e aguardam análise do Financeiro.",
@@ -321,10 +321,6 @@ export default function FinanceiroPage() {
             </div>}
       </>}
     </section>
-
-    <div style={{ marginTop: 10, textAlign: "right" }}>
-      <a href="/admin/financeiro/avancado" className={styles.cardSub} style={{ textDecoration: "underline" }}>Ferramenta interna transitória — recebíveis em lote e conciliação bancária →</a>
-    </div>
 
     {drawer && <ClienteDrawer key={drawer.id} clienteId={drawer.id} cliente={clientesCompletos.find((c) => c.id === drawer.id) ?? null} abaInicial={drawer.aba}
       onClose={() => setDrawer(null)} onChanged={() => { void carregar(); if (bucket === "recebidos") void carregarRecebidos(); }} />}
