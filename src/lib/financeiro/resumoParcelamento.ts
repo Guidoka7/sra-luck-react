@@ -6,7 +6,7 @@ const inteiroPositivo=(v:unknown):number|null=>{
 /**
  * Contrato RENEGOCIADO: histórico pago não entra na numeração do novo ciclo.
  * 4 pagas antigas + escolha de 60 -> novo contrato 1/60...60/60.
- * Prévia apenas conceitual; a execução depende de RPC versionada homologada.
+ * A confirmação consulta a prévia do saldo no banco antes de criar o ciclo.
  */
 export function simularNovoParcelamento(boletos:readonly Pick<Boleto,"status">[],novas:number){
  const pagasHistoricas=boletos.filter(protegida).length;
@@ -19,7 +19,7 @@ export function resumoParcelamento(boletos:readonly Boleto[],historico:readonly 
  const totalAtual=boletos[0]?.total_parcelas??boletos.length;
  const eventos=[...historico].sort((a,b)=>a.created_at.localeCompare(b.created_at));
  const criacao=eventos.find(e=>e.acao==="criou_plano_financeiro"||e.acao==="gerou_parcelas");
- const ajustes=eventos.filter(e=>e.acao==="ajustou_plano_financeiro");
+ const ajustes=eventos.filter(e=>e.acao==="ajustou_plano_financeiro"||e.acao==="renegociou_plano_financeiro");
  const ultimo=ajustes.at(-1);
  const inicial=inteiroPositivo(criacao?.detalhes?.quantidade_parcelas) ??
   inteiroPositivo(ajustes[0]?.detalhes?.quantidade_anterior) ?? totalAtual;
