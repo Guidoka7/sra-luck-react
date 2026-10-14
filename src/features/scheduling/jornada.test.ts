@@ -133,21 +133,25 @@ describe("bloqueios da operação", () => {
   });
 });
 
-describe("filtros de proximidade ao percentual mínimo na primeira etapa", () => {
-  it("mostra por padrão quem falta até 6, incluindo já elegíveis", () => {
-    expect([0, 1, 2, 3, 4, 5, 6, 7, 12].filter((n) => filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: n }), "ate6"))).toEqual([0, 1, 2, 3, 4, 5, 6]);
+describe("filtros compactos da primeira etapa", () => {
+  it("permite somente elegíveis, faltam 1, 2, 3 parcelas e todos", () => {
+    const casos: Array<[string, number, boolean]> = [
+      ["elegiveis", 0, true], ["elegiveis", 1, false],
+      ["1", 1, true], ["1", 2, false],
+      ["2", 2, true], ["2", 3, false],
+      ["3", 3, true], ["3", 4, false],
+      ["todas", 0, true], ["todas", 9, true],
+    ];
+    for (const [filtro, faltantes, esperado] of casos) {
+      expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: faltantes }), filtro as "elegiveis" | "1" | "2" | "3" | "todas")).toBe(esperado);
+    }
   });
-
-  it("filtra quantidades exatas, elegíveis, sete ou mais e todas", () => {
-    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: 2 }), "2")).toBe(true);
-    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: 3 }), "2")).toBe(false);
-    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: 0 }), "elegiveis")).toBe(true);
-    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: 7 }), "7mais")).toBe(true);
-    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: 9 }), "todas")).toBe(true);
+  it("mantém 4 ou mais parcelas somente em Todos, sem ocultar clientes", () => {
+    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: 6 }), "todas")).toBe(true);
+    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: 6 }), "3")).toBe(false);
   });
-
-  it("não inclui dados faltantes ou inválidos nas faixas de proximidade", () => {
-    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: Number.NaN }), "ate6")).toBe(false);
-    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: -1 }), "ate6")).toBe(false);
+  it("não inclui contagens inválidas no filtro padrão de 1 parcela", () => {
+    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: Number.NaN }), "1")).toBe(false);
+    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: -1 }), "1")).toBe(false);
   });
 });

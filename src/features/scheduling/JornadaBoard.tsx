@@ -6,15 +6,13 @@ import type { CartaoCliente, EstagioCentral, VisaoGeralResponse } from "./types"
 
 type Ordem = "urgencia" | "nomeAsc" | "nomeDesc";
 type FiltroQuem = "todos" | Responsavel;
-type FiltroParcelas = "ate6" | "todas" | "elegiveis" | "7mais" | `${number}`;
+type FiltroParcelas = "todas" | "elegiveis" | "1" | "2" | "3";
 
 export function filtrarPorParcelasFaltantes(cliente: Pick<CartaoCliente, "parcelasFaltantes">, filtro: FiltroParcelas) {
   const faltam = cliente.parcelasFaltantes;
   if (!Number.isInteger(faltam) || faltam < 0) return filtro === "todas";
   if (filtro === "todas") return true;
-  if (filtro === "ate6") return faltam <= 6;
   if (filtro === "elegiveis") return faltam === 0;
-  if (filtro === "7mais") return faltam >= 7;
   return faltam === Number(filtro);
 }
 
@@ -35,7 +33,7 @@ export function JornadaBoard({ dados, etapa, selecionadoId, onAbrirCliente, onAc
   const [busca, setBusca] = useState("");
   const [ordem, setOrdem] = useState<Ordem>("urgencia");
   const [quem, setQuem] = useState<FiltroQuem>("todos");
-  const [filtroParcelas, setFiltroParcelas] = useState<FiltroParcelas>("ate6");
+  const [filtroParcelas, setFiltroParcelas] = useState<FiltroParcelas>("1");
   const [menuParcelasAberto, setMenuParcelasAberto] = useState(false);
   const menuParcelasRef = useRef<HTMLDivElement>(null);
   const botaoParcelasRef = useRef<HTMLButtonElement>(null);
@@ -64,20 +62,20 @@ export function JornadaBoard({ dados, etapa, selecionadoId, onAbrirCliente, onAc
     const fila = dados.filas.preEligibility;
     return {
       todas: fila.length,
-      ate6: fila.filter((c) => filtrarPorParcelasFaltantes(c, "ate6")).length,
       elegiveis: fila.filter((c) => filtrarPorParcelasFaltantes(c, "elegiveis")).length,
-      mais7: fila.filter((c) => filtrarPorParcelasFaltantes(c, "7mais")).length,
-      exatas: Array.from({ length: 6 }, (_, i) => fila.filter((c) => filtrarPorParcelasFaltantes(c, `${i + 1}`)).length),
+      exatas: ([1, 2, 3] as const).map((n) => fila.filter((c) => filtrarPorParcelasFaltantes(c, String(n) as FiltroParcelas)).length),
     };
   }, [dados.filas.preEligibility]);
   const opcoesParcelas = useMemo((): Array<{ id: FiltroParcelas; label: string; total: number }> => [
-    { id: "ate6", label: "Até 6 parcelas", total: contagensParcelas.ate6 },
     { id: "elegiveis", label: "Já elegíveis", total: contagensParcelas.elegiveis },
-    ...contagensParcelas.exatas.map((total, i) => ({ id: String(i + 1) as FiltroParcelas, label: i === 0 ? "Falta 1 parcela" : `Faltam ${i + 1} parcelas`, total })),
-    { id: "7mais", label: "7 ou mais", total: contagensParcelas.mais7 },
-    { id: "todas", label: "Todas", total: contagensParcelas.todas },
+    ...contagensParcelas.exatas.map((total, i) => ({
+      id: String(i + 1) as FiltroParcelas,
+      label: i === 0 ? "Falta 1 parcela" : `Faltam ${i + 1} parcelas`,
+      total,
+    })),
+    { id: "todas", label: "Todos", total: contagensParcelas.todas },
   ], [contagensParcelas]);
-  const filtroAtual = opcoesParcelas.find((opcao) => opcao.id === filtroParcelas)?.label ?? "Até 6 parcelas";
+  const filtroAtual = opcoesParcelas.find((opcao) => opcao.id === filtroParcelas)?.label ?? "Falta 1 parcela";
 
   const colunas = useMemo(() => ETAPAS.map((e) => {
     const todos = dados.filas[e.id]
