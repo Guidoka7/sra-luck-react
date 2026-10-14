@@ -1,5 +1,5 @@
 {
-  "name": "@sra-luck/android",
+  "name": "@sra-luck/mobile",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,11 +9,18 @@
     "android:sync": "npm run verify:web && cap sync android",
     "android:open": "cap open android",
     "android:run": "cap run android",
-    "android:verify-release": "node scripts/verify-release-readiness.mjs"
+    "android:verify-release": "node scripts/verify-release-readiness.mjs",
+    "ios:init": "npm run verify:web && cap add ios --packagemanager SPM",
+    "ios:sync": "npm run verify:web && cap sync ios",
+    "ios:open": "cap open ios",
+    "ios:run": "cap run ios",
+    "ios:verify-release": "node scripts/verify-ios-release-readiness.mjs",
+    "ios:verify-qa": "node scripts/verify-ios-qa.mjs"
   },
   "dependencies": {
     "@capacitor/core": "8.5.2",
-    "@capacitor/android": "8.5.2"
+    "@capacitor/android": "8.5.2",
+    "@capacitor/ios": "8.5.2"
   },
   "devDependencies": {
     "@capacitor/cli": "8.5.2"

@@ -1,10 +1,10 @@
 /**
- * Um aviso, dois canais: Web Push (PWA) + FCM (APK Android).
+ * Um aviso, três canais: Web Push (PWA), FCM Android e FCM iPhone.
  * O aviso é criado UMA vez no banco. A entrega é contabilizada nos logs
  * atuais somando dispositivos distintos de cada canal.
  */
 import { enviarWebPushParaCliente, type WebPushPayload, type WebPushResultado } from "./web-push-sender";
-import { enviarFCMParaCliente } from "./android-fcm-sender";
+import { enviarFCMParaCliente, enviarFCMParaIOS } from "./android-fcm-sender";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 
 type Db = ReturnType<typeof createServiceSupabaseClient>;
@@ -18,6 +18,7 @@ export async function enviarPushParaClienteTodosCanais(
   const results = await Promise.allSettled([
     enviarWebPushParaCliente(env, db, clienteId, payload),
     enviarFCMParaCliente(env, db, clienteId, payload),
+    enviarFCMParaIOS(env, db, clienteId, payload),
   ]);
 
   const final: WebPushResultado = {
@@ -39,7 +40,8 @@ export async function enviarPushParaClienteTodosCanais(
     final.erros.push(...r.erros);
   }
   if (results[0].status === "fulfilled" && !results[0].value.configurado &&
-      results[1].status === "fulfilled" && results[1].value.configurado) {
+      (results[1].status === "fulfilled" && results[1].value.configurado ||
+       results[2].status === "fulfilled" && results[2].value.configurado)) {
     final.erros = final.erros.filter((x) => x !== "VAPID não configurado.");
   }
   return final;

@@ -25,6 +25,8 @@ export interface Env {
   // Firebase Cloud Messaging HTTP v1: service account JSON mantido apenas no
   // backend/variáveis secretas do deploy. NUNCA enviar ao APK/navegador.
   FCM_SERVICE_ACCOUNT_JSON?: string;
+  /** Ativar apenas depois de comprovar chave APNs, entitlements e entrega em iPhone físico. */
+  IOS_APNS_CONFIGURED?: string;
 
   // Integrações — manter exclusivamente como secrets/vars do Worker.
   RD_WEBHOOK_SECRET?: string;

@@ -1,0 +1,134 @@
+name: iOS Capacitor Simulator QA
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - "docs/IOS-CAPACITOR.md"
+      - ".github/workflows/ios-capacitor-qa.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-qa-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios-simulator:
+    # Sem Apple Developer/certificados: simulador apenas, não IPA/TestFlight.
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      SRA_LUCK_IOS_QA_WEB_URL: "https://sra-luck-react-tan.vercel.app/login"
+      # As capacidades de push / Firebase iOS não estão habilitadas nesta fase.
+      # Nunca incluir .p8, provisioning profiles, .p12 ou service account aqui.
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Confirmar Xcode >= 26
+        shell: bash
+        run: |
+          xcodebuild -version
+          XCODE_VERSION="$(xcodebuild -version | head -n 1 | awk '{print $2}')"
+          test "${XCODE_VERSION%%.*}" -ge 26
+          xcodebuild -showsdks | grep -q iphonesimulator
+      - name: Build React, sem segredos de produção
+        shell: bash
+        run: |
+          npm ci
+          npm run build
+      - name: Instalar dependências Capacitor multiplataforma
+        shell: bash
+        run: |
+          npm --prefix mobile install --no-audit --no-fund
+          npm --prefix mobile run ios:verify-qa
+          npm --prefix mobile run verify:web
+      - name: Validar contrato Firebase iOS sem acessar chaves reais
+        shell: bash
+        run: |
+          python3 -m unittest discover -s mobile/scripts -p "test_validate_ios_firebase.py" -v
+          # O build permanece sem Firebase até receber GoogleService-Info.plist
+          # registrado com bundle br.com.sraluck.app e APNs da Apple.
+          test ! -f mobile/native/ios/GoogleService-Info.plist
+      - name: Garantir que release iOS fica bloqueado
+        shell: bash
+        run: |
+          if npm --prefix mobile run ios:verify-release; then
+            echo "::error::Gate de App Store não pode passar sem homologação"
+            exit 1
+          fi
+      - name: Criar projeto iPhone com SPM
+        shell: bash
+        run: |
+          npm --prefix mobile run ios:init
+          npm --prefix mobile run ios:sync
+          test -d mobile/ios/App/App.xcodeproj
+          test ! -f mobile/ios/App/App/GoogleService-Info.plist
+      - name: Validar bundle e servidor HTTPS temporário
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const config = JSON.parse(fs.readFileSync('mobile/ios/App/App/capacitor.config.json', 'utf8'));
+          if (config.appId !== 'br.com.sraluck.app' ||
+              config.server?.url !== 'https://sra-luck-react-tan.vercel.app/login' ||
+              config.server?.cleartext !== false) {
+            throw new Error('iOS QA exige bundle ID correto e origem HTTPS oficial.');
+          }
+          console.log('iOS QA: Bundle ID e login HTTPS homologados somente para debug.');
+          NODE
+      - name: Compilar iPhone Simulator sem assinatura
+        shell: bash
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project mobile/ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath mobile/ios/build \
+            CODE_SIGNING_ALLOWED=NO \
+            build > "$RUNNER_TEMP/sra-luck-ios-build.log" 2>&1 || {
+              tail -n 180 "$RUNNER_TEMP/sra-luck-ios-build.log"
+              exit 1
+            }
+          tail -n 10 "$RUNNER_TEMP/sra-luck-ios-build.log"
+          test -d mobile/ios/build/Build/Products/Debug-iphonesimulator/App.app
+      - name: Compactar aplicativo para simulador
+        shell: bash
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent \
+            mobile/ios/build/Build/Products/Debug-iphonesimulator/App.app \
+            "$RUNNER_TEMP/SraLuck_iPhone_Simulator_QA.zip"
+          cp "$RUNNER_TEMP/SraLuck_iPhone_Simulator_QA.zip" .
+      - name: Arquivos de projeto Xcode para edição futura no Mac
+        uses: actions/upload-artifact@v4
+        with:
+          name: sra-luck-iphone-xcode-fonte
+          path: |
+            mobile/ios/**
+            !mobile/ios/build/**
+            !mobile/ios/Pods/**
+            !mobile/ios/**/DerivedData/**
+            !mobile/ios/**/GoogleService-Info.plist
+            !mobile/ios/**/*.p8
+            !mobile/ios/**/*.p12
+            !mobile/ios/**/*.mobileprovision
+            !mobile/ios/**/xcuserdata/**
+          if-no-files-found: error
+          retention-days: 14
+      - name: Artefato de simulador — não é IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: sra-luck-iphone-simulator-qa
+          path: SraLuck_iPhone_Simulator_QA.zip
+          if-no-files-found: error
+          retention-days: 14
