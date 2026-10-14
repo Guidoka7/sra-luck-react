@@ -300,7 +300,7 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
     // Nenhum formulário de pré-cadastro pode alterar essa origem em silêncio.
     const geo = validarGeografiaDoPerfil({
       ufOrigem: body.ufOrigem, cidadeOrigem: body.cidadeOrigem,
-      municipioIbge: body.municipioIbge,
+      municipioIbge: body.municipioIbge, regiaoOrigem: body.regiaoOrigem,
     });
     if (!geo.ok) return json({ erro: geo.erro }, 400);
     const modalidade = modalidadeComprovada(venda.tipo_venda);
