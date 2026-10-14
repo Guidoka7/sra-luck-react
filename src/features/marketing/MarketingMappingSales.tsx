@@ -10,7 +10,7 @@ import type { CityWithSales } from "./marketing-state-city-data";
 import { hojeSaoPaulo } from "../../lib/dataCivil";
 import rawStates from "./brazil-states.geojson?raw";
 import { EMPTY_SALES_MAP, adaptarMapaGeograficoReal, resumoMapa, vendasNoCanal, type SalesChannel, type SalesMapPoint, type SalesMapResponse } from "./marketing-sales-map-data";
-import { corDoEstado, mapaCalorPorEstado, cidadesComMovimento, movimentoSemCidade } from "./marketing-state-heat";
+import { corDoEstado, mapaCalorPorEstado, cidadesComMovimento } from "./marketing-state-heat";
 import "./marketing-experience.css";
 import "./marketing-mapping-sales.css";
 import "./marketing-territorial-intelligence.css";
@@ -41,7 +41,7 @@ function pieSlice(from:number,to:number,centre=113,radius=83) {
  return `M ${centre} ${centre} L ${a[0]} ${a[1]} A ${radius} ${radius} 0 ${to-from>.5?1:0} 1 ${b[0]} ${b[1]} Z`;
 }
 function PiePanel({data,channel,onChannel,selectedUf,ready,reduce,clientes}:{data:SalesMapResponse;channel:SalesChannel;onChannel:(channel:SalesChannel)=>void;selectedUf:string|null;ready:boolean;reduce:boolean|null;clientes:boolean}) {
- const stats=resumoMapa(data.pontos,"ambos",selectedUf);
+ const stats=resumoMapa(data.pontos,"ambos",selectedUf,data.semCidadePorUf);
  const all=stats.online+stats.presencial;
  const percentageOnline=all?stats.online/all:0;
  const onlinePct=all?Math.round(100*percentageOnline):null;
@@ -117,12 +117,8 @@ export default function MarketingMappingSales(){
  const cidadesNoMapa=useMemo(()=>geographicLayer&&ready?cidadesComMovimento(filteredPoints,channel):[],[layer,ready,filteredPoints,channel]);
  // Evita centenas de animações/elementos SVG sobrepostos em bases territoriais grandes.
  // Todos os municípios seguem disponíveis no modal e ranking.
- const cidadesVisiveis=useMemo(()=>cidadesNoMapa
-  .filter(p=>!uf||p.uf===uf).slice(0,240),[cidadesNoMapa,uf]);
- const maiorCidade=cidadesNoMapa[0]?.volume??0;
- const movimentoUfSemCidade=useMemo(()=>geographicLayer&&ready?movimentoSemCidade(semCidade,channel):{},[layer,ready,semCidade,channel]);
  const sales=useMemo(()=>geographicLayer?filteredPoints.filter(p=>(!uf||p.uf===uf)&&vendasNoCanal(p,channel)>0):[],[filteredPoints,uf,channel,layer]);
- const stats=useMemo(()=>resumoMapa(filteredPoints,channel,uf),[filteredPoints,channel,uf]);
+ const stats=useMemo(()=>resumoMapa(filteredPoints,channel,uf,semCidade),[filteredPoints,channel,uf,semCidade]);
  const stateName=uf?geometry.find(f=>f.properties.sigla===uf)?.properties.nome:undefined;
  const hoveredName=hovered?geometry.find(f=>f.properties.sigla===hovered)?.properties.nome:null;
  const isSelectedCity=city&&sales.some(p=>p.municipioId===city.municipioId);
@@ -143,6 +139,7 @@ export default function MarketingMappingSales(){
       <button type="button" className="mk-geo-report-link" onClick={()=>setReport(true)}><FileText size={14}/> Relatório de clientes <ArrowUpRight size={13}/></button></div>
    </motion.header>
    <div className="mk-geo-command mk-ti-command">
+    <label className="mk-locality-state-select">Explorar estado <select aria-label="Explorar cidades e regiões por estado" value={uf??""} onChange={e=>{if(e.target.value)chooseUf(e.target.value);else {setUf(null);setCity(null);setModalUf(null);}}}><option value="">Todo o Brasil</option>{geometry.map(f=><option key={f.properties.sigla} value={f.properties.sigla}>{f.properties.nome} · {f.properties.sigla}</option>)}</select></label>
     <div className="mk-ti-layer-switch" role="group" aria-label="Camada de inteligência territorial">
      {([{key:"clientes",title:"Clientes"},{key:"contratos",title:"Contratos"},{key:"leads",title:"Leads"},{key:"investimento",title:"Investimento"}] as const).map(o=><button type="button" key={o.key} aria-pressed={layer===o.key} className={layer===o.key?"active":""} onClick={()=>chooseLayer(o.key)}>{o.title}</button>)}
     </div>
@@ -161,7 +158,7 @@ export default function MarketingMappingSales(){
    </div>
    <div className="mk-geo-layout">
     <motion.section className="mk-geo-map-card" initial={reduce?false:{opacity:0,scale:.985}} animate={{opacity:1,scale:1}} transition={{duration:.65}} aria-label={`Mapa interativo de ${geographicLayer?registrosNome:layer==="leads"?"leads":"investimento"} por estado no Brasil`}>
-      <div className="mk-geo-map-top"><div><span className="mk-geo-caption">DISTRIBUIÇÃO TERRITORIAL</span><h2>{geographicLayer?"Mapa de calor":layer==="leads"?"Mapa de leads":"Mapa de investimento"} <span>/ Brasil</span></h2></div><div className="mk-geo-map-top-right">
+      <div className="mk-geo-map-top"><div><span className="mk-geo-caption">DISTRIBUIÇÃO TERRITORIAL</span><h2>{geographicLayer?"Movimento por localidade":layer==="leads"?"Mapa de leads":"Mapa de investimento"} <span>/ Brasil</span></h2></div><div className="mk-geo-map-top-right">
       <button type="button" className="mk-geo-focus-btn" onClick={toggleFocus} aria-label={focus?"Sair do modo foco do mapa":"Ampliar mapa em modo foco"} title={focus?"Reduzir mapa":"Modo foco"}>{focus?<Minimize2 size={15}/>:<Maximize2 size={15}/>}<span>{focus?"Sair do foco":"Modo foco"}</span></button>
       <span className="mk-geo-map-mapnote"><MousePointer2 size={13}/> Toque em qualquer estado</span>{uf&&<button type="button" onClick={()=>{setUf(null);setCity(null);setModalUf(null);}}><RotateCcw size={13}/> Ver Brasil</button>}</div></div>
       {focus&&<div className="mk-geo-focus-tools">
@@ -171,8 +168,7 @@ export default function MarketingMappingSales(){
        <div className="mk-geo-focus-zoom" role="group" aria-label="Controle de aproximação do mapa"><button type="button" aria-label="Reduzir zoom" title="Afastar" disabled={zoom<=1} onClick={()=>changeZoom(-.25)}><ZoomOut size={15}/></button><span>{Math.round(zoom*100)}%</span><button type="button" aria-label="Aumentar zoom" title="Aproximar" disabled={zoom>=3} onClick={()=>changeZoom(.25)}><ZoomIn size={15}/></button><button type="button" title="Restaurar" aria-label="Restaurar ampliação" onClick={()=>{setZoom(1);setPan({x:0,y:0});}}><RotateCcw size={13}/></button></div>
       </div>}
       <div className="mk-geo-map-stage">
-       <div className="mk-geo-map-fog mk-geo-map-fog-a" aria-hidden="true"/><div className="mk-geo-map-fog mk-geo-map-fog-b" aria-hidden="true"/>
-       <svg viewBox="0 0 700 650" className="mk-geo-map-svg" role="group" aria-label="Mapa vetorial dos 26 estados e Distrito Federal, com calor por UF e ondas nos municípios com dados validados"
+       <svg viewBox="0 0 700 650" className="mk-geo-map-svg" role="group" aria-label="Mapa vetorial dos 26 estados e Distrito Federal, com contagens por UF e detalhes de localidades validadas"
          style={focus?{transform:`translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,transition:reduce?"none":"transform .25s cubic-bezier(.2,.7,.2,1)",cursor:zoom>1?"grab":undefined}:undefined}
          onWheel={e=>{if(focus){changeZoom(e.deltaY<0?.2:-.2);}}}
          onPointerDown={e=>{if(focus&&zoom>1&&e.target===e.currentTarget&&e.button===0){panRef.current={x:pan.x,y:pan.y,startX:e.clientX,startY:e.clientY};e.currentTarget.setPointerCapture(e.pointerId);}}}
@@ -195,46 +191,16 @@ export default function MarketingMappingSales(){
            </path>;
          })}
         </g>
-        {/* Uma marca por município informado: coordenada do centroide IBGE, não da pessoa.
-            Só cidades com volume validado recebem ondas. 36 maiores animam para evitar poluição. */}
-        {geographicLayer&&ready&&<g className="mk-geo-city-signals">
-         {cidadesVisiveis.map((p,i)=>{
-          const [x,y]=project(p.longitude,p.latitude);
-          const ratio=maiorCidade>0?p.volume/maiorCidade:0;
-          const radius=3.8+Math.sqrt(ratio)*4.2;
-          const isActive=city?.municipioId===p.municipioId;
-          const isMuted=Boolean(uf&&uf!==p.uf);
-          const wave=!reduce&&i<36&&!isMuted;
-          const label=`${p.municipio}, ${p.uf}: ${cn(p.volume)} ${registrosNome} em ${year}, ${channel}`;
-          return <g key={p.municipioId} className={`mk-geo-city-point ${isActive?"is-active":""} ${isMuted?"is-muted":""}`}
-           role="button" tabIndex={0} aria-label={label} aria-pressed={isActive}
-           onClick={e=>{e.stopPropagation();selectCity(p);}}
-           onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();selectCity(p);}}}>
-           {wave&&<circle cx={x} cy={y} r={radius+3.2} className="mk-geo-city-wave"
-            style={{animationDelay:`${-(i%11)*.23}s`}}/>}
-           <circle cx={x} cy={y} r={radius+1.2} className="mk-geo-city-halo" />
-           <circle cx={x} cy={y} r={radius} className="mk-geo-city-core" style={{opacity:.65+.35*ratio}}/>
-           <circle cx={x} cy={y} r={Math.max(12,radius+4)} fill="transparent" className="mk-geo-city-hit"/>
-           <title>{label} · Abrir detalhes desta cidade</title>
-          </g>;
-         })}
-        </g>}
-        {/* Fallback ESTADUAL somente quando a fonte confirma UF sem município.
-            Nunca posicionar um registro sem cidade em um centroide municipal arbitrário. */}
-        {geographicLayer&&ready&&<g className="mk-geo-uf-only-signals">
-         {Object.entries(movimentoUfSemCidade).map(([code,total])=>{
+        {/* A visão nacional agrupa por UF; as localidades ficam no mapa ampliado. */}
+        {geographicLayer&&ready&&<g className="mk-geo-state-counts">
+         {Object.entries(intensidade.porUf).map(([code,total])=>{
           if(total<=0)return null;
-          const [lon,lat]=UF_CENTER[code]??[-50,-14];
-          const [x,y]=project(lon,lat);
-          const label=`${code}: ${cn(total)} ${registrosNome} com estado informado, mas cidade ausente`;
-          return <g key={code} role="button" tabIndex={0} className={`mk-geo-uf-only ${uf&&uf!==code?"is-muted":""}`}
-           aria-label={label} onClick={e=>{e.stopPropagation();chooseUf(code);}}
-           onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();chooseUf(code);}}}>
-           {!reduce&&<circle cx={x} cy={y} r="12" className="mk-geo-uf-only-wave"/>}
-           <circle cx={x} cy={y} r="9" className="mk-geo-uf-only-ring"/>
-           <circle cx={x} cy={y} r="3.3" className="mk-geo-uf-only-core"/>
-           <circle cx={x} cy={y} r="14" fill="transparent" className="mk-geo-city-hit"/>
-           <title>{label} · Abrir estado</title>
+          const [lon,lat]=UF_CENTER[code];const [x,y]=project(lon,lat);
+          const label=`${code}: ${cn(total)} ${registrosNome}. Abrir localidades e contagens`;
+          return <g key={code} role="button" tabIndex={0} aria-label={label} className="mk-geo-state-count"
+           onClick={e=>{e.stopPropagation();chooseUf(code);}} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();chooseUf(code);}}}>
+           <rect x={x-18} y={y-29} width="36" height="18" rx="7"/>
+           <text x={x} y={y-20} textAnchor="middle" dominantBaseline="central">{cn(total)}</text><title>{label}</title>
           </g>;
          })}
         </g>}
@@ -250,12 +216,12 @@ export default function MarketingMappingSales(){
        </motion.div></AnimatePresence>
        <AnimatePresence>{geographicLayer&&modalUf&&<MarketingStateModal key={modalUf} uf={modalUf}
         estado={geometry.find(x=>x.properties.sigla===modalUf)?.properties.nome??modalUf}
-        ano={year} canal={channel} pontos={filteredData.pontos} pronto={ready} clientes={clientesLayer} selectedId={city?.municipioId??null}
+        ano={year} canal={channel} pontos={filteredData.pontos} semCidade={semCidade.find(p=>p.uf===modalUf)} pronto={ready} clientes={clientesLayer} selectedId={city?.municipioId??null}
         onSelectCity={selectMunicipality} onOpenReport={openReport} onClose={closeState}/>}</AnimatePresence>
       </div>
       <div className="mk-geo-map-bottom"><div className="mk-geo-heat-key" aria-label="Escala de intensidade relativa por estado"><span>CALOR POR ESTADO</span><span className="mk-geo-heat-none" aria-hidden="true"/><span>Sem movimento</span><i/><span>Baixo</span><strong>{geographicLayer&&ready&&intensidade.pico>0?`Pico ${intensidade.estadoPico}: ${cn(intensidade.pico)}`:"Alto"}</strong></div><div className="mk-geo-map-source">{geographicLayer&&ready
-         ?`${cidadesNoMapa.length} cidades com ${registrosNome} · ${cidadesVisiveis.length===cidadesNoMapa.length?"ondas por município":`até ${cidadesVisiveis.length} pontos principais visíveis`}${Object.keys(movimentoUfSemCidade).length?" · marcador estadual quando cidade ausente":""}`
-         :"Cor por UF · ondas somente com localização validada"}</div></div>
+         ?`${cidadesNoMapa.length} localidades com ${registrosNome} · selecione um estado para ver nomes e contagens`
+         :"Cor por UF · pontos com localização validada"}</div></div>
       {(!ready||!geographicLayer)&&<div className="mk-geo-no-data" role="status"><DatabaseZap size={16}/><span>{state==="error"&&geographicLayer?error:layer==="leads"?"Leads por município: aguardando integração e validação de cidades do CRM.":layer==="investimento"?"Meta Ads regional: aguardando custos geográficos disponíveis e conciliação com o CRM.":"Sem cadastros/contratos válidos para o período e modalidade. Nenhum dado artificial foi simulado."}</span></div>}
     </motion.section>
     {geographicLayer?<PiePanel data={filteredData} channel={channel} onChannel={chooseChannel} selectedUf={uf} ready={ready} reduce={reduce} clientes={clientesLayer}/>:<section className="mk-geo-channel-card mk-ti-placeholder-side" aria-label="Situação da camada"><span className="mk-geo-caption">FONTE DE DADOS</span><h2>{layer==="leads"?"Leads e oportunidades":"Meta Ads e eficiência"}</h2><DatabaseZap size={30}/><p>{layer==="leads"?"Leads por cidade, fonte, campanha e etapa serão exibidos após validação das informações do CRM.":"Investimento, CPL e retorno por região dependem de custos oficiais do Meta Ads e atribuição conciliada às vendas."}</p><small>Sem dados validados · não são exibidas estimativas.</small></section>}
@@ -263,7 +229,7 @@ export default function MarketingMappingSales(){
    <MarketingTerritorialWorkspace layer={layer} ready={ready} year={year} channel={channel}
     uf={uf} origin={origin} points={filteredPoints} onOrigin={value=>{setOrigin(value);setCity(null);setModalUf(null);}}
     onCity={selectCity} onReport={openReport}/>
-   <p className="mk-geo-disclaimer"><CircleHelp size={14}/>{!geographicLayer?"Nesta camada, as métricas só serão habilitadas após a conexão e auditoria dos provedores de origem. A seleção geográfica preserva apenas a malha do Brasil.":"Mapa geográfico real, com estados navegáveis. O estado muda de cor conforme o volume, e as ondas aparecem somente em centroides IBGE verificados. A camada Clientes usa ano de cadastro; a camada Contratos usa data real da negociação CRM. Não são somadas entre si e não incluem valores fictícios."}</p>
+   <p className="mk-geo-disclaimer"><CircleHelp size={14}/>{!geographicLayer?"Nesta camada, as métricas só serão habilitadas após a conexão e auditoria dos provedores de origem. A seleção geográfica preserva apenas a malha do Brasil.":"Mapa geográfico real, com estados navegáveis. O estado muda de cor conforme o volume, e os pontos indicam referências oficiais das localidades, incluindo regiões administrativas do DF. A camada Clientes usa ano de cadastro; a camada Contratos usa data real da negociação CRM. Não são somadas entre si e não incluem valores fictícios."}</p>
    <AnimatePresence>{report&&<MarketingClientsReport key="report" ano={year} canal={channel} uf={uf} origem={origin} clientes={clientesLayer} onClose={()=>setReport(false)}/>}</AnimatePresence>
  </div></main>;
 }

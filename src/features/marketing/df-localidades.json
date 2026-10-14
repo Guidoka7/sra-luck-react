@@ -1,0 +1,186 @@
+{
+  "fonte": "https://sisdia.df.gov.br/server/rest/services/03_TERRITORIAL/Localidades/FeatureServer/0",
+  "consultadoEm": "2026-10-14",
+  "localidades": [
+    {
+      "id": "DF-LOCAL-brazlandia",
+      "nome": "Brazlândia",
+      "longitude": -48.19824141967559,
+      "latitude": -15.670246329663673
+    },
+    {
+      "id": "DF-LOCAL-ceilandia",
+      "nome": "Ceilândia",
+      "longitude": -48.11839251937431,
+      "latitude": -15.81832067500459
+    },
+    {
+      "id": "DF-LOCAL-taguatinga",
+      "nome": "Taguatinga",
+      "longitude": -48.07037323263459,
+      "latitude": -15.830506598736676
+    },
+    {
+      "id": "DF-LOCAL-samambaia",
+      "nome": "Samambaia",
+      "longitude": -48.09501388669156,
+      "latitude": -15.875360326531071
+    },
+    {
+      "id": "DF-LOCAL-vicente-pires",
+      "nome": "Vicente Pires",
+      "longitude": -48.02935436813322,
+      "latitude": -15.804769945924813
+    },
+    {
+      "id": "DF-LOCAL-aguas-claras",
+      "nome": "Águas Claras",
+      "longitude": -48.02371606603321,
+      "latitude": -15.840446657874349
+    },
+    {
+      "id": "DF-LOCAL-recanto-das-emas",
+      "nome": "Recanto das Emas",
+      "longitude": -48.08335023083048,
+      "latitude": -15.911557437802605
+    },
+    {
+      "id": "DF-LOCAL-riacho-fundo-ii",
+      "nome": "Riacho Fundo II",
+      "longitude": -48.04268843241873,
+      "latitude": -15.904254044762146
+    },
+    {
+      "id": "DF-LOCAL-riacho-fundo",
+      "nome": "Riacho Fundo",
+      "longitude": -48.016724249984094,
+      "latitude": -15.884743241948993
+    },
+    {
+      "id": "DF-LOCAL-nucleo-bandeirante",
+      "nome": "Núcleo Bandeirante",
+      "longitude": -47.96920828758214,
+      "latitude": -15.872260582842635
+    },
+    {
+      "id": "DF-LOCAL-park-way",
+      "nome": "Park Way",
+      "longitude": -47.95305562179093,
+      "latitude": -15.912537607148556
+    },
+    {
+      "id": "DF-LOCAL-guara",
+      "nome": "Guará",
+      "longitude": -47.98132010139895,
+      "latitude": -15.825056386991557
+    },
+    {
+      "id": "DF-LOCAL-candangolandia",
+      "nome": "Candangolândia",
+      "longitude": -47.95070641321798,
+      "latitude": -15.85190641705188
+    },
+    {
+      "id": "DF-LOCAL-sia",
+      "nome": "SIA",
+      "longitude": -47.95856982497033,
+      "latitude": -15.80924050976023
+    },
+    {
+      "id": "DF-LOCAL-cruzeiro",
+      "nome": "Cruzeiro",
+      "longitude": -47.93845009859106,
+      "latitude": -15.791476389659694
+    },
+    {
+      "id": "DF-LOCAL-sudoeste-octogonal",
+      "nome": "Sudoeste/Octogonal",
+      "longitude": -47.926299982401225,
+      "latitude": -15.80069492274822
+    },
+    {
+      "id": "DF-LOCAL-plano-piloto",
+      "nome": "Plano Piloto",
+      "longitude": -47.88308372014908,
+      "latitude": -15.79341867379717
+    },
+    {
+      "id": "DF-LOCAL-varjao",
+      "nome": "Varjão",
+      "longitude": -47.87784587860188,
+      "latitude": -15.710221807463013
+    },
+    {
+      "id": "DF-LOCAL-lago-norte",
+      "nome": "Lago Norte",
+      "longitude": -47.85619277646927,
+      "latitude": -15.737757516976176
+    },
+    {
+      "id": "DF-LOCAL-lago-sul",
+      "nome": "Lago Sul",
+      "longitude": -47.861773772964916,
+      "latitude": -15.856831897490265
+    },
+    {
+      "id": "DF-LOCAL-paranoa",
+      "nome": "Paranoá",
+      "longitude": -47.77926021220387,
+      "latitude": -15.770547133762038
+    },
+    {
+      "id": "DF-LOCAL-itapoa",
+      "nome": "Itapoã",
+      "longitude": -47.770376149294776,
+      "latitude": -15.749565694759706
+    },
+    {
+      "id": "DF-LOCAL-jardim-botanico",
+      "nome": "Jardim Botânico",
+      "longitude": -47.79629062331128,
+      "latitude": -15.84773608740873
+    },
+    {
+      "id": "DF-LOCAL-sao-sebastiao",
+      "nome": "São Sebastião",
+      "longitude": -47.76685654502402,
+      "latitude": -15.907329256937917
+    },
+    {
+      "id": "DF-LOCAL-gama",
+      "nome": "Gama",
+      "longitude": -48.0628971925567,
+      "latitude": -16.01419675844084
+    },
+    {
+      "id": "DF-LOCAL-santa-maria",
+      "nome": "Santa Maria",
+      "longitude": -48.01086339795042,
+      "latitude": -16.020803138594303
+    },
+    {
+      "id": "DF-LOCAL-sobradinho",
+      "nome": "Sobradinho",
+      "longitude": -47.79278380934864,
+      "latitude": -15.647975819939559
+    },
+    {
+      "id": "DF-LOCAL-sobradinho-ii",
+      "nome": "Sobradinho II",
+      "longitude": -47.823931671071485,
+      "latitude": -15.646238365045003
+    },
+    {
+      "id": "DF-LOCAL-planaltina",
+      "nome": "Planaltina",
+      "longitude": -47.65291739390958,
+      "latitude": -15.618933422445274
+    },
+    {
+      "id": "DF-LOCAL-scia-estrutural",
+      "nome": "SCIA/Estrutural",
+      "longitude": -47.983587784179896,
+      "latitude": -15.785532422652919
+    }
+  ]
+}

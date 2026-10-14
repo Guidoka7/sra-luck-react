@@ -333,3 +333,26 @@
  .mk-geo-city-wave,.mk-geo-uf-only-wave{animation:none!important;opacity:0!important}
  .mk-geo-city-point,.mk-geo-uf-only{transition:none!important}
 }
+
+/* Localização legível: pontos estáveis e ranking com nomes e contagens. */
+.mk-locality-state-select{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;color:#855668}
+.mk-locality-state-select select{max-width:210px;padding:8px;border:1px solid #e7d6dc;border-radius:8px;background:#fff;color:#714354;font:inherit}
+.mk-locality-map{margin:0 0 16px;padding:12px;border:1px solid #e7d6dc;border-radius:12px;background:#fcf9fa}
+.mk-locality-map>div{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#714354}
+.mk-locality-map>div span,.mk-locality-map>small{font-size:10px;color:#697185;line-height:1.5}
+.mk-locality-map svg{display:block;width:100%;max-height:260px;margin:8px 0}
+.mk-locality-outline{fill:#eee4e6;stroke:#c5a5b1;stroke-width:1}
+.mk-locality-map g{cursor:pointer;outline:none}
+.mk-locality-map line{stroke:#855668;stroke-width:1}
+.mk-locality-anchor{fill:#714354}
+.mk-locality-number{fill:#fff;stroke:#855668;stroke-width:1.5}
+.mk-locality-map text{font-size:10px;font-weight:800;fill:#714354;pointer-events:none}
+.mk-locality-map g.selected .mk-locality-number,.mk-locality-map g:hover .mk-locality-number,.mk-locality-map g:focus .mk-locality-number{fill:#714354;stroke:#714354;stroke-width:3}
+.mk-locality-map g.selected text,.mk-locality-map g:hover text,.mk-locality-map g:focus text{fill:#fff}
+.mk-geo-city-core{filter:none!important;stroke:#fff;stroke-width:1.3}
+.mk-state-city-symbol{font-variant-numeric:tabular-nums;font-weight:800}
+.mk-geo-state-count{cursor:pointer;outline:none}
+.mk-geo-state-count rect{fill:#714354;stroke:#fff;stroke-width:1.2}
+.mk-geo-state-count text{fill:#fff;font-size:10px;font-weight:800;pointer-events:none}
+.mk-geo-state-count:hover rect,.mk-geo-state-count:focus rect{fill:#422839;stroke:#d9b48a;stroke-width:2}
+.mk-locality-missing{margin:0 22px 12px;padding:10px;border-radius:8px;background:#faf0df;color:#705431;font-size:11px;line-height:1.5}
