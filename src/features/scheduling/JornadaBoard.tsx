@@ -177,7 +177,7 @@ export function JornadaBoard({ dados, etapa, selecionadoId, onAbrirCliente, onAc
                     </button>)}
                   </motion.div>}
                 </AnimatePresence>
-              </div>
+              </div>}
             </header>
 
             {itens.length === 0 && <div className="ag-coluna-vazia">{termo || quem !== "todos" || (e.id === "preEligibility" && filtroParcelas !== "todas") ? "Nenhuma cliente neste filtro." : "Nenhuma cliente nesta etapa."}</div>}
