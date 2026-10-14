@@ -97,7 +97,7 @@ describe("renegociação inicia um novo contrato sem somar parcelas antigas",()=
   expect(block).not.toContain('<Info label="Valor da parcela"');
   expect(block).toContain("Parcelamento atualizado");
   expect(code).toContain("gerarOuAjustarParcelas(quantidadeNova)");
-  expect(code).toContain("Novo contrato (total de parcelas)");
+  expect(code).toContain("Parcelas do contrato (total)");
  });
  it("RPC antiga soma, mas a API recusa essa entrada e nunca repassa nova soma",()=>{
   const sqlSource=fs.readFileSync(path.join(process.cwd(),"supabase/migration_146_plano_primeira_parcela_em_aberto.sql"),"utf8");

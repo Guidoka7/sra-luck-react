@@ -85,7 +85,7 @@ export async function clubeClienteApi(path: string, request: Request, db: Db, cl
       db.from("clube_beneficios_cliente").select("*").eq("cliente_id", clienteId),
       db.from("indicacoes_clientes").select("*").eq("indicador_cliente_id", clienteId).order("created_at", { ascending: false }),
       db.from("clube_config").select("*").eq("id", 1).maybeSingle(),
-      db.from("boletos").select("numero_parcela,status,data_vencimento").eq("cliente_id", clienteId),
+      db.from("boletos").select("numero_parcela,status,data_vencimento,ciclos_parcelamento!inner(ativo)").eq("ciclos_parcelamento.ativo",true).eq("cliente_id", clienteId),
       db.from("clube_resgates").select("id,pontos,status,created_at,clube_recompensas(titulo)").eq("cliente_id", clienteId).order("created_at", { ascending: false }).limit(30),
       db.from("clube_campanhas").select("id,chave,tipo,titulo,descricao,recompensa_texto,ativo,ordem,created_at").eq("ativo", true).is("excluido_em", null).order("ordem").order("created_at"),
     ]);

@@ -427,7 +427,7 @@ export async function prepararLote(ctx: Contexto, origem: "manual" | "rotina" = 
   // Mesma regra de elegibilidade da rotina automática (boletoPodeReceberCobrancaAutomatica):
   // só parcela "nao_pago", não suspensa, de cliente ativa com contrato válido.
   const { data: boletos, error: erroBoletos } = await ctx.db.from("boletos")
-    .select("id,cliente_id,valor,data_vencimento,status,suspensa,numero_parcela,total_parcelas,clientes(status_contrato,ativo)")
+    .select("id,cliente_id,valor,data_vencimento,status,suspensa,numero_parcela,total_parcelas,clientes(status_contrato,ativo),ciclos_parcelamento!inner(ativo)").eq("ciclos_parcelamento.ativo",true)
     .lte("data_vencimento", adicionarDiasCivil(hoje, 1)).eq("status", "nao_pago");
   if (erroBoletos) return falha(502, "parcelas_indisponiveis", "Não foi possível ler as parcelas agora.");
   const todos = (boletos ?? []) as BoletoComCliente[];
@@ -574,7 +574,7 @@ async function enviarItem(ctx: Contexto, item: ItemLinha, config: ConfigCentral,
   const marcar = (patch: Record<string, unknown>) => ctx.db.from("notificacao_lote_itens").update({ ...patch, processado_em: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", item.id);
 
   // Parcelas mudaram desde a preparação (paga ou comprovante enviado): a mensagem já não é verdadeira.
-  const { data: atuais } = await ctx.db.from("boletos").select("id,cliente_id,status,suspensa,clientes(status_contrato,ativo)").in("id", item.parcelas.map((p) => p.boletoId));
+  const { data: atuais } = await ctx.db.from("boletos").select("id,cliente_id,status,suspensa,clientes(status_contrato,ativo),ciclos_parcelamento!inner(ativo)").eq("ciclos_parcelamento.ativo",true).in("id", item.parcelas.map((p) => p.boletoId));
   const abertas = ((atuais ?? []) as BoletoComCliente[]).filter(boletoPodeReceberCobrancaAutomatica);
   if (abertas.length !== item.parcelas.length) { await marcar({ status: "SKIPPED_RULE", motivo: "parcelas_mudaram_antes_do_envio" }); return "ignoradas"; }
 
