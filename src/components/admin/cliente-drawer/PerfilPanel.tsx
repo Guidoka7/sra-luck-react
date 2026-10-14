@@ -1,3 +1,5 @@
+import { SeletorVenda } from "./SeletorVenda";
+import { BANCOS_PERFIL, unirOpcoesVenda, type OpcoesVenda } from "@/lib/opcoesVenda";
 import { useEffect, useState, type ReactNode } from "react";
 import { BuscaSelecaoLocal } from "./BuscaSelecaoLocal";
 import { useRegrasApp } from "@/lib/regrasOperacionais";
@@ -31,6 +33,18 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
   const [editando, setEditando] = useState<Record<Secao, boolean>>({ personal: criando, procedure: criando, sale: criando, notes: criando });
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
   const [historicoAberto, setHistoricoAberto] = useState(false);
+  const [opcoesVenda,setOpcoesVenda] = useState<OpcoesVenda>({bancos:BANCOS_PERFIL,vendedoras:[],origens:[]});
+  const [erroOpcoes,setErroOpcoes] = useState("");
+  const [recarregarOpcoes,setRecarregarOpcoes] = useState(0);
+  useEffect(()=>{
+    const controller=new AbortController();setErroOpcoes("");
+    fetch("/api/admin/clientes/opcoes-venda",{signal:controller.signal,cache:"no-store"}).then(async r=>{
+      const d=await r.json();if(!r.ok)throw new Error(d.erro??"Não foi possível carregar as opções do CRM.");
+      if(!d.crmAtualizadoEm)setErroOpcoes("Catálogo do CRM ainda não disponível. Você pode digitar ou adicionar opções locais.");
+      setOpcoesVenda({bancos:unirOpcoesVenda(BANCOS_PERFIL,d.bancos??[]),vendedoras:unirOpcoesVenda(d.vendedoras??[]),origens:unirOpcoesVenda(d.origens??[])});
+    }).catch(e=>{if(!controller.signal.aborted)setErroOpcoes(e instanceof Error?e.message:"Não foi possível carregar as opções do CRM.");});
+    return ()=>controller.abort();
+  },[recarregarOpcoes]);
   const municipios = municipiosDoEstado(cad.ufOrigem);
   const opcoesCidades = cad.ufOrigem === "DF" ? LOCALIDADES_ORIGEM_DF : municipios.map(m => m.nome);
   const cidadeExibida = cad.ufOrigem === "DF" ? (cad.regiaoOrigem || cad.cidadeOrigem) : cad.cidadeOrigem;
@@ -42,13 +56,13 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
   const acessoComDadosInvalidos = cad.acessoLiberado && !requisitos.canRelease;
 
   function editar(s: Secao) {
-    setSnapshot((a) => ({ ...a, nome: cad.nome, cpf: cad.cpf, nascimento: cad.nascimento, telefone: cad.telefone ?? "", email: cad.email ?? "", procedimento: cad.procedimento ?? "", carta: cad.carta, consultora: cad.consultora, ufOrigem: cad.ufOrigem, cidadeOrigem: cad.cidadeOrigem, municipioIbge: cad.municipioIbge, regiaoOrigem: cad.regiaoOrigem, modalidadeVenda: cad.modalidadeVenda, observacoes: cad.observacoes ?? "" }));
+    setSnapshot((a) => ({ ...a, nome: cad.nome, cpf: cad.cpf, nascimento: cad.nascimento, telefone: cad.telefone ?? "", email: cad.email ?? "", procedimento: cad.procedimento ?? "", carta: cad.carta, consultora: cad.consultora, banco: cad.banco, origemVenda: cad.origemVenda, ufOrigem: cad.ufOrigem, cidadeOrigem: cad.cidadeOrigem, municipioIbge: cad.municipioIbge, regiaoOrigem: cad.regiaoOrigem, modalidadeVenda: cad.modalidadeVenda, observacoes: cad.observacoes ?? "" }));
     setEditando((e) => ({ ...e, [s]: true }));
   }
   function cancelar(s: Secao) {
     if (s === "personal") { cad.setNome(snapshot.nome ?? cad.nome); cad.setCpf(snapshot.cpf ?? cad.cpf); cad.setNascimento(snapshot.nascimento ?? cad.nascimento); cad.setTelefone(snapshot.telefone ?? ""); cad.setEmail(snapshot.email ?? ""); }
     if (s === "procedure") { cad.setProcedimento(snapshot.procedimento ?? ""); if (snapshot.carta != null) cad.atualizarCarta(snapshot.carta); }
-    if (s === "sale") { cad.setConsultora(snapshot.consultora ?? ""); cad.setUfOrigem(snapshot.ufOrigem ?? ""); cad.setCidadeOrigem(snapshot.cidadeOrigem ?? ""); cad.setMunicipioIbge(snapshot.municipioIbge ?? ""); cad.setRegiaoOrigem(snapshot.regiaoOrigem ?? ""); cad.setModalidadeVenda(snapshot.modalidadeVenda ?? ""); }
+    if (s === "sale") { cad.setConsultora(snapshot.consultora ?? ""); cad.setBanco(snapshot.banco ?? ""); cad.setOrigemVenda(snapshot.origemVenda ?? ""); cad.setUfOrigem(snapshot.ufOrigem ?? ""); cad.setCidadeOrigem(snapshot.cidadeOrigem ?? ""); cad.setMunicipioIbge(snapshot.municipioIbge ?? ""); cad.setRegiaoOrigem(snapshot.regiaoOrigem ?? ""); cad.setModalidadeVenda(snapshot.modalidadeVenda ?? ""); }
     if (s === "notes") cad.setObservacoes(snapshot.observacoes ?? "");
     setEditando((e) => ({ ...e, [s]: false }));
   }
@@ -135,9 +149,9 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
       {head("sale", "Informações da venda", "tag")}
       <div className={styles.cardBody}>
         {editando.sale ? <div className={styles.formGrid}>
-          <Field label="Vendedora" id="perfil-vend"><input id="perfil-vend" className={styles.input} value={cad.consultora} onChange={(e) => cad.setConsultora(e.target.value)} /></Field>
-          <Field label="Campanha / Origem"><div className={styles.modalValue}>{cad.cliente?.origem_venda || cad.preCadastro?.origem_venda || "—"}</div></Field>
-          <Field label="Banco"><div className={styles.modalValue}>{cad.cliente?.banco || "—"}</div></Field>
+          <Field label="Vendedora" id="perfil-vend"><SeletorVenda id="perfil-vend" value={cad.consultora} options={opcoesVenda.vendedoras} onChange={cad.setConsultora} adicionar="vendedora" onAdicionada={nome=>setOpcoesVenda(o=>({...o,vendedoras:unirOpcoesVenda(o.vendedoras,[nome])}))}/></Field>
+          <Field label="Campanha / Origem" id="perfil-origem"><SeletorVenda id="perfil-origem" value={cad.origemVenda} options={opcoesVenda.origens} onChange={cad.setOrigemVenda}/></Field>
+          <Field label="Banco" id="perfil-banco"><SeletorVenda id="perfil-banco" value={cad.banco} options={opcoesVenda.bancos} onChange={cad.setBanco} adicionar="banco" onAdicionada={nome=>setOpcoesVenda(o=>({...o,bancos:unirOpcoesVenda(o.bancos,[nome])}))}/></Field>
 
           <Field label="UF de origem" id="perfil-uf">
             <select id="perfil-uf" className={styles.input} value={cad.ufOrigem} onChange={(e) => {
@@ -188,10 +202,11 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
           <Info label="UF / Cidade" value={[cad.cidadeOrigem,cad.ufOrigem].filter(Boolean).join(" / ")} />
           <Info label="Região / Localidade" value={cad.regiaoOrigem} />
           <Info label="Atendimento" value={cad.modalidadeVenda === "online" ? "Online" : cad.modalidadeVenda === "presencial" ? "Presencial" : ""} />
-          <Info label="Campanha / Origem" value={cad.cliente?.origem_venda ?? cad.preCadastro?.origem_venda ?? ""} />
-          <div><span className={styles.label}>Banco</span><div className={`${styles.value} ${styles.inline}`}><DrawerIcon name="bank" className={styles.bank} aria-hidden="true" />{cad.cliente?.banco || "—"}</div></div>
+          <Info label="Campanha / Origem" value={cad.origemVenda} />
+          <div><span className={styles.label}>Banco</span><div className={`${styles.value} ${styles.inline}`}><DrawerIcon name="bank" className={styles.bank} aria-hidden="true" />{cad.banco || "—"}</div></div>
         </div>}
-        <p className={styles.readOnlyNote}>{cad.preCadastro ? "Dados carregados do RD Station. Ajustes feitos aqui ficam somente na Sra. Luck." : "Campanha vem do CRM, banco do Financeiro e localização da informação declarada no Perfil. A modalidade pode ser sincronizada do campo Tipo de Agendamento do RD."}</p>
+        {erroOpcoes&&<p role="alert" className={styles.readOnlyNote}>{erroOpcoes} <button type="button" className={styles.linkBtn} onClick={()=>setRecarregarOpcoes(n=>n+1)}>Tentar novamente</button></p>}
+        <p className={styles.readOnlyNote}>{cad.preCadastro ? "Dados carregados do RD Station. Ajustes feitos aqui ficam somente na Sra. Luck." : "Vendedoras, campanhas e origens usam as opções do CRM. Banco, origem e vendedora podem ser ajustados neste perfil e salvos na Sra. Luck. A modalidade pode ser sincronizada do campo Tipo de Agendamento do RD."}</p>
       </div>
     </article>}
 
