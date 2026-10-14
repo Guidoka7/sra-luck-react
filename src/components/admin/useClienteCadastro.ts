@@ -76,7 +76,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   const [parcela, setParcela] = useState(preCadastro?.valor_parcela ? moedaNumero(Number(preCadastro.valor_parcela)) : "");
   const [parcelaManual, setParcelaManual] = useState(false);
   const [vencimento, setVencimento] = useState("");
-  const [planoOriginal,setPlanoOriginal]=useState<{carta:number;inicio:string;quantidade:number;valorParcela:number}|null>(null);
+  const [planoOriginal,setPlanoOriginal]=useState<{carta:number;inicio:string;quantidade:number;valorParcela:number;faixas?:{quantidade:number;valorMinimo:number;valorMaximo:number}[]}|null>(null);
   const [boletosHistoricos,setBoletosHistoricos]=useState<Boleto[]>([]);
   const [cicloFinanceiro,setCicloFinanceiro]=useState<{credito_anterior:number;total_bruto:number;versao:number;resultado?:{faixasConfiguradas?:{quantidade:number;valor:number|null}[];faixas?:{quantidade:number;primeira:number;ultima:number;valorMinimo:number;valorMaximo:number}[]}}|null>(null);
   const [boletos, setBoletos] = useState<Boleto[]>([]);
