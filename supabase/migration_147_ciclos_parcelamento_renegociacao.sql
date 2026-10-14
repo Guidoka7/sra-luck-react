@@ -81,6 +81,20 @@ execute function public.atribuir_ciclo_boleto_na_criacao();
 alter table public.boletos drop constraint if exists boletos_ciclo_obrigatorio_chk;
 alter table public.boletos add constraint boletos_ciclo_obrigatorio_chk
  check(ciclo_parcelamento_id is not null) not valid;
+-- Impede geração de ciclos com versões repetidas e reduz riscos
+-- de quebra de histórico no primeiro deploy.
+do $
+begin
+ if exists(select 1 from public.boletos b where b.ciclo_parcelamento_id is null) then
+   raise exception 'Backfill financeiro incompleto: boletos sem ciclo';
+ end if;
+ if exists(
+  select 1 from public.boletos b join public.ciclos_parcelamento cp on cp.id=b.ciclo_parcelamento_id
+  where cp.cliente_id is distinct from b.cliente_id
+ ) then
+   raise exception 'Integridade de cliente/ciclo violada';
+ end if;
+end $;
 -- Sem permissão de executar renegociação no navegador.
 revoke all on public.ciclos_parcelamento from anon,authenticated;
 grant select on public.ciclos_parcelamento to service_role;
@@ -91,6 +105,8 @@ returns trigger language plpgsql set search_path=public as $$
 begin
  if exists(select 1 from public.ciclos_parcelamento cp where cp.id=old.ciclo_parcelamento_id and not cp.ativo) then
    if tg_op='DELETE' then raise exception 'Não é possível excluir parcelas do contrato histórico'; end if;
+   -- Triggers legados podem atualizar updated_at mesmo em operações que
+   -- não alteram os campos financeiros; a versão histórica é imutável.
    if to_jsonb(new) is distinct from to_jsonb(old) then
      raise exception 'Parcela do contrato anterior é imutável; faça conciliação em lançamento separado';
    end if;
