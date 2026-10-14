@@ -25,7 +25,7 @@ export function QuantidadeParcelasField({ id, value, onChange }: {
       aria-invalid={!valido} aria-describedby={`${id}-ajuda`}
       onChange={event => onChange(Number(event.target.value))} />}
     {custom && <small id={`${id}-ajuda`} className={styles.muted} role={valido ? undefined : "alert"}>
-      {valido ? "Escolha de 1 a 240 parcelas. Confira a taxa administrativa da exceção." : "Informe um número inteiro de 1 a 240 parcelas."}
+      {valido ? "Escolha de 1 a 240 parcelas." : "Informe um número inteiro de 1 a 240 parcelas."}
     </small>}
   </>;
 }
