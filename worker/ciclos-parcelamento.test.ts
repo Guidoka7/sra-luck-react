@@ -26,6 +26,7 @@ describe("Renegociação versionada 1/N — modelo e proteção de histórico",(
  });
  it("valor da parcela enviado é final, já abatido, sem segundo desconto",()=>{
   expect(sql).toContain("valor_parcela_ja_abatido");
+  expect(sql).toContain("fr.status_validacao='validado'");
   expect(sql).toContain("round(p_valor_parcela,2)");
   expect(sql).not.toContain("p_valor_parcela-v_pago");
   expect(sql).not.toContain("p_valor_parcela - v_pago");
@@ -40,8 +41,7 @@ describe("Renegociação versionada 1/N — modelo e proteção de histórico",(
   expect(api).toContain("chaveIdempotencia");
  });
  it("não muda status ou vencimento dos boletos originais",()=>{
-  expect(sql).toContain("or new.valor is distinct from old.valor");
-  expect(sql).toContain("or new.data_vencimento is distinct from old.data_vencimento");
+  expect(sql).toContain("to_jsonb(new) is distinct from to_jsonb(old)");
   expect(sql).toContain("trg_atribuir_ciclo_boleto_na_criacao");
   expect(sql).toContain("uniq_boleto_cliente_ciclo_numero");
  });
