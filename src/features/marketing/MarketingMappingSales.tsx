@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, useRef } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, ArrowUpRight, Check, CircleHelp, Crosshair, DatabaseZap, FileText, CalendarDays, ChevronLeft, ChevronRight, Globe2, Layers3, MapPin, MousePointer2, RefreshCw, RotateCcw, ShieldCheck, X, Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
 import { MarketingSectionNav } from "./MarketingSectionNav";
+import { MarketingBrand } from "./MarketingBrand";
 import { MarketingStateModal } from "./MarketingStateModal";
 import { MarketingClientsReport } from "./MarketingClientsReport";
 import { MarketingTerritorialWorkspace } from "./MarketingTerritorialWorkspace";
@@ -140,7 +141,7 @@ export default function MarketingMappingSales(){
  function openReport(){setModalUf(null);setReport(true);}
  function chooseLayer(next:TerritorialLayer){setLayer(next);setCity(null);setModalUf(null);setReport(false);setOrigin("");}
  return <main className={`mk mk-v2 mk-geo-page ${focus?"mk-geo-focus-active":""}`}><div className="mk-shell">
-   <header className="mk-compact-nav"><div className="mk-brand"><span className="mk-brand-crest">S.</span><span><b>SRA. LUCK</b><small>MARKETING · INTELIGÊNCIA</small></span></div><span className="mk-compact-nav-middle">Inteligência territorial</span><div className="mk-compact-nav-actions"><a href="/admin/visao-geral"><ArrowLeft size={15}/> Painel</a></div></header>
+   <header className="mk-compact-nav"><MarketingBrand /><span className="mk-compact-nav-middle">Inteligência territorial</span><div className="mk-compact-nav-actions"><a href="/admin/visao-geral"><ArrowLeft size={15}/> Painel</a></div></header>
    <MarketingSectionNav active="vendas"/>
    <motion.header className="mk-geo-head" initial={reduce?false:{opacity:0,y:14}} animate={{opacity:1,y:0}} transition={{duration:.5}}>
       <div><span className="mk-kicker"><Globe2 size={13}/> INTELIGÊNCIA GEOGRÁFICA · BRASIL</span><h1>Onde as clientes <span>estão.</span></h1><p>Explore a origem das clientes e dos contratos por município, com contagens separadas e verificáveis.</p></div>
