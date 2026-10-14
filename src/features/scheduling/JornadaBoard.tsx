@@ -1,10 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Info, Search } from "lucide-react";
+import { AlertTriangle, ChevronDown, Info, Search, SlidersHorizontal } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
 import { ETAPAS, ROTULO_RESPONSAVEL, bloqueios, contextoDe, situacao, type AcaoJornada, type Responsavel } from "./jornada";
 import type { CartaoCliente, EstagioCentral, VisaoGeralResponse } from "./types";
 
 type Ordem = "urgencia" | "nomeAsc" | "nomeDesc";
 type FiltroQuem = "todos" | Responsavel;
+type FiltroParcelas = "ate6" | "todas" | "elegiveis" | "7mais" | `${number}`;
+
+export function filtrarPorParcelasFaltantes(cliente: Pick<CartaoCliente, "parcelasFaltantes">, filtro: FiltroParcelas) {
+  const faltam = cliente.parcelasFaltantes;
+  if (!Number.isInteger(faltam) || faltam < 0) return filtro === "todas";
+  if (filtro === "todas") return true;
+  if (filtro === "ate6") return faltam <= 6;
+  if (filtro === "elegiveis") return faltam === 0;
+  if (filtro === "7mais") return faltam >= 7;
+  return faltam === Number(filtro);
+}
+
 
 /**
  * Jornada V46 em quadro (estilo funil de CRM): as 5 etapas lado a lado, cada
@@ -22,6 +35,10 @@ export function JornadaBoard({ dados, etapa, selecionadoId, onAbrirCliente, onAc
   const [busca, setBusca] = useState("");
   const [ordem, setOrdem] = useState<Ordem>("urgencia");
   const [quem, setQuem] = useState<FiltroQuem>("todos");
+  const [filtroParcelas, setFiltroParcelas] = useState<FiltroParcelas>("ate6");
+  const [menuParcelasAberto, setMenuParcelasAberto] = useState(false);
+  const menuParcelasRef = useRef<HTMLDivElement>(null);
+  const botaoParcelasRef = useRef<HTMLButtonElement>(null);
   const hoje = dados.hoje;
   const ctx = useMemo(() => contextoDe(dados), [dados]);
   const alertas = useMemo(() => bloqueios(dados), [dados]);
@@ -32,19 +49,51 @@ export function JornadaBoard({ dados, etapa, selecionadoId, onAbrirCliente, onAc
     if (etapa) colunasRef.current[etapa]?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
   }, [etapa]);
 
+  // Fecha o menu compacto ao clicar fora; não interfere nas outras etapas.
+  useEffect(() => {
+    if (!menuParcelasAberto) return;
+    const fechar = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menuParcelasRef.current?.contains(event.target)) setMenuParcelasAberto(false);
+    };
+    document.addEventListener("pointerdown", fechar);
+    return () => document.removeEventListener("pointerdown", fechar);
+  }, [menuParcelasAberto]);
+
   const termo = busca.trim().toLocaleLowerCase("pt-BR");
+  const contagensParcelas = useMemo(() => {
+    const fila = dados.filas.preEligibility;
+    return {
+      todas: fila.length,
+      ate6: fila.filter((c) => filtrarPorParcelasFaltantes(c, "ate6")).length,
+      elegiveis: fila.filter((c) => filtrarPorParcelasFaltantes(c, "elegiveis")).length,
+      mais7: fila.filter((c) => filtrarPorParcelasFaltantes(c, "7mais")).length,
+      exatas: Array.from({ length: 6 }, (_, i) => fila.filter((c) => filtrarPorParcelasFaltantes(c, `${i + 1}`)).length),
+    };
+  }, [dados.filas.preEligibility]);
+  const opcoesParcelas = useMemo((): Array<{ id: FiltroParcelas; label: string; total: number }> => [
+    { id: "ate6", label: "Até 6 parcelas", total: contagensParcelas.ate6 },
+    { id: "elegiveis", label: "Já elegíveis", total: contagensParcelas.elegiveis },
+    ...contagensParcelas.exatas.map((total, i) => ({ id: String(i + 1) as FiltroParcelas, label: i === 0 ? "Falta 1 parcela" : `Faltam ${i + 1} parcelas`, total })),
+    { id: "7mais", label: "7 ou mais", total: contagensParcelas.mais7 },
+    { id: "todas", label: "Todas", total: contagensParcelas.todas },
+  ], [contagensParcelas]);
+  const filtroAtual = opcoesParcelas.find((opcao) => opcao.id === filtroParcelas)?.label ?? "Até 6 parcelas";
+
   const colunas = useMemo(() => ETAPAS.map((e) => {
     const todos = dados.filas[e.id]
+      .filter((c) => e.id !== "preEligibility" || filtrarPorParcelasFaltantes(c, filtroParcelas))
       .filter((c) => !termo || `${c.nome} ${c.cpf ?? ""} ${(c.cpf ?? "").replace(/\D/g, "")} ${c.procedimento ?? ""}`.toLocaleLowerCase("pt-BR").includes(termo))
       .map((c) => ({ c, s: situacao(c, e.id, hoje, ctx) }));
     const itens = todos.filter((x) => quem === "todos" || x.s.responsavel === quem);
     if (ordem === "nomeAsc") itens.sort((a, b) => a.c.nome.localeCompare(b.c.nome, "pt-BR"));
     else if (ordem === "nomeDesc") itens.sort((a, b) => b.c.nome.localeCompare(a.c.nome, "pt-BR"));
-    else itens.sort((a, b) => a.s.urgencia - b.s.urgencia || a.c.nome.localeCompare(b.c.nome, "pt-BR"));
+    else itens.sort((a, b) => e.id === "preEligibility"
+      ? a.c.parcelasFaltantes - b.c.parcelasFaltantes || a.c.nome.localeCompare(b.c.nome, "pt-BR")
+      : a.s.urgencia - b.s.urgencia || a.c.nome.localeCompare(b.c.nome, "pt-BR"));
     const por = { equipe: 0, cliente: 0, sistema: 0 };
     for (const x of todos) por[x.s.responsavel]++;
     return { etapa: e, total: todos.length, por, itens };
-  }), [dados, termo, quem, ordem, hoje, ctx]);
+  }), [dados, termo, quem, ordem, hoje, ctx, filtroParcelas]);
 
   const totais = useMemo(() => {
     const t = { todos: 0, equipe: 0, cliente: 0, sistema: 0 };
@@ -85,7 +134,7 @@ export function JornadaBoard({ dados, etapa, selecionadoId, onAbrirCliente, onAc
           const acoes = itens.filter((x) => x.s.responsavel === "equipe");
           const espera = itens.filter((x) => x.s.responsavel !== "equipe");
           return <section key={e.id} ref={(el) => { colunasRef.current[e.id] = el; }}
-            className={`ag-coluna${etapa === e.id ? " is-destaque" : ""}`} aria-labelledby={`ag-col-${e.id}`}>
+            className={`ag-coluna${etapa === e.id ? " is-destaque" : ""}${e.id === "preEligibility" ? " is-parcelas" : ""}`} aria-labelledby={`ag-col-${e.id}`}>
             <header className="ag-coluna-head">
               <div className="ag-coluna-titulo">
                 <span className="ag-coluna-num" aria-hidden="true">{e.numero}</span>
@@ -98,9 +147,40 @@ export function JornadaBoard({ dados, etapa, selecionadoId, onAbrirCliente, onAc
               <div className="ag-coluna-barra" role="img" aria-label={`${por.equipe} com a equipe, ${por.cliente} com a cliente, ${por.sistema} automático`}>
                 {total > 0 && (["equipe", "cliente", "sistema"] as Responsavel[]).map((r) => por[r] > 0 && <span key={r} className={`is-${r}`} style={{ flexGrow: por[r] }} />)}
               </div>
+              {e.id === "preEligibility" && <div className="ag-parcelas-controle" ref={menuParcelasRef} onKeyDown={(event) => {
+                if (event.key === "Escape" && menuParcelasAberto) {
+                  event.preventDefault(); event.stopPropagation();
+                  setMenuParcelasAberto(false);
+                  botaoParcelasRef.current?.focus();
+                }
+              }}>
+                <button type="button" ref={botaoParcelasRef} className="ag-parcelas-botao"
+                  aria-label={`Filtrar Pagando parcelas: ${filtroAtual}`}
+                  aria-expanded={menuParcelasAberto} aria-controls="ag-parcelas-opcoes"
+                  onClick={() => setMenuParcelasAberto((aberto) => !aberto)}>
+                  <SlidersHorizontal size={12} aria-hidden="true" />
+                  <span>{filtroAtual}</span>
+                  <ChevronDown size={12} aria-hidden="true" />
+                </button>
+                <AnimatePresence initial={false}>
+                  {menuParcelasAberto && <motion.div id="ag-parcelas-opcoes" className="ag-parcelas-menu"
+                    role="group" aria-label="Filtrar por quantidade de parcelas faltantes"
+                    initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.12 }}>
+                    {opcoesParcelas.map((opcao) => <button key={opcao.id} type="button" className="ag-parcelas-opcao"
+                      aria-pressed={filtroParcelas === opcao.id}
+                      onClick={() => {
+                        setFiltroParcelas(opcao.id); setMenuParcelasAberto(false);
+                        botaoParcelasRef.current?.focus();
+                      }}>
+                      <span>{opcao.label}</span><small>{opcao.total}</small>
+                    </button>)}
+                  </motion.div>}
+                </AnimatePresence>
+              </div>
             </header>
 
-            {itens.length === 0 && <div className="ag-coluna-vazia">{termo || quem !== "todos" ? "Nenhuma cliente neste filtro." : "Nenhuma cliente nesta etapa."}</div>}
+            {itens.length === 0 && <div className="ag-coluna-vazia">{termo || quem !== "todos" || (e.id === "preEligibility" && filtroParcelas !== "todas") ? "Nenhuma cliente neste filtro." : "Nenhuma cliente nesta etapa."}</div>}
 
             {acoes.length > 0 && <div className="ag-grupo">
               <h3 className="ag-grupo-titulo">Ação da equipe<span>{acoes.length}</span></h3>

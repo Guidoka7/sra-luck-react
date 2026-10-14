@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { filtrarPorParcelasFaltantes } from "./JornadaBoard";
 import { ETAPAS, bloqueios, contarAcaoEquipe, faseLevantamento, faseLiberacao, prazoLevantamento, situacao } from "./jornada";
 import type { VisaoGeralResponse } from "./types";
 import type { CartaoCliente } from "./types";
@@ -129,5 +130,24 @@ describe("bloqueios da operação", () => {
   });
   it("sem dados de disponibilidade não inventa alerta", () => {
     expect(bloqueios({ hoje: HOJE, filas, disponibilidade: null })).toEqual([]);
+  });
+});
+
+describe("filtros de proximidade ao percentual mínimo na primeira etapa", () => {
+  it("mostra por padrão quem falta até 6, incluindo já elegíveis", () => {
+    expect([0, 1, 2, 3, 4, 5, 6, 7, 12].filter((n) => filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: n }), "ate6"))).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  });
+
+  it("filtra quantidades exatas, elegíveis, sete ou mais e todas", () => {
+    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: 2 }), "2")).toBe(true);
+    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: 3 }), "2")).toBe(false);
+    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: 0 }), "elegiveis")).toBe(true);
+    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: 7 }), "7mais")).toBe(true);
+    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: 9 }), "todas")).toBe(true);
+  });
+
+  it("não inclui dados faltantes ou inválidos nas faixas de proximidade", () => {
+    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: Number.NaN }), "ate6")).toBe(false);
+    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: -1 }), "ate6")).toBe(false);
   });
 });

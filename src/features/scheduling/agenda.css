@@ -348,3 +348,38 @@
 .v46 .ag-passos-resultado .is-ok b { color: var(--green); }
 .v46 .ag-passos-resultado .is-erro b, .v46 .ag-passos-resultado .is-erro span { color: var(--danger); }
 .v46 .ag-passos-resultado .is-pendente { color: var(--muted); }
+
+/* Um único filtro discreto dentro da primeira coluna: Pagando parcelas. */
+.ag .ag-coluna.is-parcelas { position:relative; z-index:3; overflow:visible; }
+.ag .ag-coluna.is-parcelas .ag-coluna-head { border-radius:15px 15px 0 0; }
+.ag .ag-parcelas-controle { position:relative; display:flex; justify-content:flex-end; min-width:0; }
+.ag .ag-root .ag-parcelas-botao {
+  display:inline-flex; justify-content:space-between; align-items:center; gap:5px;
+  min-height:28px; max-width:100%; padding:4px 8px;
+  border:1px solid var(--ag-line); border-radius:8px; background:var(--ag-soft);
+  color:var(--ag-muted); font-size:10.5px; font-weight:650; cursor:pointer;
+}
+.ag .ag-parcelas-botao span { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.ag .ag-parcelas-botao svg { flex:none; }
+.ag .ag-root .ag-parcelas-botao:hover, .ag .ag-root .ag-parcelas-botao[aria-expanded="true"] {
+  color:var(--ag-accent); border-color:var(--ag-accent);
+}
+.ag .ag-parcelas-menu {
+  position:absolute; z-index:20; top:calc(100% + 5px); right:0;
+  width:198px; max-width:calc(100vw - 30px); max-height:265px;
+  display:grid; gap:2px; padding:5px; overflow-y:auto;
+  border:1px solid var(--ag-line); border-radius:11px;
+  background:var(--ag-surface); box-shadow:0 12px 32px rgba(25,14,20,.2);
+  scrollbar-width:thin;
+}
+.ag .ag-root .ag-parcelas-opcao {
+  display:flex; justify-content:space-between; align-items:center; gap:8px;
+  width:100%; min-height:30px; padding:6px 9px;
+  border:0; border-radius:7px; text-align:left; background:transparent;
+  color:var(--ag-ink); font-size:11px; font-weight:600; cursor:pointer;
+}
+.ag .ag-parcelas-opcao small { color:var(--ag-muted); font-size:10px; font-variant-numeric:tabular-nums; }
+.ag .ag-root .ag-parcelas-opcao:hover, .ag .ag-root .ag-parcelas-opcao[aria-pressed="true"] {
+  background:var(--ag-hov); color:var(--ag-accent);
+}
+.ag .ag-root .ag-parcelas-opcao[aria-pressed="true"] small { color:var(--ag-accent); font-weight:700; }
