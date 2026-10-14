@@ -249,6 +249,8 @@ function DrawerConteudo(props: ClienteDrawerProps & {
   const [modal, setModal] = useState<ModalDrawer>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [statusAberto, setStatusAberto] = useState(false);
+  const [navegacaoAberta, setNavegacaoAberta] = useState(false);
+  const [origemAberta, setOrigemAberta] = useState(false);
   const [suspensao, setSuspensao] = useState(false);
   const [origemCrm, setOrigemCrm] = useState<OrigemCrmBadge | null>(null);
   const ocupadoRef = useRef<string | null>(null);
@@ -311,6 +313,15 @@ function DrawerConteudo(props: ClienteDrawerProps & {
     return () => { document.removeEventListener("pointerdown", fechar); document.removeEventListener("keydown", esc, true); };
   }, [statusAberto]);
 
+  useEffect(() => {
+    if (!navegacaoAberta) return;
+    const fechar = (event: PointerEvent) => {
+      if (event.target instanceof Element && !event.target.closest("[data-client-section-menu]")) setNavegacaoAberta(false);
+    };
+    document.addEventListener("pointerdown", fechar);
+    return () => document.removeEventListener("pointerdown", fechar);
+  }, [navegacaoAberta]);
+
   const executar = useCallback(async (chave: string, fn: () => Promise<unknown>, sucesso: string) => {
     if (ocupadoRef.current) return false;
     ocupadoRef.current = chave; setOcupado(chave);
@@ -359,6 +370,7 @@ function DrawerConteudo(props: ClienteDrawerProps & {
   }
 
   function mudarAba(nova: AbaDrawer) {
+    setNavegacaoAberta(false);
     setAba(nova);
     requestAnimationFrame(() => { if (contentRef.current) contentRef.current.scrollTop = 0; });
   }
@@ -420,22 +432,18 @@ function DrawerConteudo(props: ClienteDrawerProps & {
   const abas: Array<[AbaDrawer, string, "flow" | "user" | "finance" | "route"]> = criando
     ? [["profile", "Perfil", "user"], ["finance", "Financeiro", "finance"]]
     : [["process", "Processo", "flow"], ["profile", "Perfil", "user"], ["finance", "Financeiro", "finance"], ["journey", "Jornada", "route"]];
-  const parcelasChip = c ? (c.quitacaoStatus === "paga" ? "Contrato quitado" : `${c.parcelasPagas}/${c.totalParcelas} parcelas`) : cad.totalParcelasReal ? `${cad.pagas}/${cad.totalParcelasReal} parcelas` : null;
+  const parcelasChip = c
+    ? (c.quitacaoStatus === "paga" ? "Contrato quitado" : `${c.parcelasPagas}/${c.totalParcelas} parcelas pagas`)
+    : cad.totalParcelasReal ? `${cad.pagas}/${cad.totalParcelasReal} parcelas pagas` : "Parcelamento não informado";
+  const abaAtual = abas.find(([id]) => id === aba) ?? abas[0];
+  const procedimento = cad.procedimento || c?.procedimento || "Procedimento não informado";
+  const temOrigem = Boolean(origemCrm && (origemCrm.funil || origemCrm.etapa || origemCrm.origemCliente || origemCrm.campos?.length));
 
   return <>
     <header className={styles.header}>
       <div className={styles.clientHead}>
+        <span className={styles.clientKicker}>{criando ? (props.preCadastro ? "PRÉ-CADASTRO" : "NOVA CLIENTE") : "FICHA DA CLIENTE"}</span>
         <h2 className={styles.title} id="client-drawer-title">{criando ? cad.nome || "Nova cliente" : cad.nome || c?.nome || "Cliente"}</h2>
-        {props.preCadastro ? <div className={styles.subtitle}>
-          <span className={styles.chip}>Pré-cadastro</span>
-          <span className={styles.chip}>RD{origemCrm?.funil ? ` · ${origemCrm.funil}` : ""}{origemCrm?.etapa ? ` › ${origemCrm.etapa}` : ""}</span>
-        </div> : !criando && <div className={styles.subtitle}>
-          {origemCrm && <span className={styles.chip}>RD{origemCrm.funil ? ` · ${origemCrm.funil}` : ""}{origemCrm.etapa ? ` › ${origemCrm.etapa}` : ""}</span>}
-          <span>{cad.procedimento || c?.procedimento || "Procedimento não informado"}</span>
-          {c && estagio && <span className={styles.chip}>{statusDoDrawer(estagio, concluido)}</span>}
-          {parcelasChip && <span className={styles.chip}>{parcelasChip}</span>}
-        </div>}
-        {origemCrm && (origemCrm.origemCliente || origemCrm.campos?.length) ? <OrigemCompacta o={origemCrm.origemCliente ?? null} campos={origemCrm.campos ?? []} /> : null}
       </div>
       <div className={styles.actions}>
         {!criando && <div className={styles.statusWrap} data-client-status-control>
@@ -449,16 +457,60 @@ function DrawerConteudo(props: ClienteDrawerProps & {
       </div>
     </header>
 
-    <nav className={styles.tabs} aria-label="Seções da cliente">
-      <div className={styles.tabsShell} role="tablist" style={{ "--tabs": abas.length } as CSSProperties}>
-        {abas.map(([id, rotulo, icone]) => <button key={id} className={styles.tab} type="button" role="tab" id={`client-tab-${id}`} aria-selected={aba === id} aria-controls="client-drawer-content" disabled={criando && id !== "profile"} title={criando && id !== "profile" ? "Disponível depois do cadastro" : undefined} onClick={() => mudarAba(id)}>
-          <DrawerIcon name={icone} aria-hidden="true" />{rotulo.toLocaleUpperCase("pt-BR")}
-          {id === "finance" && !criando && (cad.boletos.length || c?.totalParcelas) ? <span className={styles.tabCount}>{cad.boletos.length || c?.totalParcelas}</span> : null}
-        </button>)}
+    <nav className={styles.sectionBar} aria-label="Seções da cliente">
+      <div className={styles.sectionPicker} data-client-section-menu onKeyDown={(e) => {
+        if (e.key === "Escape" && navegacaoAberta) { e.preventDefault(); e.stopPropagation(); setNavegacaoAberta(false); }
+      }}>
+        <button className={styles.sectionTrigger} id="client-section-title" type="button" aria-expanded={navegacaoAberta}
+          aria-controls="client-section-options" aria-haspopup="true" onClick={() => setNavegacaoAberta((v) => !v)}>
+          <DrawerIcon name={abaAtual[2]} aria-hidden="true" />
+          <span className={styles.sectionTriggerText}><small>VISUALIZANDO</small><strong>{abaAtual[1]}</strong></span>
+          <span className={styles.sectionChevron} aria-hidden="true">{navegacaoAberta ? "⌃" : "⌄"}</span>
+        </button>
+        {navegacaoAberta && <div id="client-section-options" className={styles.sectionOptions} role="group" aria-label="Selecionar seção">
+          {abas.map(([id, rotulo, icone]) => <button key={id} type="button" className={styles.sectionOption}
+            aria-current={aba === id ? "page" : undefined} disabled={criando && id !== "profile"}
+            onClick={() => mudarAba(id)}>
+            <DrawerIcon name={icone} aria-hidden="true" />
+            <span>{rotulo}</span>
+            {aba === id && <span className={styles.sectionSelected} aria-hidden="true">✓</span>}
+          </button>)}
+        </div>}
       </div>
+
+      <div className={styles.sectionContext} aria-live="polite">
+        {aba === "process" ? <>
+          <span className={styles.contextLabel}>PROCEDIMENTO</span>
+          <span className={styles.contextValue} title={procedimento}>{procedimento}</span>
+          {c && estagio && <span className={styles.contextDetail}>{statusDoDrawer(estagio, concluido)}</span>}
+        </> : aba === "finance" ? <>
+          <span className={styles.contextLabel}>PARCELAMENTO</span>
+          <span className={styles.contextValue} title={parcelasChip}>{parcelasChip}</span>
+        </> : aba === "journey" ? <>
+          <span className={styles.contextLabel}>ACOMPANHAMENTO</span>
+          <span className={styles.contextValue}>{c && estagio ? statusDoDrawer(estagio, concluido) : "Jornada da cliente"}</span>
+        </> : <>
+          <span className={styles.contextLabel}>CADASTRO</span>
+          <span className={styles.contextValue}>Dados e contatos</span>
+        </>}
+      </div>
+
+      {temOrigem && <button className={styles.crmToggle} type="button" aria-expanded={origemAberta}
+        aria-controls="client-crm-context" onClick={() => setOrigemAberta((v) => !v)}>
+        <span>Origem do RD</span><span aria-hidden="true">{origemAberta ? "⌃" : "⌄"}</span>
+      </button>}
     </nav>
 
-    <section ref={contentRef} className={styles.content} id="client-drawer-content" role="tabpanel" aria-labelledby={`client-tab-${aba}`} tabIndex={0}>
+    {temOrigem && origemAberta && <div className={styles.crmDetails} id="client-crm-context">
+      {(origemCrm?.funil || origemCrm?.etapa) && <div className={styles.crmPipeline}>
+        <span className={styles.contextLabel}>NEGOCIAÇÃO NO RD STATION</span>
+        <strong>{[origemCrm?.funil, origemCrm?.etapa].filter(Boolean).join(" · ")}</strong>
+      </div>}
+      {origemCrm && (origemCrm.origemCliente || origemCrm.campos?.length) ?
+        <OrigemCompacta o={origemCrm.origemCliente ?? null} campos={origemCrm.campos ?? []} /> : null}
+    </div>}
+
+    <section ref={contentRef} className={styles.content} id="client-drawer-content" role="region" aria-label={`Seção ${abaAtual[1]}`} tabIndex={0}>
       {aba === "process" && (c && cadastro && estagio && real
         ? <div className={`v46 ${styles.processWrap}`}>
             <ProcessoTab c={c} cad={cad} cadastro={cadastro} real={real} estagio={estagio} concluido={concluido} hoje={hoje} ocupado={ocupado} form={form}
