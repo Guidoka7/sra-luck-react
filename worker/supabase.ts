@@ -64,7 +64,11 @@ export function createServiceSupabaseClient(env: Env): SupabaseClient {
     throw new Error("Supabase do Worker não está configurado.");
   }
 
-  return createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
+  const client = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+  // Cobranças e progresso usam só o ciclo ativo. Histórico/recebimentos usam relações explícitas.
+  const from = client.from.bind(client);
+  client.from = ((relation: string) => from(relation === "boletos" ? "boletos_ativas" : relation)) as typeof client.from;
+  return client;
 }

@@ -143,10 +143,24 @@ async function salvarPlanoDoDrawer(
   const totalAnterior = Number(existentes?.[0]?.total_parcelas ?? existentes?.length ?? quantidade);
   const pagasOuConferencia = (existentes ?? []).filter(p => p.status === "pago" || p.status === "pendente_confirmacao").length;
   if (solicitouRenegociacao) {
-    // O novo contrato requer ciclos distintos, arquivo histórico e conciliação
-    // de comprovantes/recebimentos; nunca reutilizar a RPC de reajuste v2.
-    // Nenhuma escrita ocorre antes deste retorno.
-    return json({ erro: "Renegociação em novo contrato ainda não homologada. O novo plano deverá iniciar em 1/" + renegociarParaParcelas + " e preservar os pagamentos antigos no histórico. Nenhuma parcela foi alterada." }, 409);
+    const parametros = {p_cliente_id:clienteId,p_quantidade:renegociarParaParcelas,p_carta:valorContrato??clienteAtual.valor_contrato,p_taxa:taxa,p_vencimento:primeiroVencimento};
+    const {data,error}=body.previa===true
+      ?await db.rpc("previa_renegociacao_cliente",parametros)
+      :await db.rpc("renegociar_plano_financeiro_v3",{...parametros,p_idempotencia:body.idempotencia,p_assinatura:body.assinatura,p_usuario:usuario});
+    if(error)return json({erro:error.code==="PGRST202"?"A versão financeira está em atualização. Tente novamente em instantes.":String(error.message??"Não foi possível renegociar.").replace(/^P0001:\s*/i,"")},409);
+    if(body.previa===true)return json({previa:data});
+    await avisarCliente(db,clienteId,{tipo:"parcelamento_atualizado",quantidadeParcelas:renegociarParaParcelas});
+    return json({boletos:data.boletos,plano:{quantidadeParcelas:data.quantidade,valorTotal:data.saldo},renegociacao:data});
+  }
+  const {data:cicloAtual,error:erroCiclo}=await db.from("financeiro_ciclos").select("carta,taxa,quantidade").eq("cliente_id",clienteId).eq("estado","ativo").maybeSingle();
+  if(erroCiclo)return json({erro:"Não foi possível conferir o ciclo financeiro."},503);
+  if(cicloAtual){
+    const {data:primeira}=await db.from("boletos").select("valor").eq("cliente_id",clienteId).order("numero_parcela").limit(1).maybeSingle();
+    if(quantidade!==Number(cicloAtual.quantidade)||(valorContrato!==null&&Math.abs(valorContrato-Number(cicloAtual.carta))>.009)||(taxa!==null&&Math.abs(taxa-Number(cicloAtual.taxa))>.009)||(valorParcela!==null&&Math.abs(valorParcela-Number(primeira?.valor))>.009))return json({erro:"Para alterar valores de um contrato renegociado, selecione o novo parcelamento e confirme a prévia do saldo."},409);
+    if(!primeiroVencimento){const plano=await listarPlano(db,clienteId);return plano.resposta??json({boletos:plano.boletos,plano:{quantidadeParcelas:quantidade}});}
+    const {data,error}=await db.rpc("reagendar_ciclo_financeiro",{p_cliente_id:clienteId,p_vencimento:primeiroVencimento,p_usuario:usuario});
+    if(error)return json({erro:String(error.message??"Não foi possível reagendar.")},409);
+    return json(data);
   }
   if (jaTinhaPlano && quantidade !== totalAnterior && pagasOuConferencia > 0) {
     return json({ erro: "Alterar a quantidade com parcelas pagas exige criar uma nova versão do contrato. Nenhuma parcela foi alterada." }, 409);
@@ -260,12 +274,17 @@ export async function adminParcelas(request: Request, env: Env): Promise<Respons
       .eq("entidade_id", clienteId)
       .in("acao", [
         "editou_parcela", "reabriu_parcela", "excluiu_parcela", "suspendeu_parcelas", "gerou_parcelas",
-        "alterou_quantidade_parcelas", "registrou_observacao", "criou_plano_financeiro", "ajustou_plano_financeiro",
+        "alterou_quantidade_parcelas", "renegociou_plano_financeiro", "reagendou_ciclo_financeiro", "registrou_observacao", "criou_plano_financeiro", "ajustou_plano_financeiro",
       ])
       .order("created_at", { ascending: false })
       .limit(100);
 
-    return json({ cliente: plano.cliente, boletos: plano.boletos, parcelas: plano.boletos, historico: historico ?? [] });
+    const [arquivo,ciclo]=await Promise.all([
+      db.from("boletos_historico").select("*").eq("cliente_id",clienteId).order("created_at",{ascending:false}).limit(5000),
+      db.from("financeiro_ciclos").select("id,versao,credito_anterior,total_bruto,saldo,quantidade").eq("cliente_id",clienteId).eq("estado","ativo").maybeSingle()
+    ]);
+    if(arquivo.error||ciclo.error)return json({erro:"Não foi possível carregar o histórico financeiro."},503);
+    return json({ boletosHistoricos:arquivo.data??[],ciclo:ciclo.data??null,cliente: plano.cliente, boletos: plano.boletos, parcelas: plano.boletos, historico: historico ?? [] });
   }
 
   // O drawer de Clientes usa /boletos como rota de criação/ajuste do plano.

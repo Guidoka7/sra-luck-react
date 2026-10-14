@@ -143,7 +143,7 @@ export async function creditOpsApi(request: Request, env: Env): Promise<Response
       const day = solicitado || hojeSaoPaulo();
       const { inicio: start, fimExclusivo: end } = intervaloDiaOperacionalUtc(day);
       const [paid, proofs, overdue, events] = await Promise.all([
-        db.from("boletos").select("*, clientes(id,nome_completo)").gte("recebido_em", start).lt("recebido_em", end).order("recebido_em", { ascending: false }),
+        db.from("boletos_todos").select("*, clientes(id,nome_completo)").gte("recebido_em", start).lt("recebido_em", end).order("recebido_em", { ascending: false }),
         db.from("comprovantes_pagamento").select("*, clientes(id,nome_completo), boletos(id,numero_parcela,total_parcelas,valor,banco_emissor)").in("status", ["aguardando_validacao", "em_analise"]).order("created_at", { ascending: false }).limit(200),
         db.from("boletos").select("*, clientes(id,nome_completo)").lt("data_vencimento", day).neq("status", "pago").order("data_vencimento", { ascending: true }).limit(200),
         db.from("conciliacao_financeira_eventos").select("*").gte("created_at", start).lt("created_at", end).order("created_at", { ascending: false }).limit(300),

@@ -26,7 +26,8 @@ describe("contrato renegociado separado do histórico",()=>{
  });
  it("a API não permite a alteração de quantidade com parcelas quitadas via RPC v2",()=>{
   expect(api).toContain('if (solicitouRenegociacao) {');
-  expect(api).toContain("if (jaTinhaPlano && quantidade !== totalAnterior && pagasOuConferencia > 0) {");
+  expect(api).toContain('db.rpc("renegociar_plano_financeiro_v3"');
+  expect(api).toContain('db.rpc("previa_renegociacao_cliente"');
   expect(hook).toContain('renegociarParaParcelas');
  });
  it("a UI apresenta o total do NOVO contrato, sem somar os ciclos",()=>{
