@@ -13,7 +13,7 @@ import { registrarEvolucaoFinanceira, type EvolucaoFinanceira } from "./financei
 type Json = Record<string, any>;
 type Db = ReturnType<typeof createServiceSupabaseClient>;
 
-const BOLETO_SELECT = "id,cliente_id,numero_parcela,total_parcelas,valor,data_vencimento,status,comprovante_url,data_pagamento,observacoes,created_at,updated_at,suspensa,suspensa_em,suspensa_por,clientes(id,nome_completo,cpf,valor_contrato,custo_total,taxa_administrativa_percentual,quantidade_parcelas,status_contrato)";
+const BOLETO_SELECT = "arquivada,id,cliente_id,numero_parcela,total_parcelas,valor,data_vencimento,status,comprovante_url,data_pagamento,observacoes,created_at,updated_at,suspensa,suspensa_em,suspensa_por,clientes(id,nome_completo,cpf,valor_contrato,custo_total,taxa_administrativa_percentual,quantidade_parcelas,status_contrato)";
 const RECEBIMENTO_SELECT = "id,boleto_id,cliente_id,valor_original,juros,multa,desconto,valor_recebido,data_pagamento,forma_pagamento,instituicao_conta,origem,status_validacao,comprovante_url,external_payment_id,external_reference,origem_boleto,instituicao_financeira,observacao,motivo_rejeicao,criado_por,validado_por,validado_em,created_at";
 
 function json(data: unknown, status = 200) {
@@ -86,7 +86,7 @@ function origemSegura(request: Request) {
 
 async function carregarBase(db: Db) {
   const [boletosResult, recebimentosResult] = await Promise.all([
-    db.from("boletos").select(BOLETO_SELECT, { count: "exact" }).order("data_vencimento", { ascending: true }).limit(5000),
+    db.from("boletos_todos").select(BOLETO_SELECT, { count: "exact" }).order("data_vencimento", { ascending: true }).limit(5000),
     db.from("financeiro_recebimentos").select(RECEBIMENTO_SELECT).order("created_at", { ascending: false }).limit(5000),
   ]);
   if (boletosResult.error) throw new Error(boletosResult.error.message);
@@ -116,8 +116,8 @@ async function resumo(db: Db, url: URL) {
     const rec = porBoleto.get(boleto.id);
     const vencimento = boleto.data_vencimento as string | null;
     const { data: dataRecebida, valor: valorRealizado } = realizacaoDaParcela(boleto, rec);
-    const valorPrevisto = dinheiro(boleto.valor);
-    const emPeriodo = Boolean(vencimento && vencimento >= inicio && vencimento <= fim);
+    const valorPrevisto = boleto.arquivada ? 0 : dinheiro(boleto.valor);
+    const emPeriodo = !boleto.arquivada && Boolean(vencimento && vencimento >= inicio && vencimento <= fim);
     const recebidoNoPeriodo = Boolean(dataRecebida && dataRecebida >= inicio && dataRecebida <= fim);
 
     if (emPeriodo) {
@@ -143,7 +143,7 @@ async function resumo(db: Db, url: URL) {
       receitaRealizada: receitaAdministrativa(boleto, valorRealizado),
     });
 
-    if (boleto.status !== "pago" && !boleto.suspensa && vencimento && vencimento >= hoje) {
+    if (!boleto.arquivada && boleto.status !== "pago" && !boleto.suspensa && vencimento && vencimento >= hoje) {
       if (vencimento <= horizonte(30)) futuros[30] += valorPrevisto;
       if (vencimento <= horizonte(60)) futuros[60] += valorPrevisto;
       if (vencimento <= horizonte(90)) futuros[90] += valorPrevisto;
@@ -183,7 +183,7 @@ function filtrarRecebiveis(rows: any[], url: URL) {
 async function listarRecebiveis(db: Db, url: URL) {
   const { boletos, recebimentos, truncado } = await carregarBase(db);
   const porBoleto = indiceRecebimentos(recebimentos);
-  const todos = (boletos as any[]).map((boleto) => apresentarRecebivel(boleto, porBoleto.get(boleto.id)));
+  const todos = (boletos as any[]).filter(b=>!b.arquivada).map((boleto) => apresentarRecebivel(boleto, porBoleto.get(boleto.id)));
   const filtrados = filtrarRecebiveis(todos, url);
   const pagina = Math.max(1, Number(url.searchParams.get("pagina") ?? 1));
   const limite = Math.min(100, Math.max(10, Number(url.searchParams.get("limite") ?? 40)));
@@ -224,7 +224,7 @@ async function listarRecebidos(db: Db, url: URL) {
   } else {
     const porBoleto = indiceRecebimentos(recebimentos as any[]);
     itens = (boletos as any[])
-      .filter((boleto) => statusCalculado(boleto) === "vencido")
+      .filter((boleto) => !boleto.arquivada && statusCalculado(boleto) === "vencido")
       .map((boleto) => {
         const recebimento = porBoleto.get(boleto.id);
         return {
@@ -317,6 +317,7 @@ async function clientesFunil(db: Db) {
   const porBoleto = indiceRecebimentos(recebimentos);
   const porCliente = new Map<string, { pagas: number; total: number; saldoAReceber: number; vencidas: number; aguardandoValidacao: number; proximoVencimento: string | null }>();
   for (const boleto of boletos) {
+    if(boleto.arquivada)continue;
     const agregado = porCliente.get(boleto.cliente_id) ?? { pagas: 0, total: 0, saldoAReceber: 0, vencidas: 0, aguardandoValidacao: 0, proximoVencimento: null };
     const apresentado = apresentarRecebivel(boleto, porBoleto.get(boleto.id));
     agregado.total += 1;

@@ -202,9 +202,9 @@ async function fetchClientes(db: Db) {
   return data ?? [];
 }
 
-async function fetchBoletos(db: Db) {
+async function fetchBoletos(db: Db, historico = false) {
   const { data, error } = await db
-    .from("boletos")
+    .from(historico ? "boletos_todos" : "boletos")
     .select("id,cliente_id,numero_parcela,total_parcelas,valor,data_vencimento,status,data_pagamento,carne_id,clientes(nome_completo,cpf,consultora)");
   if (error) throw new Error(error.message);
   return data ?? [];
@@ -366,7 +366,7 @@ async function executarRelatorio(id: string, db: Db, filtros: Filtros): Promise<
     case "f2":
     case "f3":
     case "f4": {
-      const boletos = await fetchBoletos(db);
+      const boletos = await fetchBoletos(db,id==="f2");
       const hoje = hojeSaoPaulo();
       const rows = boletos.filter((b) => {
         const c = rel<any>(b.clientes);

@@ -76,6 +76,8 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   const [parcela, setParcela] = useState(preCadastro?.valor_parcela ? moedaNumero(Number(preCadastro.valor_parcela)) : "");
   const [parcelaManual, setParcelaManual] = useState(false);
   const [vencimento, setVencimento] = useState("");
+  const [boletosHistoricos,setBoletosHistoricos]=useState<Boleto[]>([]);
+  const [cicloFinanceiro,setCicloFinanceiro]=useState<{credito_anterior:number;total_bruto:number;versao:number}|null>(null);
   const [boletos, setBoletos] = useState<Boleto[]>([]);
   const [carregandoFin, setCarregandoFin] = useState(Boolean(cliente));
   const [salvandoFin, setSalvandoFin] = useState(false);
@@ -132,7 +134,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   }
   function atualizarParcela(valor: string) { setParcelaManual(true); setParcela(mascararMoedaInput(valor)); }
 
-  async function carregarBoletos() { if (!cliente?.id) { setBoletos([]); setParcelaManual(false); setCarregandoFin(false); return; } setCarregandoFin(true); try { const r = await fetch(`/api/admin/clientes/${cliente.id}/boletos`, { cache: "no-store" }); const d = await r.json(); if (!r.ok) throw new Error(d.erro ?? "Não foi possível carregar os boletos."); const lista = d.boletos ?? []; setBoletos(lista); const qtdCarregada = Number(lista[0]?.total_parcelas ?? d.cliente?.quantidade_parcelas ?? quantidadeInicial) as QuantidadeParcelas; const taxaCarregada = Number(d.cliente?.taxa_administrativa_percentual ?? 0); const taxaEfetiva = taxaCarregada > 0 ? taxaCarregada : (TAXA_ADMINISTRATIVA_PADRAO[qtdCarregada] ?? 0); const cartaCarregada = Number(d.cliente?.valor_contrato ?? 0); if (d.cliente?.valor_contrato != null) setCarta(moedaNumero(cartaCarregada)); setTaxa(String(taxaEfetiva).replace(".", ",")); if (qtdCarregada) setQuantidade(qtdCarregada); if (d.cliente?.custo_total != null && taxaCarregada > 0) setTotal(moedaNumero(Number(d.cliente.custo_total))); else if (cartaCarregada > 0) setTotal(moedaNumero(cartaCarregada * (1 + taxaEfetiva / 100))); const primeiraAjustavel = lista.find((b: Boleto) => b.status !== "pago" && b.status !== "pendente_confirmacao"); if (primeiraAjustavel?.valor) { setParcela(moedaNumero(Number(primeiraAjustavel.valor))); setParcelaManual(true); } else if (cartaCarregada > 0 && qtdCarregada) { setParcela(moedaNumero((cartaCarregada * (1 + taxaEfetiva / 100)) / qtdCarregada)); setParcelaManual(false); } else setParcelaManual(false); } catch (e) { toast.error(e instanceof Error ? e.message : "Erro ao carregar parcelas."); } finally { setCarregandoFin(false); } }
+  async function carregarBoletos() { if (!cliente?.id) { setBoletos([]); setParcelaManual(false); setCarregandoFin(false); return; } setCarregandoFin(true); try { const r = await fetch(`/api/admin/clientes/${cliente.id}/boletos`, { cache: "no-store" }); const d = await r.json(); if (!r.ok) throw new Error(d.erro ?? "Não foi possível carregar os boletos."); const lista = d.boletos ?? []; setBoletos(lista); setBoletosHistoricos(d.boletosHistoricos??[]);setCicloFinanceiro(d.ciclo??null); const qtdCarregada = Number(lista[0]?.total_parcelas ?? d.cliente?.quantidade_parcelas ?? quantidadeInicial) as QuantidadeParcelas; const taxaCarregada = Number(d.cliente?.taxa_administrativa_percentual ?? 0); const taxaEfetiva = taxaCarregada > 0 ? taxaCarregada : (TAXA_ADMINISTRATIVA_PADRAO[qtdCarregada] ?? 0); const cartaCarregada = Number(d.cliente?.valor_contrato ?? 0); if (d.cliente?.valor_contrato != null) setCarta(moedaNumero(cartaCarregada)); setTaxa(String(taxaEfetiva).replace(".", ",")); if (qtdCarregada) setQuantidade(qtdCarregada); if (d.cliente?.custo_total != null && taxaCarregada > 0) setTotal(moedaNumero(Number(d.cliente.custo_total))); else if (cartaCarregada > 0) setTotal(moedaNumero(cartaCarregada * (1 + taxaEfetiva / 100))); const primeiraAjustavel = lista.find((b: Boleto) => b.status !== "pago" && b.status !== "pendente_confirmacao"); if (primeiraAjustavel?.valor) { setParcela(moedaNumero(Number(primeiraAjustavel.valor))); setParcelaManual(true); } else if (cartaCarregada > 0 && qtdCarregada) { setParcela(moedaNumero((cartaCarregada * (1 + taxaEfetiva / 100)) / qtdCarregada)); setParcelaManual(false); } else setParcelaManual(false); } catch (e) { toast.error(e instanceof Error ? e.message : "Erro ao carregar parcelas."); } finally { setCarregandoFin(false); } }
   useEffect(() => { void carregarBoletos(); }, [cliente?.id]);
 
   async function carregarPerfilExtra() {
@@ -236,7 +238,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
     }
   }
 
-  async function gerarOuAjustarParcelas(renegociarParaParcelas?: number) {
+  async function gerarOuAjustarParcelas(renegociarParaParcelas?: number, confirmacao?: {assinatura:string;idempotencia:string}) {
     if (!cliente?.id) return false;
     if (cartaNumero <= 0) { toast.error("Informe a carta de crédito."); return false; }
     if (parcelaNumero <= 0) { toast.error("Informe o valor da parcela."); return false; }
@@ -247,13 +249,15 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
       const base = { valorContrato: cartaNumero, quantidadeParcelas: quantidade, taxaPercentual: taxaNumero, valorParcela: parcelaNumero };
       const body = jaTemFinanceiro
         ? { ...base, recalcularAbertas: true, primeiroVencimento: vencimento || undefined,
-            ...(renegociarParaParcelas !== undefined ? { renegociarParaParcelas } : {}) }
+            ...(renegociarParaParcelas !== undefined ? { renegociarParaParcelas,...confirmacao } : {}) }
         : { ...base, primeiroVencimento: vencimento };
       if (!jaTemFinanceiro && !vencimento) { toast.error("Informe o 1º vencimento para gerar as parcelas."); return false; }
       const r = await fetch(url, { method: jaTemFinanceiro ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const d = await r.json();
       if (!r.ok) throw new Error(d.erro ?? "Não foi possível salvar o plano financeiro.");
       setBoletos(d.boletos ?? []);
+      if(d.boletosHistoricos)setBoletosHistoricos(d.boletosHistoricos);
+      if("ciclo" in d)setCicloFinanceiro(d.ciclo);
       if (d.plano?.quantidadeParcelas) setQuantidade(Number(d.plano.quantidadeParcelas));
       setParcelaManual(true);
       toast.success(jaTemFinanceiro ? "Parcelamento atualizado." : "Financeiro criado.");
@@ -526,8 +530,8 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
     excluindo, confirmarExclusao, setConfirmarExclusao, excluirCliente,
     statusContrato, statusMenuAberto, setStatusMenuAberto, suspensoDesde, setSuspensoDesde, suspensoAte, setSuspensoAte, suspensaoMotivo, setSuspensaoMotivo, salvandoStatus, aplicarStatusContrato, statusKind,
     historico, historicoAberto, setHistoricoAberto,
-    carta, atualizarCarta, taxa, atualizarTaxa, quantidade, atualizarQuantidade, parcela, atualizarParcela, vencimento, setVencimento,
-    boletos, visiveis, pagas, mostrarTodas, setMostrarTodas, carregandoFin, salvandoFin, gerarOuAjustarParcelas, carregarBoletos,
+    carta, cartaNumero, taxaNumero, atualizarCarta, taxa, atualizarTaxa, quantidade, atualizarQuantidade, parcela, atualizarParcela, vencimento, setVencimento,
+    boletos, boletosHistoricos, cicloFinanceiro, visiveis, pagas, mostrarTodas, setMostrarTodas, carregandoFin, salvandoFin, gerarOuAjustarParcelas, carregarBoletos,
     carnes, importacoes, pendentesRevisao, novoCarneBanco, setNovoCarneBanco, novoCarneIdentificador, setNovoCarneIdentificador, novoCarneData, setNovoCarneData, novoCarneQuantidade, setNovoCarneQuantidade, criandoCarne, criarCarne, editarCarne, excluirCarne, importando, importarCarne, vincularImportacao, ignorarImportacao,
     proximaLiberacao, aguardandoConferencia, validando, confirmarPagamento, rejeitarComprovante,
     baixaAlvo, setBaixaAlvo, baixaData, setBaixaData, baixaJuros, setBaixaJuros, baixaMulta, setBaixaMulta, baixaForma, setBaixaForma, baixaBanco, setBaixaBanco, baixaObs, setBaixaObs, baixaArquivo, setBaixaArquivo, salvandoBaixa, abrirBaixaManual, confirmarBaixaManual,

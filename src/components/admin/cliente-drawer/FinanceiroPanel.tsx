@@ -48,8 +48,9 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
 
   const boletos = cad.boletos;
   const pagos = boletos.filter((b) => b.status === "pago");
-  const totalPlano = boletos.length ? boletos.reduce((s, b) => s + Number(b.valor || 0), 0) : 0;
-  const totalPago = pagos.reduce((s, b) => s + Number(b.valor || 0), 0);
+  const creditoAnterior=Number(cad.cicloFinanceiro?.credito_anterior??0);
+  const totalPlano = creditoAnterior+(boletos.length ? boletos.reduce((s, b) => s + Number(b.valor || 0), 0) : 0);
+  const totalPago = creditoAnterior+pagos.reduce((s, b) => s + Number(b.valor || 0), 0);
   const saldo = Math.max(0, totalPlano - totalPago);
   const pctValor = totalPlano > 0 ? Math.min(100, (totalPago / totalPlano) * 100) : 0;
   const total = boletos.length;
@@ -59,6 +60,18 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
   const progresso = total > 0 ? (pagos.length / total) * 100 : 0;
   const faltam = Math.max(0, cad.metaParcelas - cad.pagas);
   const financeiroHistorico = useMemo(() => cad.historico.filter(ehHistoricoFinanceiro), [cad.historico]);
+  const [previaReal,setPreviaReal]=useState<{assinatura:string;saldo:number;creditoAnterior:number;totalBruto:number;parcelaMinima:number;parcelaMaxima:number}|null>(null);
+  const [erroPrevia,setErroPrevia]=useState("");
+  const [idempotencia,setIdempotencia]=useState("");
+  useEffect(()=>{
+    if(modal?.tipo!=="ajuste")return;
+    const controller=new AbortController();setPreviaReal(null);setErroPrevia("");setIdempotencia(crypto.randomUUID());
+    fetch(`/api/admin/clientes/${cad.cliente?.id}/boletos`,{method:"PATCH",headers:{"Content-Type":"application/json"},signal:controller.signal,body:JSON.stringify({previa:true,renegociarParaParcelas:quantidadeNova,quantidadeParcelas:cad.quantidade,valorContrato:cad.cartaNumero,taxaPercentual:cad.taxaNumero,primeiroVencimento:cad.vencimento})})
+    .then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.erro??"Não foi possível conferir a renegociação.");setPreviaReal(d.previa);})
+    .catch(e=>{if(!controller.signal.aborted)setErroPrevia(e instanceof Error?e.message:"Não foi possível conferir a renegociação.");});
+    return ()=>controller.abort();
+  },[modal?.tipo,cad.cliente?.id,quantidadeNova,cad.quantidade,cad.cartaNumero,cad.taxaNumero,cad.vencimento]);
+
 
   useEffect(() => {
     if (!menu) return;
@@ -71,7 +84,7 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
 
   async function salvarPlano() {
     if (!editandoPlano && boletos.length) return;
-    if (boletos.length && quantidadeNova !== resumo.totalAtual) {
+    if (boletos.length && (novoParcelamento !== null || quantidadeNova !== resumo.totalAtual)) {
       if (!previa) { toast.error("Escolha um novo contrato de 1 a 240 parcelas."); return; }
       setModal({ tipo: "ajuste" });
       return;
@@ -466,9 +479,12 @@ export const FinanceiroPanel = forwardRef<FinanceiroPanelHandle, { cad: ClienteC
       </form>
     </Shell>}
 
+    {cad.boletosHistoricos.length>0&&<details className={styles.card}><summary className={styles.cardHead}>Contratos anteriores · {cad.boletosHistoricos.length} parcelas no histórico</summary><div className={styles.cardBody}><p>Pagamentos e comprovantes preservados. Estes títulos não são cobranças do contrato ativo.</p><table><thead><tr><th>Parcela anterior</th><th>Valor</th><th>Status</th><th>Pagamento</th><th>Comprovante</th></tr></thead><tbody>{cad.boletosHistoricos.map(b=><tr key={b.id}><td>{b.numero_parcela}/{b.total_parcelas}</td><td>{formatCurrency(Number(b.valor))}</td><td>{PARCELA_LABEL[statusParcela(b,hoje)]}</td><td>{formatDate(b.data_pagamento)}</td><td>{b.comprovante_url?<a href={b.comprovante_url} target="_blank" rel="noopener noreferrer">Abrir</a>:"—"}</td></tr>)}</tbody></table></div></details>}
+
     {modal?.tipo === "ajuste" && <Shell titulo="Confirmar novo parcelamento" onClose={() => !cad.salvandoFin && setModal(null)}>
-      <div className={styles.warning}>O novo contrato terá <strong>{quantidadeNova} parcelas, de 1/{quantidadeNova} a {quantidadeNova}/{quantidadeNova}</strong>. As {resumo.protegidas} parcelas já pagas/em conferência permanecem apenas no histórico; os pagamentos devem abater o saldo renegociado. O sistema bloqueará a operação até a homologação da versão financeira.</div>
-      <div className={styles.modalActions}><button className={`${styles.modalBtn} ${styles.secondary}`} type="button" onClick={() => setModal(null)}>Cancelar</button><button className={`${styles.modalBtn} ${styles.primary}`} type="button" disabled={cad.salvandoFin} onClick={async () => { const sucesso=await cad.gerarOuAjustarParcelas(quantidadeNova); if(!sucesso)return; setNovoParcelamento(null); cad.setVencimento(""); setModal(null); setEditandoPlano(false); }}>{cad.salvandoFin ? "Salvando..." : "Confirmar novo parcelamento"}</button></div>
+      <div className={styles.warning}>O novo contrato terá <strong>{quantidadeNova} parcelas, de 1/{quantidadeNova} a {quantidadeNova}/{quantidadeNova}</strong>. As {resumo.protegidas} parcelas já pagas/em conferência permanecem apenas no histórico; os pagamentos devem abater o saldo renegociado. O crédito conciliado será descontado uma única vez; o novo contrato começa na parcela 1.</div>
+      {erroPrevia?<p role="alert" className={styles.warning}>{erroPrevia}</p>:previaReal?<div className={styles.infoGrid}><Box label="Total com taxa" value={formatCurrency(Number(previaReal.totalBruto))}/><Box label="Crédito anterior" value={formatCurrency(Number(previaReal.creditoAnterior))}/><Box label="Novo saldo" value={formatCurrency(Number(previaReal.saldo))}/><Box label="Valor das parcelas" value={Number(previaReal.parcelaMinima)===Number(previaReal.parcelaMaxima)?formatCurrency(Number(previaReal.parcelaMinima)):`${formatCurrency(Number(previaReal.parcelaMinima))} a ${formatCurrency(Number(previaReal.parcelaMaxima))}`}/></div>:<p role="status">Conferindo pagamentos e saldo…</p>}
+      <div className={styles.modalActions}><button className={`${styles.modalBtn} ${styles.secondary}`} type="button" onClick={() => setModal(null)}>Cancelar</button><button className={`${styles.modalBtn} ${styles.primary}`} type="button" disabled={cad.salvandoFin||!previaReal} onClick={async () => { if(!previaReal)return;const sucesso=await cad.gerarOuAjustarParcelas(quantidadeNova,{assinatura:previaReal.assinatura,idempotencia}); if(!sucesso)return; setNovoParcelamento(null); cad.setVencimento(""); setModal(null); setEditandoPlano(false); }}>{cad.salvandoFin ? "Salvando..." : "Confirmar novo parcelamento"}</button></div>
     </Shell>}
   </div>;
 });

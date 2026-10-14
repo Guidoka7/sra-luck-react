@@ -47,7 +47,7 @@ describe("ações da cliente no app", () => {
   });
 
   it("grava o comprovante com a parcela e o motivo que a cliente viu", async () => {
-    const { db, tabela } = bancoFalso({ boletos: [{ id: BOLETO, numero_parcela: 3, total_parcelas: 12 }] });
+    const { db, tabela } = bancoFalso({ boletos_todos: [{ id: BOLETO, numero_parcela: 3, total_parcelas: 12 }] });
     const token = await criarTokenSessao(MARIA, SEGREDO);
     const pedido = new Request(`https://app.teste/api/cliente/boletos/${BOLETO}/anexar`, { method: "POST", headers: { Cookie: `cliente_session=${token}` } });
     const resposta = new Response(JSON.stringify({ erro: "O arquivo passa de 10 MB." }), { status: 413, headers: { "Content-Type": "application/json" } });

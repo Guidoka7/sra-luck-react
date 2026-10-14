@@ -221,7 +221,7 @@ export async function registrarAcaoCliente(request: Request, response: Response,
     const boleto = url.pathname.match(/^\/api\/cliente\/boletos\/([^/]+)\/(anexar|comprovante)$/);
     if (boleto && UUID_RE.test(decodeURIComponent(boleto[1]))) {
       detalhes.boleto_id = decodeURIComponent(boleto[1]);
-      const { data } = await db.from("boletos").select("numero_parcela,total_parcelas").eq("id", detalhes.boleto_id).maybeSingle();
+      const { data } = await db.from("boletos_todos").select("numero_parcela,total_parcelas").eq("id", detalhes.boleto_id).maybeSingle();
       const p = data as Json | null;
       if (p?.numero_parcela) descricao = descricao.replace("o comprovante", `o comprovante da parcela ${p.numero_parcela}/${p.total_parcelas ?? "?"}`);
     }
