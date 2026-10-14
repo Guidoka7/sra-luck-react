@@ -43,7 +43,7 @@ create unique index if not exists uniq_boleto_cliente_ciclo_numero
 -- (inclusive o formulário de primeira venda). Novo ciclo é criado sob lock
 -- da cliente, impedindo dois contratos originais concorrentes.
 create or replace function public.atribuir_ciclo_boleto_na_criacao()
-returns trigger language plpgsql set search_path=public as $
+returns trigger language plpgsql set search_path=public as $$
 declare
  v_ciclo uuid;
  v_dados public.clientes%rowtype;
@@ -70,7 +70,7 @@ begin
  new.ciclo_parcelamento_id:=v_ciclo;
  return new;
 end;
-$;
+$$;
 drop trigger if exists trg_atribuir_ciclo_boleto_na_criacao on public.boletos;
 create trigger trg_atribuir_ciclo_boleto_na_criacao
 before insert on public.boletos for each row
