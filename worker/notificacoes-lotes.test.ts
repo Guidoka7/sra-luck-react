@@ -43,7 +43,7 @@ function bancoFalso(inicial: Record<string, Linha[]> = {}) {
       insert: (l: Linha | Linha[]) => { st.op = "insert"; st.linhas = Array.isArray(l) ? l : [l]; return q; },
       update: (p: Linha) => { st.op = "update"; st.patch = p; return q; },
       upsert: (l: Linha, o: { onConflict: string }) => { st.op = "upsert"; st.linhas = [l]; st.conflito = o.onConflict; return q; },
-      eq: (c: string, v: unknown) => { st.filtros.push((l) => l[c] === v); return q; },
+      eq: (c: string, v: unknown) => { st.filtros.push((l) => c === "ciclos_parcelamento.ativo" ? l.ciclos_parcelamento?.ativo === v : l[c] === v); return q; },
       neq: (c: string, v: unknown) => { st.filtros.push((l) => l[c] !== v); return q; },
       in: (c: string, vs: unknown[]) => { st.filtros.push((l) => vs.includes(l[c])); return q; },
       gte: (c: string, v: any) => { st.filtros.push((l) => l[c] >= v); return q; },
@@ -76,7 +76,7 @@ const CONTRATO: Record<string, { status_contrato: string; ativo: boolean }> = {
 };
 /** Linha de boleto como a consulta real devolve (status "nao_pago" + cliente embutida). */
 const bol = (id: string, cliente: string, venc: string, valor: number, status = "nao_pago", extra: Record<string, unknown> = {}): BoletoFonte =>
-  ({ id, cliente_id: cliente, data_vencimento: venc, valor, status, numero_parcela: 1, total_parcelas: 10, suspensa: false, clientes: CONTRATO[cliente] ?? { status_contrato: "ativo", ativo: true }, ...extra } as BoletoFonte);
+  ({ id, cliente_id: cliente, data_vencimento: venc, valor, status, numero_parcela: 1, total_parcelas: 10, suspensa: false, clientes: CONTRATO[cliente] ?? { status_contrato: "ativo", ativo: true }, ciclos_parcelamento: {ativo:true}, ...extra } as BoletoFonte);
 
 /** Gemini falso: responde uma mensagem válida por item, usando só os dados recebidos. */
 function geminiFalso(opcoes: { falhar?: number; corpo?: (itens: any[]) => unknown } = {}) {
@@ -427,3 +427,18 @@ describe("Explicar este lote (Gemini resume só os dados persistidos)", () => {
     expect(validarResumoLote("1 cliente já tinha recebido lembrete nas últimas 24 horas.", fatos).ok).toBe(true);
   });
 });
+
+describe("cobrança por ciclo de contrato", () => {
+  it("não prepara lembrete de boleto histórico de contrato encerrado", async () => {
+    const c = cenario([
+      bol("antiga", "c-ana", "2026-09-21", 100, "nao_pago", {ciclos_parcelamento:{ativo:false}}),
+      bol("atual", "c-bia", "2026-09-21", 200),
+    ]);
+    const resultado = await prepararLote(c.ctx);
+    expect(resultado.ok).toBe(true);
+    const itens = c.tabelas.notificacao_lote_itens;
+    expect(itens.some((i) => i.cliente_id === "c-ana")).toBe(false);
+    expect(itens.some((i) => i.cliente_id === "c-bia")).toBe(true);
+  });
+});
+
