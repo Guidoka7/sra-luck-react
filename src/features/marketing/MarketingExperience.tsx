@@ -8,7 +8,7 @@ import { MarketingSectionNav } from "./MarketingSectionNav";
 import { MarketingBrand } from "./MarketingBrand";
 import { calendarDays,localTodayBR,WEEKDAYS,type CalendarDay } from "./marketing-calendar";
 import { monthlyReceiptProjection, type ReceiptStatus } from "./marketing-projection";
-import { monthlyEligibility,monthlySurgeryFinance } from "./marketing-context-charts";
+import { monthlyEligibility,monthlySurgeryFinance,totalLiberacoesDoMes } from "./marketing-context-charts";
 import "./marketing-experience.css";
 
 const MONTHS=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
@@ -44,11 +44,12 @@ function Markers({d}:{d:CalendarDay}){
 }
 function MiniMonth({m,index,onOpen,today}:{m:MarketingMonth;index:number;onOpen:()=>void;today:string}){
  const days=useMemo(()=>calendarDays(m),[m]);
+ const totalLiberacoes=totalLiberacoesDoMes(m);
  const events=days.filter(x=>x.inMonth&&active(x)).length;
  const isCurrent=today.slice(0,7)===m.mes;
- return <motion.button type="button" layoutId={"mk-month-"+m.mes} className={"mk-mini"+(isCurrent?" mk-mini-current":"")} onClick={onOpen} aria-label={"Abrir "+MONTHS[index]+" de "+m.mes.slice(0,4)+". A receber: "+money(m.recebimentosPrevistos)+". Liberações: "+money(m.liberacoesPrevistas)+". "+events+" dias com movimento."} title={"Abrir "+MONTHS[index]}>
+ return <motion.button type="button" layoutId={"mk-month-"+m.mes} className={"mk-mini"+(isCurrent?" mk-mini-current":"")} onClick={onOpen} aria-label={"Abrir "+MONTHS[index]+" de "+m.mes.slice(0,4)+". A receber: "+money(m.recebimentosPrevistos)+". Liberações totais (pagas e pendentes): "+money(totalLiberacoes)+". "+events+" dias com movimento."} title={"Abrir "+MONTHS[index]}>
   <span className="mk-mini-heading"><strong>{MONTHS[index]}</strong><span className="mk-mini-heading-end">{isCurrent&&<small className="mk-mini-current-label">Mês atual</small>}<ChevronRight size={15}/></span></span>
-  <span className="mk-mini-fin mk-mini-dual"><span className="mk-mini-flow mk-mini-in" title={"Valor exato a receber: "+money(m.recebimentosPrevistos)}><strong>{shortMoney(m.recebimentosPrevistos)}</strong><small>A receber</small></span><span className="mk-mini-flow mk-mini-outflow" title={"Valor exato de liberações: "+money(m.liberacoesPrevistas)}><strong>{shortMoney(m.liberacoesPrevistas)}</strong><small>Liberações</small></span></span>
+  <span className="mk-mini-fin mk-mini-dual"><span className="mk-mini-flow mk-mini-in" title={"Valor exato a receber: "+money(m.recebimentosPrevistos)}><strong>{shortMoney(m.recebimentosPrevistos)}</strong><small>A receber</small></span><span className="mk-mini-flow mk-mini-outflow" title={"Total de cartas de crédito (pagas e pendentes): "+money(totalLiberacoes)}><strong>{shortMoney(totalLiberacoes)}</strong><small>Liberações</small></span></span>
   <span className="mk-mini-week">{WEEKDAYS.map((w,i)=><span key={i} title={w}>{w.slice(0,1)}</span>)}</span>
   <span className="mk-mini-days">{days.map(d=><span key={d.iso} className={"mk-mini-day"+(!d.inMonth?" mk-mini-out":"")+(d.iso===today?" mk-mini-today":"")} title={d.inMonth?dateBr(d.iso)+": "+d.receiptCount+" a receber, "+d.confirmedCount+" recebidos, "+d.overdueCount+" vencidos, "+d.eligibleCount+" elegíveis, "+d.surgeriesCount+" cirurgias":""}>
     {d.inMonth&&<><span className="mk-mini-number">{d.day}</span><Markers d={d}/></>}
@@ -164,6 +165,7 @@ function MonthFocus({m,index,onBack,onMove,reduce,cancelCohort,onCancelOpen}:{m:
  const [surgeryFilter,setSurgeryFilter]=useState<SurgeryFilter|null>(null);
  const [eligibilityFilter,setEligibilityFilter]=useState<EligibilityFilter|null>(null);
  const counts={recebimentos:m.recebimentos.length,solicitacoes:m.solicitacoes.length,cirurgias:m.cirurgias.length};
+ const totalLiberacoes=totalLiberacoesDoMes(m);
  const changeTab=(newTab:Tab)=>{setTab(newTab);setFilter(null);setSurgeryFilter(null);setEligibilityFilter(null);};
  const changeFilter=(s:ReceiptStatus)=>{setTab("recebimentos");setSurgeryFilter(null);setEligibilityFilter(null);setFilter(old=>old===s?null:s);};
  const selectSurgery=(s:SurgeryFilter)=>{setTab("cirurgias");setFilter(null);setEligibilityFilter(null);setSurgeryFilter(old=>old===s?null:s);};
@@ -172,7 +174,7 @@ function MonthFocus({m,index,onBack,onMove,reduce,cancelCohort,onCancelOpen}:{m:
   <div className="mk-focus-top"><div className="mk-focus-left"><button type="button" className="mk-back-year" onClick={onBack}><ArrowLeft size={17}/> Ano completo</button><span className="mk-focus-line"/><h2>{MONTHS[index]} <small>{m.mes.slice(0,4)}</small></h2></div><div className="mk-switch-month"><button type="button" onClick={()=>onMove(-1)} aria-label="Mês anterior"><ChevronLeft size={19}/></button><span>{SHORT[index]} {m.mes.slice(0,4)}</span><button type="button" onClick={()=>onMove(1)} aria-label="Próximo mês"><ChevronRight size={19}/></button></div></div>
   <div className="mk-cashflow-row">
    <article className="mk-flow-hero mk-flow-hero-in"><div className="mk-flow-intro"><span className="mk-flow-indicator"><i className="mk-dot mk-dot-incoming"/> ENTRADAS</span><strong>A receber</strong><p>Parcelas com vencimento futuro neste mês</p></div><div className="mk-flow-figure"><strong>{money(m.recebimentosPrevistos)}</strong><small>Previsão de entrada</small></div></article>
-   <article className="mk-flow-hero mk-flow-hero-out"><div className="mk-flow-intro"><span className="mk-flow-indicator"><i className="mk-dot mk-dot-release"/> SAÍDAS</span><strong>Liberações</strong><p>Cartas de crédito de cirurgias agendadas, ainda não pagas</p></div><div className="mk-flow-figure"><strong>{money(m.liberacoesPrevistas)}</strong><small>Previsão de liberação</small></div></article>
+   <article className="mk-flow-hero mk-flow-hero-out"><div className="mk-flow-intro"><span className="mk-flow-indicator"><i className="mk-dot mk-dot-release"/> SAÍDAS</span><strong>Liberações</strong><p>Cartas de crédito de cirurgias agendadas, pagas e pendentes</p></div><div className="mk-flow-figure"><strong>{money(totalLiberacoes)}</strong><small>Total das cartas no mês</small></div></article>
   </div>
   <div className="mk-secondary-projections"><span><i className="mk-dot mk-dot-eligible"/> {m.solicitacoesPrevistas} clientes com elegibilidade prevista</span><span><i className="mk-dot mk-dot-surgery"/> {m.cirurgiasAgendadas} cirurgias confirmadas</span><span><CheckCircle2 size={13}/> {shortMoney(m.liberacoesPagas)} em cartas já pagas</span>{m.cirurgiasSemCarta>0&&<span className="mk-incomplete-credits"><Info size={13}/> {m.cirurgiasSemCarta} cirurgia(s) sem carta registrada: valor não incluído na projeção</span>}</div>
   <div className="mk-cancel-month-strip"><CancellationCompact cohort={cancelCohort} period={MONTHS[index].toLowerCase()+" / "+m.mes.slice(0,4)} onOpen={onCancelOpen}/></div>
@@ -223,14 +225,14 @@ export default function MarketingExperience(){
  },[year,revision]);
  const months=data?.meses??[];
  const openCancellation=(scope:"ano"|"mes",monthIndex:number)=>{setCancelScope(scope);setCancelInitialIndex(monthIndex);setCancelOpen(true);};
- const totals=useMemo(()=>months.reduce((a,m)=>({receipt:a.receipt+m.recebimentosPrevistos,release:a.release+m.liberacoesPrevistas,eligible:a.eligible+m.solicitacoesPrevistas,surgery:a.surgery+m.cirurgiasAgendadas}),{receipt:0,release:0,eligible:0,surgery:0}),[months]);
+ const totals=useMemo(()=>months.reduce((a,m)=>({receipt:a.receipt+m.recebimentosPrevistos,release:a.release+totalLiberacoesDoMes(m),eligible:a.eligible+m.solicitacoesPrevistas,surgery:a.surgery+m.cirurgiasAgendadas}),{receipt:0,release:0,eligible:0,surgery:0}),[months]);
  function moveMonth(delta:-1|1){const next=index+delta;if(next<0){setIndex(11);setYear(y=>Math.max(2020,y-1));}else if(next>11){setIndex(0);setYear(y=>Math.min(2100,y+1));}else setIndex(next);}
  return <main className="mk mk-v2"><div className="mk-shell">
   <header className="mk-compact-nav"><MarketingBrand /><span className="mk-compact-nav-middle">Planejamento executivo</span><div className="mk-compact-nav-actions"><button type="button" title="Atualizar" aria-label="Atualizar dados" onClick={()=>setRevision(n=>n+1)}><RefreshCw size={17}/></button><a href="/admin/visao-geral"><ArrowLeft size={15}/> Painel</a></div></header>
   <MarketingSectionNav active="previsao"/>
   <div className="mk-compact-head"><div><span className="mk-kicker"><Sparkles size={13}/> VISÃO ESTRATÉGICA</span><h1>Previsão anual <span>/ {year}</span></h1></div><div className="mk-compact-head-right">
    {view==="year"&&<div className="mk-year-controls"><button type="button" aria-label="Ano anterior" disabled={year<=2020} onClick={()=>setYear(y=>y-1)}><ChevronLeft size={18}/></button><strong>{year}</strong><button type="button" aria-label="Próximo ano" disabled={year>=2100} onClick={()=>setYear(y=>y+1)}><ChevronRight size={18}/></button></div>}
-   <div className="mk-head-totals"><span className="mk-head-in"><i className="mk-dot mk-dot-incoming"/><b>{shortMoney(totals.receipt)}</b><small>a receber</small></span><span className="mk-head-out"><i className="mk-dot mk-dot-release"/><b>{shortMoney(totals.release)}</b><small>liberações</small></span><span><i className="mk-dot mk-dot-eligible"/><b>{totals.eligible}</b><small>elegíveis</small></span><span><i className="mk-dot mk-dot-surgery"/><b>{totals.surgery}</b><small>cirurgias</small></span></div></div></div>
+   <div className="mk-head-totals"><span className="mk-head-in"><i className="mk-dot mk-dot-incoming"/><b>{shortMoney(totals.receipt)}</b><small>a receber</small></span><span className="mk-head-out" title="Total de cartas de crédito do ano, incluindo as já pagas"><i className="mk-dot mk-dot-release"/><b>{shortMoney(totals.release)}</b><small>liberações</small></span><span><i className="mk-dot mk-dot-eligible"/><b>{totals.eligible}</b><small>elegíveis</small></span><span><i className="mk-dot mk-dot-surgery"/><b>{totals.surgery}</b><small>cirurgias</small></span></div></div></div>
   {loading?<div className="mk-fetch-state" role="status"><RefreshCw size={21} className="mk-spin"/><strong>Carregando {year}…</strong></div>:error?<div className="mk-fetch-state" role="alert"><CircleHelp size={22}/><strong>Falha ao carregar o calendário</strong><p>{error}</p><button type="button" onClick={()=>setRevision(n=>n+1)}>Tentar novamente</button></div>:data&&<>
    <AnimatePresence mode="wait" initial={false}>
     {view==="year"?<motion.section key={"year-"+year} className="mk-year-calendar" initial={reduce?false:{opacity:0,scale:.985,y:8}} animate={{opacity:1,scale:1,y:0}} exit={reduce?undefined:{opacity:0,scale:.98,y:-9}} transition={{duration:.24}} aria-label={"Calendário anual de "+year}>
