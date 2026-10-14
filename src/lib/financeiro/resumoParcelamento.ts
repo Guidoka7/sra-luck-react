@@ -20,18 +20,20 @@ export function resumoParcelamento(boletos:readonly Boleto[],historico:readonly 
  const eventos=[...historico].sort((a,b)=>a.created_at.localeCompare(b.created_at));
  const criacao=eventos.find(e=>e.acao==="criou_plano_financeiro"||e.acao==="gerou_parcelas");
  const ajustes=eventos.filter(e=>e.acao==="ajustou_plano_financeiro");
+ const renegociacoes=eventos.filter(e=>e.acao==="renegociou_contrato_financeiro");
  const ultimo=ajustes.at(-1);
+ const ultimoNovo=renegociacoes.at(-1);
  const inicial=inteiroPositivo(criacao?.detalhes?.quantidade_parcelas) ??
   inteiroPositivo(ajustes[0]?.detalhes?.quantidade_anterior) ?? totalAtual;
  const proxima=boletos.find(p=>!protegida(p))??null;
  const protegidas=boletos.filter(protegida).length;
  // Logs da versão antiga "novo_parcelamento" podem representar soma incorreta.
  // Não inferir que existe um novo contrato a partir desse campo.
- const novoParcelamento=inteiroPositivo(ultimo?.detalhes?.novo_contrato_total)??totalAtual;
+ const novoParcelamento=inteiroPositivo(ultimoNovo?.detalhes?.novo_total)??inteiroPositivo(ultimo?.detalhes?.novo_contrato_total)??totalAtual;
  const ajusteLegadoComSoma = Boolean(
   ultimo?.detalhes?.novo_parcelamento &&
   Number(ultimo?.detalhes?.quantidade_parcelas) === Number(ultimo?.detalhes?.parcelas_preservadas) + Number(ultimo?.detalhes?.novo_parcelamento)
  );
- return {atualizado:ajustes.length>0,parcelasOriginais:inicial,novoParcelamento,totalAtual,protegidas,
+ return {atualizado:ajustes.length>0||renegociacoes.length>0,parcelasOriginais:inicial,novoParcelamento,totalAtual,protegidas,
   proxima,valorAtualizado:proxima?.valor??null,ajusteLegadoComSoma};
 }
