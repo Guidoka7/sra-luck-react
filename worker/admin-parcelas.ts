@@ -47,7 +47,7 @@ async function listarPlano(db: ReturnType<typeof createServiceSupabaseClient>, c
       .order("numero_parcela", { ascending: true }),
     db
       .from("clientes")
-      .select("id,nome_completo,valor_contrato,custo_total,taxa_administrativa_percentual,quantidade_parcelas,ativo,status_financeiro,updated_at")
+      .select("id,nome_completo,valor_contrato,custo_total,taxa_administrativa_percentual,quantidade_parcelas,valor_total_plano,ativo,status_financeiro,updated_at")
       .eq("id", clienteId)
       .maybeSingle(),
   ]);
@@ -113,6 +113,21 @@ async function salvarPlanoDoDrawer(
   if (!quantidade || quantidade < 1 || quantidade > 240) {
     return json({ erro: "Informe uma quantidade de parcelas entre 1 e 240." }, 400);
   }
+  if (body.planoManual === true) {
+    const qtd=renegociarParaParcelas??quantidade;
+    const faixas=body.faixasParcelas??[{quantidade:qtd,valor:numeroPositivo(body.valorParcela)}];
+    if (!Array.isArray(faixas)) return json({erro:"Informe as faixas de parcelas."},400);
+    const parametros={p_cliente_id:clienteId,p_quantidade:qtd,p_carta:numeroPositivo(body.valorContrato),p_vencimento:String(body.primeiroVencimento??"").trim()||null,p_faixas:faixas,p_total_referencia:numeroPositivo(body.valorTotalPlano)};
+    if (parametros.p_vencimento&&!dataValida(parametros.p_vencimento)) return json({erro:"Próximo vencimento inválido."},400);
+    const {data,error}=body.previa===true
+      ?await db.rpc("previa_reparcelamento_manual",parametros)
+      :await db.rpc("salvar_reparcelamento_manual",{...parametros,p_idempotencia:body.idempotencia,p_assinatura:body.assinatura,p_usuario:usuario});
+    if(error)return json({erro:String(error.message??"Não foi possível atualizar o plano.").replace(/^P0001:\s*/i,"")},409);
+    if(body.previa===true)return json({previa:data});
+    await avisarCliente(db,clienteId,{tipo:"parcelamento_atualizado",quantidadeParcelas:data.quantidade});
+    return json({boletos:data.boletos,plano:{quantidadeParcelas:data.quantidade,valorTotal:data.totalPlano},renegociacao:data});
+  }
+  if(solicitouRenegociacao||Object.prototype.hasOwnProperty.call(body,"faixasParcelas")) return json({erro:"Atualize a página e informe o valor do novo parcelamento. O cálculo automático antigo foi desativado."},409);
 
   const taxaBruta = body.taxaPercentual ?? body.taxaAdministrativaPercentual;
   const taxa = taxaBruta === undefined || taxaBruta === null || taxaBruta === "" ? null : Number(taxaBruta);
@@ -142,28 +157,6 @@ async function salvarPlanoDoDrawer(
   const jaTinhaPlano = Boolean(existentes?.length);
   const totalAnterior = Number(existentes?.[0]?.total_parcelas ?? existentes?.length ?? quantidade);
   const pagasOuConferencia = (existentes ?? []).filter(p => p.status === "pago" || p.status === "pendente_confirmacao").length;
-  if (Object.prototype.hasOwnProperty.call(body, "faixasParcelas")) {
-    if (!Array.isArray(body.faixasParcelas) || body.faixasParcelas.length < 1 || body.faixasParcelas.length > 20) return json({erro:"Informe de 1 a 20 faixas de parcelas."},400);
-    if (jaTinhaPlano && !solicitouRenegociacao) return json({erro:"Confirme a prévia para alterar um contrato existente para Flex."},409);
-    const parametros={p_cliente_id:clienteId,p_quantidade:renegociarParaParcelas??quantidade,p_carta:valorContrato??clienteAtual.valor_contrato,p_taxa:taxa,p_vencimento:primeiroVencimento,p_faixas:body.faixasParcelas};
-    const {data,error}=body.previa===true
-      ?await db.rpc("previa_plano_financeiro_flex",parametros)
-      :await db.rpc("salvar_plano_financeiro_flex",{...parametros,p_idempotencia:body.idempotencia,p_assinatura:body.assinatura,p_usuario:usuario});
-    if(error)return json({erro:String(error.message??"Não foi possível salvar o contrato Flex.").replace(/^P0001:\s*/i,"")},409);
-    if(body.previa===true)return json({previa:data});
-    await avisarCliente(db,clienteId,{tipo:"parcelamento_atualizado",quantidadeParcelas:data.quantidade});
-    return json({boletos:data.boletos,plano:{quantidadeParcelas:data.quantidade,valorTotal:data.saldo},renegociacao:data});
-  }
-  if (solicitouRenegociacao) {
-    const parametros = {p_cliente_id:clienteId,p_quantidade:renegociarParaParcelas,p_carta:valorContrato??clienteAtual.valor_contrato,p_taxa:taxa,p_vencimento:primeiroVencimento};
-    const {data,error}=body.previa===true
-      ?await db.rpc("previa_renegociacao_cliente",parametros)
-      :await db.rpc("renegociar_plano_financeiro_v3",{...parametros,p_idempotencia:body.idempotencia,p_assinatura:body.assinatura,p_usuario:usuario});
-    if(error)return json({erro:error.code==="PGRST202"?"A versão financeira está em atualização. Tente novamente em instantes.":String(error.message??"Não foi possível renegociar.").replace(/^P0001:\s*/i,"")},409);
-    if(body.previa===true)return json({previa:data});
-    await avisarCliente(db,clienteId,{tipo:"parcelamento_atualizado",quantidadeParcelas:renegociarParaParcelas});
-    return json({boletos:data.boletos,plano:{quantidadeParcelas:data.quantidade,valorTotal:data.saldo},renegociacao:data});
-  }
   const {data:cicloAtual,error:erroCiclo}=await db.from("financeiro_ciclos").select("carta,taxa,quantidade").eq("cliente_id",clienteId).eq("estado","ativo").maybeSingle();
   if(erroCiclo)return json({erro:"Não foi possível conferir o ciclo financeiro."},503);
   if(cicloAtual){
@@ -291,12 +284,14 @@ export async function adminParcelas(request: Request, env: Env): Promise<Respons
       .order("created_at", { ascending: false })
       .limit(100);
 
-    const [arquivo,ciclo]=await Promise.all([
+    const [arquivo,ciclo,original]=await Promise.all([
       db.from("boletos_historico").select("*").eq("cliente_id",clienteId).order("created_at",{ascending:false}).limit(5000),
-      db.from("financeiro_ciclos").select("id,versao,credito_anterior,total_bruto,saldo,quantidade,resultado").eq("cliente_id",clienteId).eq("estado","ativo").maybeSingle()
+      db.from("financeiro_ciclos").select("id,versao,credito_anterior,total_bruto,saldo,quantidade,resultado").eq("cliente_id",clienteId).eq("estado","ativo").maybeSingle(),
+      db.rpc("financeiro_plano_original",{p_cliente_id:clienteId})
     ]);
     if(arquivo.error||ciclo.error)return json({erro:"Não foi possível carregar o histórico financeiro."},503);
-    return json({ boletosHistoricos:arquivo.data??[],ciclo:ciclo.data??null,cliente: plano.cliente, boletos: plano.boletos, parcelas: plano.boletos, historico: historico ?? [] });
+    if(original.error)return json({erro:"Não foi possível carregar o plano original."},503);
+    return json({ planoOriginal:original.data??null,boletosHistoricos:arquivo.data??[],ciclo:ciclo.data??null,cliente: plano.cliente, boletos: plano.boletos, parcelas: plano.boletos, historico: historico ?? [] });
   }
 
   // O drawer de Clientes usa /boletos como rota de criação/ajuste do plano.

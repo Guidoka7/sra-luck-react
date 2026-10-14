@@ -500,7 +500,7 @@ export async function adminNotificacoes(request: Request, env: Env): Promise<Res
     }
     const match = path.match(/^\/api\/admin\/boletos\/([^/]+)\/comprovante$/); const id = decodeURIComponent(match![1]);
     const db = createServiceSupabaseClient(env);
-    const { data: boleto, error: boletoError } = await db.from("boletos").select("comprovante_url").eq("id", id).maybeSingle();
+    const { data: boleto, error: boletoError } = await db.from("boletos_todos").select("comprovante_url").eq("id", id).maybeSingle();
     if (boletoError) return json({ erro: "Não foi possível localizar o comprovante." }, 500);
     if (!boleto?.comprovante_url) return json({ erro: "Comprovante não encontrado." }, 404);
     const { data, error } = await db.storage.from("boletos-clientes").createSignedUrl(boleto.comprovante_url, 300);
