@@ -3,6 +3,13 @@ import type { MarketingMonth } from "../../../worker/marketing-annual";
 const round2=(n:number)=>Math.round(n*100)/100;
 const valid=(v:unknown)=>typeof v==="number"&&Number.isFinite(v)&&v>0?v:0;
 
+/** Total das cartas vinculadas às cirurgias do mês, pagas e pendentes.
+ * Não utilizar como saída financeira ainda pendente: esse indicador inclui cartas já pagas.
+ */
+export function totalLiberacoesDoMes(m:Pick<MarketingMonth,"liberacoesPrevistas"|"liberacoesPagas">):number{
+ return round2(valid(m.liberacoesPrevistas)+valid(m.liberacoesPagas));
+}
+
 export type SurgeryFinance = {
  received:number; pending:number; paid:number; incomingForecast:number;
  coveredProjection:number; coverageDifference:number; missingCredits:number;
