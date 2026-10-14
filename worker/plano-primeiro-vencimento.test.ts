@@ -38,7 +38,7 @@ describe("primeiro vencimento em aberto - contrato existente",()=>{
   expect(()=>reagendar([1,2,3],3,"2026-08-30")).toThrow();
  });
  it("erro da API não fecha o editor nem descarta a data selecionada",()=>{
-  expect(panel).toContain("if (!sucesso) return;");
+  expect(panel).toContain("if(!sucesso)return;");
   expect(panel).toContain("if(!sucesso)return;");
   expect(panel).toContain('cad.setVencimento("");');
   expect(hook).toContain("return false;");
@@ -90,14 +90,14 @@ describe("renegociação inicia um novo contrato sem somar parcelas antigas",()=
  });
  it("remove procedimento e parcela histórica duplicados da ficha de plano",()=>{
   const code=fs.readFileSync(path.join(process.cwd(),"src/components/admin/cliente-drawer/FinanceiroPanel.tsx"),"utf8");
-  const start=code.indexOf("className={styles.finPlanDisplay}");
+  const start=code.indexOf('aria-label="Plano original"');
   expect(start).toBeGreaterThan(0);
-  const block=code.slice(start,code.indexOf("</div>}</div>",start));
+  const block=code.slice(start,code.indexOf("    <article",start));
   expect(block).not.toContain('label="Procedimento"');
   expect(block).not.toContain('<Info label="Valor da parcela"');
-  expect(block).toContain("Parcelamento atualizado");
+  expect(block).toContain("Parcelamento atual");
   expect(code).toContain("gerarOuAjustarParcelas(total?quantidadeNova:undefined,{assinatura:");
-  expect(code).toContain("Novo contrato (total de parcelas)");
+  expect(code).toContain("Nº de parcelas");
  });
  it("RPC antiga soma, mas a API recusa essa entrada e nunca repassa nova soma",()=>{
   const sqlSource=fs.readFileSync(path.join(process.cwd(),"supabase/migration_146_plano_primeira_parcela_em_aberto.sql"),"utf8");
@@ -107,7 +107,7 @@ describe("renegociação inicia um novo contrato sem somar parcelas antigas",()=
   const apiSource=fs.readFileSync(path.join(process.cwd(),"worker/admin-parcelas.ts"),"utf8");
   expect(apiSource).toContain("if (informouNovoParcelamento) {");
   expect(apiSource).toContain("p_parcelas_em_aberto: null");
-  expect(apiSource).toContain("if (solicitouRenegociacao) {");
+  expect(apiSource).toContain("if (body.planoManual === true) {");
   expect(apiSource).toContain("Alterar a quantidade com parcelas pagas exige criar uma nova versão");
   expect(apiSource).toContain("quantidade_anterior: totalAnterior");
  });

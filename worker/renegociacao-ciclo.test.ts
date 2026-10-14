@@ -33,14 +33,14 @@ describe("contrato renegociado separado do histórico",()=>{
   expect(api).toContain("p_parcelas_em_aberto: null");
  });
  it("a API não permite a alteração de quantidade com parcelas quitadas via RPC v2",()=>{
-  expect(api).toContain('if (solicitouRenegociacao) {');
-  expect(api).toContain('db.rpc("renegociar_plano_financeiro_v3"');
-  expect(api).toContain('db.rpc("previa_renegociacao_cliente"');
+  expect(api).toContain('if (body.planoManual === true) {');
+  expect(api).toContain('db.rpc("salvar_reparcelamento_manual"');
+  expect(api).toContain('db.rpc("previa_reparcelamento_manual"');
   expect(hook).toContain('renegociarParaParcelas');
  });
  it("a UI apresenta o total do NOVO contrato, sem somar os ciclos",()=>{
-  expect(formulario).toContain("Novo contrato (total de parcelas)");
-  expect(formulario).toContain("pagas/em conferência ficam no histórico");
+  expect(formulario).toContain("Nº de parcelas");
+  expect(formulario).toContain("Pagamentos dos planos anteriores");
   expect(formulario).not.toContain(" novas = ");
   expect(doc).toContain("não 64 e não 56");
   expect(doc).toContain("não apagar/renumerar boletos históricos");

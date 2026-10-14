@@ -387,10 +387,12 @@ Para eventos financeiros, agenda, permissões, comissões e mudanças críticas,
 Nenhuma regra operacional descrita como "atual", "inicial" ou "exemplo" deve virar constante difícil de alterar sem necessidade técnica.
 
 O produto precisa aceitar evolução de fluxo, design, integrações, taxas, prazos, políticas e permissões sem desorganização estrutural.
-## Parcelamento personalizado e contrato Flex
+## Parcelamento personalizado, Flex e reparcelamento — atualizado em 14/10/2026
 
-A operação pode escolher uma quantidade excepcional inteira de 1 a 240 parcelas, além das opções usuais. Uma quantidade excepcional mantém a taxa administrativa informada e permite sua revisão; não deve zerar a taxa automaticamente.
+A operação informa carta de crédito, quantidade de parcelas (1 a 240), valor das parcelas e próximo vencimento. O total do novo plano é a soma dos valores informados. O sistema não abate automaticamente pagamentos anteriores nem usa uma porcentagem administrativa para estipular a parcela. A diferença entre o total do plano e a carta representa o valor administrativo, sem campo de porcentagem no formulário financeiro.
 
-O contrato Flex pode conter faixas consecutivas com quantidades e valores diferentes, por exemplo 6 parcelas de um valor e 30 de outro. Adicionar uma faixa aumenta a quantidade total do plano proposto. A soma dos valores deve fechar o saldo da carta com a taxa; somente a última faixa pode deixar o valor em branco para distribuir automaticamente o saldo restante, ajustando os centavos.
+O plano original permanece registrado. Ao reparcelar, os títulos anteriores permanecem no banco e os pagamentos anteriores ficam visíveis no drawer administrativo. O app, o saldo atual e a elegibilidade usam somente o ciclo ativo. Em 60 parcelas com regra de 80%, são necessárias 48 parcelas pagas do plano atual.
 
-A criação e a renegociação por faixas exigem prévia e confirmação transacional. Para contratos existentes, os pagamentos conciliados anteriores são abatidos uma única vez e preservados no histórico. Reagendar mantém os valores de cada faixa. Nenhuma renegociação real é aplicada automaticamente pela publicação do código.
+Flex e Personalizado mantêm as opções aprovadas. Flex permite adicionar faixas consecutivas com quantidades/valores diferentes. Se apenas o último valor ficar em branco, a operação informa o total de referência para distribuir o restante, ajustando centavos. Se todos os valores forem preenchidos, eles definem o total; não são recalculados pela carta.
+
+A gravação exige conferência, preserva IDs e comprovantes, é transacional/idempotente e rejeita uma prévia alterada. Reagendar mantém valores de cada faixa. Publicar código não reparcela automaticamente nenhum contrato real.
