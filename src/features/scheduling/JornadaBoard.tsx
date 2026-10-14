@@ -1,10 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Info, Search } from "lucide-react";
+import { motion } from "framer-motion";
 import { ETAPAS, ROTULO_RESPONSAVEL, bloqueios, contextoDe, situacao, type AcaoJornada, type Responsavel } from "./jornada";
 import type { CartaoCliente, EstagioCentral, VisaoGeralResponse } from "./types";
 
 type Ordem = "urgencia" | "nomeAsc" | "nomeDesc";
 type FiltroQuem = "todos" | Responsavel;
+type FiltroParcelas = "ate6" | "todas" | "elegiveis" | "7mais" | `${number}`;
+
+export function filtrarPorParcelasFaltantes(cliente: Pick<CartaoCliente, "parcelasFaltantes">, filtro: FiltroParcelas) {
+  const faltam = cliente.parcelasFaltantes;
+  if (!Number.isInteger(faltam) || faltam < 0) return filtro === "todas";
+  if (filtro === "todas") return true;
+  if (filtro === "ate6") return faltam <= 6;
+  if (filtro === "elegiveis") return faltam === 0;
+  if (filtro === "7mais") return faltam >= 7;
+  return faltam === Number(filtro);
+}
+
 
 /**
  * Jornada V46 em quadro (estilo funil de CRM): as 5 etapas lado a lado, cada
@@ -22,6 +35,7 @@ export function JornadaBoard({ dados, etapa, selecionadoId, onAbrirCliente, onAc
   const [busca, setBusca] = useState("");
   const [ordem, setOrdem] = useState<Ordem>("urgencia");
   const [quem, setQuem] = useState<FiltroQuem>("todos");
+  const [filtroParcelas, setFiltroParcelas] = useState<FiltroParcelas>("ate6");
   const hoje = dados.hoje;
   const ctx = useMemo(() => contextoDe(dados), [dados]);
   const alertas = useMemo(() => bloqueios(dados), [dados]);
@@ -33,18 +47,31 @@ export function JornadaBoard({ dados, etapa, selecionadoId, onAbrirCliente, onAc
   }, [etapa]);
 
   const termo = busca.trim().toLocaleLowerCase("pt-BR");
+  const contagensParcelas = useMemo(() => {
+    const fila = dados.filas.preEligibility;
+    return {
+      todas: fila.length,
+      ate6: fila.filter((c) => filtrarPorParcelasFaltantes(c, "ate6")).length,
+      elegiveis: fila.filter((c) => filtrarPorParcelasFaltantes(c, "elegiveis")).length,
+      mais7: fila.filter((c) => filtrarPorParcelasFaltantes(c, "7mais")).length,
+      exatas: Array.from({ length: 6 }, (_, i) => fila.filter((c) => filtrarPorParcelasFaltantes(c, `${i + 1}`)).length),
+    };
+  }, [dados.filas.preEligibility]);
   const colunas = useMemo(() => ETAPAS.map((e) => {
     const todos = dados.filas[e.id]
+      .filter((c) => e.id !== "preEligibility" || filtrarPorParcelasFaltantes(c, filtroParcelas))
       .filter((c) => !termo || `${c.nome} ${c.cpf ?? ""} ${(c.cpf ?? "").replace(/\D/g, "")} ${c.procedimento ?? ""}`.toLocaleLowerCase("pt-BR").includes(termo))
       .map((c) => ({ c, s: situacao(c, e.id, hoje, ctx) }));
     const itens = todos.filter((x) => quem === "todos" || x.s.responsavel === quem);
     if (ordem === "nomeAsc") itens.sort((a, b) => a.c.nome.localeCompare(b.c.nome, "pt-BR"));
     else if (ordem === "nomeDesc") itens.sort((a, b) => b.c.nome.localeCompare(a.c.nome, "pt-BR"));
-    else itens.sort((a, b) => a.s.urgencia - b.s.urgencia || a.c.nome.localeCompare(b.c.nome, "pt-BR"));
+    else itens.sort((a, b) => e.id === "preEligibility"
+      ? a.c.parcelasFaltantes - b.c.parcelasFaltantes || a.c.nome.localeCompare(b.c.nome, "pt-BR")
+      : a.s.urgencia - b.s.urgencia || a.c.nome.localeCompare(b.c.nome, "pt-BR"));
     const por = { equipe: 0, cliente: 0, sistema: 0 };
     for (const x of todos) por[x.s.responsavel]++;
     return { etapa: e, total: todos.length, por, itens };
-  }), [dados, termo, quem, ordem, hoje, ctx]);
+  }), [dados, termo, quem, ordem, hoje, ctx, filtroParcelas]);
 
   const totais = useMemo(() => {
     const t = { todos: 0, equipe: 0, cliente: 0, sistema: 0 };
@@ -79,6 +106,28 @@ export function JornadaBoard({ dados, etapa, selecionadoId, onAbrirCliente, onAc
       </div>
     </div>
 
+    <div className="ag-proximidade" aria-label="Filtros da etapa Pagando parcelas">
+      <div className="ag-proximidade-head">
+        <div><strong>Pagando parcelas · proximidade da meta</strong><small>Filtre pelas parcelas que faltam até o percentual mínimo do contrato.</small></div>
+        <span>{contagensParcelas.ate6} clientes a até 6 parcelas da meta</span>
+      </div>
+      <div className="ag-proximidade-opcoes" role="group" aria-label="Quantidade de parcelas faltantes">
+        {([
+          ["ate6", "Até 6", contagensParcelas.ate6],
+          ["elegiveis", "Elegíveis", contagensParcelas.elegiveis],
+          ...contagensParcelas.exatas.map((quantidade, i) => [String(i + 1), String(i + 1), quantidade]),
+          ["7mais", "7+", contagensParcelas.mais7],
+          ["todas", "Todas", contagensParcelas.todas],
+        ] as Array<[FiltroParcelas, string, number]>).map(([id, rotulo, quantidade]) =>
+          <motion.button key={id} type="button" className="ag-proximidade-filtro"
+            aria-pressed={filtroParcelas === id} onClick={() => setFiltroParcelas(id)}
+            whileTap={{ scale: 0.96 }} transition={{ duration: 0.13 }}
+            title={id === "elegiveis" ? "Já atingiu o mínimo para solicitar liberação" : id === "ate6" ? "Faltam de zero a seis parcelas" : id === "7mais" ? "Faltam sete ou mais parcelas" : id === "todas" ? "Todas as clientes desta etapa" : `Faltam exatamente ${rotulo} parcela(s)`}>
+            {rotulo}<small>{quantidade}</small>
+          </motion.button>)}
+      </div>
+    </div>
+
     <div className="ag-quadro-wrap">
       <div className="ag-quadro">
         {colunas.map(({ etapa: e, total, por, itens }) => {
@@ -100,7 +149,7 @@ export function JornadaBoard({ dados, etapa, selecionadoId, onAbrirCliente, onAc
               </div>
             </header>
 
-            {itens.length === 0 && <div className="ag-coluna-vazia">{termo || quem !== "todos" ? "Nenhuma cliente neste filtro." : "Nenhuma cliente nesta etapa."}</div>}
+            {itens.length === 0 && <div className="ag-coluna-vazia">{termo || quem !== "todos" || (e.id === "preEligibility" && filtroParcelas !== "todas") ? "Nenhuma cliente neste filtro." : "Nenhuma cliente nesta etapa."}</div>}
 
             {acoes.length > 0 && <div className="ag-grupo">
               <h3 className="ag-grupo-titulo">Ação da equipe<span>{acoes.length}</span></h3>
