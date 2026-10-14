@@ -356,3 +356,14 @@
 .mk-geo-state-count text{fill:#fff;font-size:10px;font-weight:800;pointer-events:none}
 .mk-geo-state-count:hover rect,.mk-geo-state-count:focus rect{fill:#422839;stroke:#d9b48a;stroke-width:2}
 .mk-locality-missing{margin:0 22px 12px;padding:10px;border-radius:8px;background:#faf0df;color:#705431;font-size:11px;line-height:1.5}
+
+.mk-locality-region{fill:#f3edf0;stroke:#fff;stroke-width:.85;stroke-linejoin:round}
+.mk-locality-region.has-movement{fill:#d8b4c4;stroke:#fff}
+.mk-locality-region.is-selected{fill:#b87591}
+.mk-locality-map svg{background:#faf7f8;border-radius:9px}
+.mk-locality-unassigned{margin:0 0 14px;padding:14px 16px;border:1px solid #e8d7de;border-left:3px solid #b08094;border-radius:10px;background:#faf5f7;color:#714354}
+.mk-locality-unassigned strong{display:block;font-size:12px;margin-bottom:5px}
+.mk-locality-unassigned p{margin:0;color:#726675;font-size:11px;line-height:1.6}
+.mk-locality-empty{padding:20px 16px;text-align:left;background:#faf5f7;border:1px solid #e8d7de;border-radius:12px;margin-bottom:16px;color:#714354}
+.mk-locality-empty strong{display:block;font-size:13px;margin-bottom:7px}
+.mk-locality-empty p{font-size:11px;line-height:1.7;margin:0;color:#726675}

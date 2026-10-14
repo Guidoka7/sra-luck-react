@@ -254,3 +254,28 @@ aside.fixed,
     caret-color: #2e2422;
   }
 }
+
+
+/* As superfícies do Marketing são claras. Override na mesma camada dos campos
+ * globais dark para evitar que !important de @layer base imponha fundo preto. */
+@layer base {
+  html .mk-geo-page :is(input,select,textarea),
+  html.dark .mk-geo-page :is(input,select,textarea) {
+    color-scheme: light !important;
+    background: #fff !important;
+    color: #714354 !important;
+    -webkit-text-fill-color: #714354 !important;
+    border-color: #e7d6dc !important;
+    box-shadow: none !important;
+    caret-color: #714354;
+  }
+  html .mk-geo-page input::placeholder,
+  html.dark .mk-geo-page input::placeholder,
+  html .mk-geo-page textarea::placeholder,
+  html.dark .mk-geo-page textarea::placeholder {
+    color: #8b8290 !important;
+    -webkit-text-fill-color: #8b8290 !important;
+    opacity: 1;
+  }
+  html .mk-geo-page select option { background: #fff; color: #714354; }
+}

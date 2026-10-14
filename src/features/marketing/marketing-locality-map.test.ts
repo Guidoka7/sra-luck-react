@@ -1,7 +1,10 @@
 import { describe,it,expect } from "vitest";
 import { adaptarMapaGeograficoReal, resumoMapa } from "./marketing-sales-map-data";
 import { cidadesOrdenadas } from "./marketing-state-city-data";
-import { localityLabels } from "./MarketingLocalityMap";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import boundaries from "./df-regioes-limites.json";
+import { MarketingLocalityMap, localityLabels } from "./MarketingLocalityMap";
 const point=(uf:string,cidade:string,online:number,municipioIbge="")=>({uf,cidade,online,presencial:1,clientes:online+1,semModalidade:0,municipioIbge});
 const adapt=(pontos:ReturnType<typeof point>[])=>adaptarMapaGeograficoReal({ano:2026,pontos,cobertura:{semLocalizacao:0}},2026)!;
 describe("localidades verificadas e contagens reconciliadas",()=>{
@@ -37,5 +40,30 @@ describe("localidades verificadas e contagens reconciliadas",()=>{
   const result=localityLabels(input);
   expect(result.map(({x,y})=>({x,y}))).toEqual(input);
   for(let i=0;i<result.length;i++)for(let j=0;j<i;j++)expect(Math.hypot(result[i].labelX-result[j].labelX,result[i].labelY-result[j].labelY)).toBeGreaterThanOrEqual(28);
+ });
+});
+
+describe("mapa do DF sem atribuição artificial",()=>{
+ const render=(pontos:ReturnType<typeof point>[])=>{
+  const data=adapt(pontos);
+  return renderToStaticMarkup(createElement(MarketingLocalityMap,{uf:"DF",rows:cidadesOrdenadas("DF",data.pontos,"ambos").comVendas,points:data.pontos,selectedId:null,onSelect:()=>{}}));
+ };
+ it("substitui a silhueta vazia por orientação quando só existe Brasília genérica",()=>{
+  const html=render([point("DF","Brasília",1)]);
+  expect(html).toContain("Região da cliente ainda não informada");
+  expect(html).toContain("perfil da cliente");
+  expect(html).not.toContain("<svg");
+ });
+ it("exibe os 35 limites oficiais e destaca apenas as regiões com registros",()=>{
+  const html=render([point("DF","Ceilândia",3),point("DF","Planaltina",2),point("DF","Brasília",1)]);
+  expect(boundaries.regioes).toHaveLength(35);
+  expect((html.match(/class="mk-locality-region /g)||[])).toHaveLength(35);
+  expect((html.match(/has-movement/g)||[])).toHaveLength(2);
+  expect(html).toContain("cadastros sem região");
+  expect(html).not.toContain("NaN");
+  expect(html).not.toContain("Infinity");
+  const parkWay=boundaries.regioes.find(r=>r.nome==="PARK WAY")!;
+  expect(parkWay.geometry.type).toBe("MultiPolygon");
+  expect(parkWay.geometry.coordinates.length).toBeGreaterThan(1);
  });
 });
