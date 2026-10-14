@@ -142,6 +142,18 @@ async function salvarPlanoDoDrawer(
   const jaTinhaPlano = Boolean(existentes?.length);
   const totalAnterior = Number(existentes?.[0]?.total_parcelas ?? existentes?.length ?? quantidade);
   const pagasOuConferencia = (existentes ?? []).filter(p => p.status === "pago" || p.status === "pendente_confirmacao").length;
+  if (Object.prototype.hasOwnProperty.call(body, "faixasParcelas")) {
+    if (!Array.isArray(body.faixasParcelas) || body.faixasParcelas.length < 1 || body.faixasParcelas.length > 20) return json({erro:"Informe de 1 a 20 faixas de parcelas."},400);
+    if (jaTinhaPlano && !solicitouRenegociacao) return json({erro:"Confirme a prévia para alterar um contrato existente para Flex."},409);
+    const parametros={p_cliente_id:clienteId,p_quantidade:renegociarParaParcelas??quantidade,p_carta:valorContrato??clienteAtual.valor_contrato,p_taxa:taxa,p_vencimento:primeiroVencimento,p_faixas:body.faixasParcelas};
+    const {data,error}=body.previa===true
+      ?await db.rpc("previa_plano_financeiro_flex",parametros)
+      :await db.rpc("salvar_plano_financeiro_flex",{...parametros,p_idempotencia:body.idempotencia,p_assinatura:body.assinatura,p_usuario:usuario});
+    if(error)return json({erro:String(error.message??"Não foi possível salvar o contrato Flex.").replace(/^P0001:\s*/i,"")},409);
+    if(body.previa===true)return json({previa:data});
+    await avisarCliente(db,clienteId,{tipo:"parcelamento_atualizado",quantidadeParcelas:data.quantidade});
+    return json({boletos:data.boletos,plano:{quantidadeParcelas:data.quantidade,valorTotal:data.saldo},renegociacao:data});
+  }
   if (solicitouRenegociacao) {
     const parametros = {p_cliente_id:clienteId,p_quantidade:renegociarParaParcelas,p_carta:valorContrato??clienteAtual.valor_contrato,p_taxa:taxa,p_vencimento:primeiroVencimento};
     const {data,error}=body.previa===true
@@ -274,14 +286,14 @@ export async function adminParcelas(request: Request, env: Env): Promise<Respons
       .eq("entidade_id", clienteId)
       .in("acao", [
         "editou_parcela", "reabriu_parcela", "excluiu_parcela", "suspendeu_parcelas", "gerou_parcelas",
-        "alterou_quantidade_parcelas", "renegociou_plano_financeiro", "reagendou_ciclo_financeiro", "registrou_observacao", "criou_plano_financeiro", "ajustou_plano_financeiro",
+        "alterou_quantidade_parcelas", "renegociou_plano_financeiro", "reagendou_ciclo_financeiro", "configurou_faixas_flex", "registrou_observacao", "criou_plano_financeiro", "ajustou_plano_financeiro",
       ])
       .order("created_at", { ascending: false })
       .limit(100);
 
     const [arquivo,ciclo]=await Promise.all([
       db.from("boletos_historico").select("*").eq("cliente_id",clienteId).order("created_at",{ascending:false}).limit(5000),
-      db.from("financeiro_ciclos").select("id,versao,credito_anterior,total_bruto,saldo,quantidade").eq("cliente_id",clienteId).eq("estado","ativo").maybeSingle()
+      db.from("financeiro_ciclos").select("id,versao,credito_anterior,total_bruto,saldo,quantidade,resultado").eq("cliente_id",clienteId).eq("estado","ativo").maybeSingle()
     ]);
     if(arquivo.error||ciclo.error)return json({erro:"Não foi possível carregar o histórico financeiro."},503);
     return json({ boletosHistoricos:arquivo.data??[],ciclo:ciclo.data??null,cliente: plano.cliente, boletos: plano.boletos, parcelas: plano.boletos, historico: historico ?? [] });

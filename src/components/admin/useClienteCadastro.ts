@@ -77,7 +77,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   const [parcelaManual, setParcelaManual] = useState(false);
   const [vencimento, setVencimento] = useState("");
   const [boletosHistoricos,setBoletosHistoricos]=useState<Boleto[]>([]);
-  const [cicloFinanceiro,setCicloFinanceiro]=useState<{credito_anterior:number;total_bruto:number;versao:number}|null>(null);
+  const [cicloFinanceiro,setCicloFinanceiro]=useState<{credito_anterior:number;total_bruto:number;versao:number;resultado?:{faixasConfiguradas?:{quantidade:number;valor:number|null}[];faixas?:{quantidade:number;primeira:number;ultima:number;valorMinimo:number;valorMaximo:number}[]}}|null>(null);
   const [boletos, setBoletos] = useState<Boleto[]>([]);
   const [carregandoFin, setCarregandoFin] = useState(Boolean(cliente));
   const [salvandoFin, setSalvandoFin] = useState(false);
@@ -125,7 +125,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   function atualizarQuantidade(valor: string) {
     const q = Number(valor) as QuantidadeParcelas;
     setQuantidade(q);
-    const taxaPadrao = TAXA_ADMINISTRATIVA_PADRAO[q] ?? 0;
+    const taxaPadrao = TAXA_ADMINISTRATIVA_PADRAO[q] ?? taxaNumero;
     setTaxa(String(taxaPadrao).replace(".", ","));
     const t = cartaNumero * (1 + taxaPadrao / 100);
     setTotal(cartaNumero > 0 ? moedaNumero(t) : "");
@@ -238,15 +238,20 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
     }
   }
 
-  async function gerarOuAjustarParcelas(renegociarParaParcelas?: number, confirmacao?: {assinatura:string;idempotencia:string}) {
+  async function gerarOuAjustarParcelas(renegociarParaParcelas?: number, confirmacao?: {assinatura:string;idempotencia:string}, faixasParcelas?: {quantidade:number;valor:number|null}[]) {
     if (!cliente?.id) return false;
+    const quantidadeEfetiva = faixasParcelas?.reduce((s,f)=>s+f.quantidade,0) ?? renegociarParaParcelas ?? quantidade;
+    if (!Number.isInteger(quantidadeEfetiva) || quantidadeEfetiva < 1 || quantidadeEfetiva > 240) {
+      toast.error("Informe um número inteiro de 1 a 240 parcelas."); return false;
+    }
     if (cartaNumero <= 0) { toast.error("Informe a carta de crédito."); return false; }
-    if (parcelaNumero <= 0) { toast.error("Informe o valor da parcela."); return false; }
+    if (!faixasParcelas && parcelaNumero <= 0) { toast.error("Informe o valor da parcela."); return false; }
     setSalvandoFin(true);
     try {
       const jaTemFinanceiro = boletos.length > 0;
       const url = `/api/admin/clientes/${cliente.id}/boletos`;
-      const base = { valorContrato: cartaNumero, quantidadeParcelas: quantidade, taxaPercentual: taxaNumero, valorParcela: parcelaNumero };
+      const base = { valorContrato: cartaNumero, quantidadeParcelas: faixasParcelas ? quantidadeEfetiva : quantidade, taxaPercentual: taxaNumero, valorParcela: parcelaNumero,
+        ...(faixasParcelas ? {faixasParcelas,...confirmacao} : {}) };
       const body = jaTemFinanceiro
         ? { ...base, recalcularAbertas: true, primeiroVencimento: vencimento || undefined,
             ...(renegociarParaParcelas !== undefined ? { renegociarParaParcelas,...confirmacao } : {}) }
