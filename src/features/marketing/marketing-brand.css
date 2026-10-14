@@ -1,0 +1,35 @@
+/* Marca oficial da Sra. Luck no cabeçalho compacto das telas de Marketing. */
+.mk-v2 .mk-brand.mk-brand-official {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.mk-v2 .mk-brand-official-logo {
+  display: block;
+  width: 120px;
+  height: auto;
+  max-height: 38px;
+  object-fit: contain;
+  object-position: left center;
+}
+.mk-v2 .mk-brand-official-label {
+  display: block;
+  font-size: 8px;
+  font-weight: 750;
+  letter-spacing: .11em;
+  line-height: 1.25;
+  color: #875e70;
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .mk-v2 .mk-brand-official-logo {
+    width: 104px;
+  }
+  .mk-v2 .mk-brand-official-label {
+    font-size: 7px;
+  }
+}
