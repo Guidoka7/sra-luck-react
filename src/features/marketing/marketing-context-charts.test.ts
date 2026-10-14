@@ -1,8 +1,22 @@
 import {describe,it,expect} from "vitest";
 import type {MarketingMonth} from "../../../worker/marketing-annual";
-import {monthlySurgeryFinance,monthlyEligibility} from "./marketing-context-charts";
+import {monthlySurgeryFinance,monthlyEligibility,totalLiberacoesDoMes} from "./marketing-context-charts";
 const blank=():MarketingMonth=>({mes:"2027-01",recebimentosPrevistos:0,recebimentosConfirmados:0,vencidos:0,solicitacoesPrevistas:0,cirurgiasAgendadas:0,liberacoesPrevistas:0,liberacoesPagas:0,cirurgiasSemCarta:0,recebimentos:[],solicitacoes:[],cirurgias:[]});
 describe("Marketing: gráficos financeiros contextuais",()=>{
+ it("inclui cartas já pagas no total do mês e no acumulado anual sem mudar saídas pendentes",()=>{
+  const janeiro=blank();janeiro.liberacoesPrevistas=44000;janeiro.liberacoesPagas=20000;
+  const fevereiro=blank();fevereiro.mes="2027-02";fevereiro.liberacoesPrevistas=12500;
+  const meses=[janeiro,fevereiro,...Array.from({length:10},(_,i)=>({...blank(),mes:`2027-${String(i+3).padStart(2,"0")}`}))];
+  expect(totalLiberacoesDoMes(janeiro)).toBe(64000);
+  expect(meses.reduce((acc,mes)=>acc+totalLiberacoesDoMes(mes),0)).toBe(76500);
+  expect(janeiro.liberacoesPrevistas).toBe(44000);
+  expect(janeiro.liberacoesPagas).toBe(20000);
+ });
+ it("contabiliza uma carta já paga mesmo sem liberações pendentes e mantém meses vazios zerados",()=>{
+  const mes=blank();mes.liberacoesPagas=20000;
+  expect(totalLiberacoesDoMes(mes)).toBe(20000);
+  expect(totalLiberacoesDoMes(blank())).toBe(0);
+ });
  it("separa recebimentos confirmados e a vencer de liberação prevista e carta já paga",()=>{
   const m=blank();
   m.recebimentos=[
