@@ -444,9 +444,12 @@ async function cronContinuacaoCrm(request: Request, env: Env, ctx?: BackgroundCo
   // por uma carga global de contatos. A importação lê contatos faltantes sob demanda
   // com cache e limite de tempo; tudo continua a partir do cursor persistido.
   const db=createServiceSupabaseClient(env);
-  if(await passadaEmAndamento(db)){
+  const configCrm = await configDaFuncao<ConfigCrm>(env, "rd_station", "importacao", { db });
+  // Busca de faltantes nunca inicia a carga global de contatos/contagens/origens.
+  // Pode começar uma seleção nova mesmo com a passada anterior concluída.
+  if(configCrm.status === "data_fechamento" || await passadaEmAndamento(db)){
     const rodada=importacaoAgendadaSeDevida(env,{
-      db,somenteContinuacao:true,orcamentoMs:ORCAMENTO_IMPORTACAO_MS,
+      db,somenteContinuacao:configCrm.status !== "data_fechamento",orcamentoMs:ORCAMENTO_IMPORTACAO_MS,
     });
     if(typeof ctx?.waitUntil==="function"){
       ctx.waitUntil(rodada.then(()=>undefined).catch(()=>undefined));
@@ -590,3 +593,4 @@ export async function integrationsApi(request: Request, env: Env, ctx?: Backgrou
   if (contaAzul) return contaAzul;
   return null;
 }
+
