@@ -1,25 +1,31 @@
-# Importação por Data de fechamento preenchida
+# Importação de faltantes por Data de fechamento
 
-Regra solicitada em 15/10/2026: nos funis selecionados, importar toda negociação cujo campo nativo `closed_at` esteja preenchido, independentemente do status, etapa ou filtros adicionais. Não usar previsão de fechamento, criação nem fallback de data da venda como critério.
+Regra autorizada: nos 15 funis escolhidos, importar negociações com `closed_at` preenchido, independentemente do status e etapa. Preservar as já importadas. Somente alterações posteriores justificam nova consulta de uma negociação conhecida.
 
-Nova opção de configuração `status=data_fechamento`. A consulta paginada lê os funis completos e a validação compartilhada confere a presença de `closed_at`. O RD permanece somente leitura. IDs externos, deduplicação, parcelas, clientes existentes e avanço administrativo conservam os fluxos existentes. Novas vendas entram em Aguardando cadastro.
+## Seleção compatível com a API real
 
-A busca de faltantes exclui os IDs já importados diretamente no RD (`-id:(...)`). Usa apenas o ID e a data de criação já guardada localmente, sem reler a negociação para descobri-la. Divide o filtro em janelas de criação disjuntas para limitar cada URL a 100 IDs; nunca divide a lista de exclusão em consultas independentes que voltariam a incluir o outro lote. ID legado sem data fica excluído em todas as janelas; limites que impedem uma exclusão segura geram erro explícito, sem fallback que retire a exclusão.
+O RD respondeu HTTP 422 a `-id:(...)`: **Invalid operator nin. For use on filter id.** Não usar esse operador nem remover a proteção como fallback.
 
-Os segmentos e a página ficam congelados no cursor durante uma passagem, para que as novas gravações não alterem a paginação. Uma seleção nova busca lacunas históricas com exclusões; não reinicia a importação dos registros conhecidos. O índice local também descarta IDs conhecidos antes de normalizar, buscar cache/contato, atualizar snapshot ou gravar histórico da cliente, protegendo contra resposta inesperada do RD e concorrência. A busca ampliada das outras negociações do contato não roda neste modo, evitando reler negociações antigas. Origem/campanha usam a própria negociação e o espelho local.
+A passagem anterior foi concluída em 14/10, sem erros, nos mesmos 15 funis, somente status won. Todos os 1.582 registros locais eram won. O modo de complementação usa essa cobertura comprovada:
 
-O modo é de preenchimento de faltantes: alterações em registros já importados continuam pelo fluxo de webhook/reprocessamento existente, sem reprocessar a cliente nesta busca. Execução parcial permanece parcial até terminar todos os segmentos.
+- lê lost/ongoing, ainda não cobertos pela passagem anterior;
+- para won já coberto, consulta somente updated_at posterior ao início daquela passagem, com sobreposição de dois minutos;
+- no funil com duas etapas selecionadas anteriormente, consulta as outras etapas ganhas usando os IDs reais do catálogo;
+- valida closed_at antes de buscar contato e de importar;
+- pula ID já presente no índice local antes de normalizar, buscar cache/contato, atualizar snapshot ou gravar item da cliente;
+- mantém a proteção por telefone: outra negociação da mesma cliente fica para revisão, sem sobrescrever;
+- usa origem da própria negociação e espelho local, sem carga global de contatos nem busca ampliada de outras negociações do contato.
 
-Referência dos operadores: https://developers.rdstation.com/reference/crm-v2-rdql-filtering e https://developers.rdstation.com/reference/crm-v2-list-deals. O operador e os filtros estão documentados; a consulta autenticada real desta nova combinação ainda precisa de QA.
+Cobertura parcial, com erro, filtros adicionais anteriores, catálogo ausente ou dados locais contraditórios geram bloqueio explícito. Nunca presumir cobertura ou fazer leitura geral silenciosa. Segmentos e página ficam no cursor. Após a primeira complementação, as próximas passagens são incrementais por updated_at.
 
-## Verificação de código
+## Execução e publicação
 
-12 casos passaram no Node 24 com remoção nativa dos tipos TS, executando as funções reais de configuração, seleção e importação com banco em memória e bloqueio de rede. Cobertura: campo preenchido/vazio, status/etapa/funil, exclusões, 250 IDs em janelas sem lacunas/sobreposição, IDs sem data, falhas explícitas, retomada do cursor e duas importações seguidas preservando byte a byte a venda existente, sem consulta de contato/origem e sem novos itens por cliente. Não equivale à suíte completa Vitest/TypeScript/build ou à homologação em produção.
+PR #197 consolidado sobre a produção atual, sem perda das correções de modalidades, travas, edições locais e importação incremental. PR #198 corrige os slugs reais com hífen, antes rejeitados pelo validador.
 
-## Aplicação
+O acionamento dedicado autenticado executa a busca sem esperar a janela diária, mantendo trava de importação, quotas e proteções do agendador. A frequência geral permanece 1.440 minutos. Segredos permanecem no servidor; RD comercial continua somente leitura.
 
-Publicação autorizada pelo responsável em 15/10/2026. O diff foi incorporado sobre a main `106dac7038b7a1a8552190604a05ba58fd6f6e29`, preservando as correções posteriores de importação incremental, modalidades, travas e cursores. Os 12 testes foram repetidos sobre essa versão consolidada.
+Testar TypeScript frontend/Worker, importação, seleção, cobertura anterior e sanitização de diagnóstico antes do rollout. Conferir deployment READY, health HTTP 200, Admin sem sessão HTTP 401 e resultados reais. Não declarar importação concluída enquanto o cursor não terminar.
 
-Após CI e Preview autenticado: salvar a configuração pelo endpoint administrativo existente com a versão vigente, mantendo os funis e mapeamentos e escolhendo Data de fechamento preenchida; iniciar Importar agora. Não alterar cursor nem inventar conclusão via SQL. Acompanhar todas as páginas até finalizar e reconciliar IDs do RD por funil. Ainda não foi executada nova importação de produção.
+## Reversão
 
-Rollback: restaurar o critério de seleção anterior pelo mesmo endpoint. Nenhuma venda existente é apagada. A eventual revisão de novas vendas importadas deve usar o histórico e não exclusão em massa.
+Restaurar o critério anterior Ganhas pela configuração administrativa, com controle de versão e auditoria. Não apagar vendas nem reescrever o histórico. O cursor antigo e as execuções anteriores permitem conferir a cobertura. Diagnóstico 400/422 registra apenas mensagens sanitizadas, sem token, dados comerciais ou IDs de clientes.

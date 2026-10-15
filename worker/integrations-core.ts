@@ -448,9 +448,12 @@ async function cronContinuacaoCrm(request: Request, env: Env, ctx?: BackgroundCo
   // Busca de faltantes nunca inicia a carga global de contatos/contagens/origens.
   // Pode começar uma seleção nova mesmo com a passada anterior concluída.
   if(configCrm.status === "data_fechamento" || await passadaEmAndamento(db)){
-    const rodada=importacaoAgendadaSeDevida(env,{
-      db,somenteContinuacao:configCrm.status !== "data_fechamento",orcamentoMs:ORCAMENTO_IMPORTACAO_MS,
-    });
+    // O acionamento dedicado e autenticado de faltantes deve executar agora.
+    // Frequência diária continua aplicada na rotina geral; trava e quotas permanecem.
+    const rodada = configCrm.status === "data_fechamento"
+      ? importarCrm(env, { origem: "agendada", ator: "sistema:agendador" }, { db, config: configCrm, orcamentoMs: ORCAMENTO_IMPORTACAO_MS })
+          .then((resultado) => ({ executada: true, resultado }))
+      : importacaoAgendadaSeDevida(env, { db, somenteContinuacao: true, orcamentoMs: ORCAMENTO_IMPORTACAO_MS });
     if(typeof ctx?.waitUntil==="function"){
       ctx.waitUntil(rodada.then(()=>undefined).catch(()=>undefined));
       return json({crm:{agendada:true,processamento:"segundo_plano",
