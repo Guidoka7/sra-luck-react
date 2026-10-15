@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { formatarCpf } from "@/lib/cpf";
+import { calcularEncargosAtraso } from "@/lib/financeiro/encargos";
+import { hojeSaoPaulo } from "@/lib/dataCivil";
 import { desmascararMoeda, mascararMoedaInput, percentualNecessario } from "@/lib/utils";
 import type { Boleto, Carne, Cliente, ImportacaoBoleto, LogAlteracao, NovaVenda, QuantidadeParcelas, StatusContratoCliente } from "@/types/database";
 import { STATUS_CONTRATO_LABEL, TAXA_ADMINISTRATIVA_PADRAO } from "@/types/database";
@@ -47,7 +49,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   const [excluindo, setExcluindo] = useState(false);
   const [confirmarExclusao, setConfirmarExclusao] = useState(false);
   const [baixaAlvo, setBaixaAlvo] = useState<Boleto | null>(null);
-  const [baixaData, setBaixaData] = useState(() => new Date().toISOString().slice(0, 10));
+  const [baixaData, setBaixaData] = useState(() => hojeSaoPaulo());
   const [baixaJuros, setBaixaJuros] = useState("0");
   const [baixaMulta, setBaixaMulta] = useState("0");
   const [baixaForma, setBaixaForma] = useState("pix");
@@ -480,10 +482,26 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
     finally { setLiberandoAcesso(false); }
   }
 
+  // Cálculo sugerido; os campos de juros e multa continuam editáveis.
+  function alterarBaixaData(data: string, alvo: Boleto | null = baixaAlvo) {
+    setBaixaData(data);
+    if (!alvo || !data) {
+      setBaixaJuros("0"); setBaixaMulta("0");
+      return;
+    }
+    try {
+      const encargos = calcularEncargosAtraso(Number(alvo.valor), alvo.data_vencimento, data);
+      setBaixaJuros(encargos.juros.toFixed(2));
+      setBaixaMulta(encargos.multa.toFixed(2));
+    } catch {
+      setBaixaJuros("0"); setBaixaMulta("0");
+    }
+  }
   function abrirBaixaManual(b: Boleto) {
     setBaixaAlvo(b);
-    setBaixaData(new Date().toISOString().slice(0, 10));
-    setBaixaJuros("0"); setBaixaMulta("0"); setBaixaForma("pix"); setBaixaBanco(""); setBaixaObs(""); setBaixaArquivo(null);
+    alterarBaixaData(hojeSaoPaulo(), b);
+    setBaixaForma("pix"); setBaixaBanco(banco || cliente?.banco || "");
+    setBaixaObs(""); setBaixaArquivo(null);
   }
   async function confirmarBaixaManual() {
     if (!baixaAlvo) return;
@@ -523,7 +541,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
     boletos, boletosHistoricos, planoOriginal, cicloFinanceiro, visiveis, pagas, mostrarTodas, setMostrarTodas, carregandoFin, salvandoFin, gerarOuAjustarParcelas, carregarBoletos,
     carnes, importacoes, pendentesRevisao, novoCarneBanco, setNovoCarneBanco, novoCarneIdentificador, setNovoCarneIdentificador, novoCarneData, setNovoCarneData, novoCarneQuantidade, setNovoCarneQuantidade, criandoCarne, criarCarne, editarCarne, excluirCarne, importando, importarCarne, vincularImportacao, ignorarImportacao,
     proximaLiberacao, aguardandoConferencia, validando, confirmarPagamento, rejeitarComprovante,
-    baixaAlvo, setBaixaAlvo, baixaData, setBaixaData, baixaJuros, setBaixaJuros, baixaMulta, setBaixaMulta, baixaForma, setBaixaForma, baixaBanco, setBaixaBanco, baixaObs, setBaixaObs, baixaArquivo, setBaixaArquivo, salvandoBaixa, abrirBaixaManual, confirmarBaixaManual,
+    baixaAlvo, setBaixaAlvo, baixaData, setBaixaData, alterarBaixaData, baixaJuros, setBaixaJuros, baixaMulta, setBaixaMulta, baixaForma, setBaixaForma, baixaBanco, setBaixaBanco, baixaObs, setBaixaObs, baixaArquivo, setBaixaArquivo, salvandoBaixa, abrirBaixaManual, confirmarBaixaManual,
     vencidas, situacao, situacaoKind, totalParcelasReal, percentualMeta, metaParcelas, elegivel,
   };
 }
