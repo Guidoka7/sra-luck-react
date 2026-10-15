@@ -3,13 +3,35 @@ export function temDataFechamento(raw: Record<string, unknown>): boolean {
   return typeof raw.closed_at === "string" && raw.closed_at.trim().length > 0;
 }
 
-/** Mantém somente a seleção de funis; etapas/status não limitam este modo. */
+/** Campo exato do CRM; não inferir modalidade pelo nome, campanha ou contato. */
+export function temTipoAgendamento(raw: Record<string, unknown>): boolean {
+  const slug = "tipo-de-agendamento-presencial-ou-online";
+  const campos = raw.custom_fields;
+  let valor: unknown;
+  if (Array.isArray(campos)) {
+    const campo = campos.find((item: unknown) => {
+      if (!item || typeof item !== "object") return false;
+      const c = item as Record<string, unknown>;
+      const meta = c.custom_field as Record<string, unknown> | undefined;
+      return (c.slug ?? meta?.slug) === slug;
+    }) as Record<string, unknown> | undefined;
+    valor = campo?.value;
+  } else if (campos && typeof campos === "object") {
+    valor = (campos as Record<string, unknown>)[slug];
+  }
+  // O campo é de escolha única. Listas ambíguas não comprovam uma modalidade.
+  if (Array.isArray(valor)) valor = valor.length === 1 ? valor[0] : undefined;
+  return typeof valor === "string" && ["presencial", "online"].includes(valor.trim().toLowerCase());
+}
+
+/** Exige os dois campos, mantendo funis e qualquer status/etapa. */
 export function filtroPorFechamento(
   raw: Record<string, unknown>, pipelineId: string | null,
   todosFunis: boolean, funis: { pipelineId: string }[],
 ): string | null {
   if (!todosFunis && !funis.some((f) => f.pipelineId === pipelineId)) return "Fora dos funis configurados.";
-  return temDataFechamento(raw) ? null : "Data de fechamento não preenchida no RD.";
+  if (!temDataFechamento(raw)) return "Data de fechamento não preenchida no RD.";
+  return temTipoAgendamento(raw) ? null : "Tipo de agendamento deve ser Presencial ou Online no RD.";
 }
 
 /** Verifica presença localmente, sem supor operador RDQL de existência. */
