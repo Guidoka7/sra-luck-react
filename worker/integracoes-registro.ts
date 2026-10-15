@@ -377,7 +377,7 @@ export const PADRAO_CRM: ConfigCrm = {
 };
 
 const ID_RD = /^[0-9a-f]{24}$/;
-const FONTE_CRM = /^(auto|ignorar|(deal|contact):[a-z0-9_]{1,60})$/;
+const FONTE_CRM = /^(auto|ignorar|(deal|contact):[a-z0-9_-]{1,100})$/;
 /** IDs internos do RD não viram dado da venda. */
 const NATIVOS_SEM_VALOR = new Set(["deal_field:pipeline_id", "deal_field:stage_id", "deal_field:status", "deal_field:updated_at"]);
 

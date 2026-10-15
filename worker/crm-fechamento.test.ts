@@ -14,6 +14,11 @@ const snapshot = (raw: Record<string, unknown>, status: string | null = "won", p
   ({ raw, rdPipelineId: pipeline, rdStageId: "outra-etapa", rdStatus: status } as RdDealSnapshot);
 
 describe("importação por Data de fechamento preenchida", () => {
+  it("aceita os slugs reais com hífen sem permitir conteúdo RDQL no mapeamento", () => {
+    const mapeamento = { ...PADRAO_CRM.mapeamento, vendedora: "deal:nome-da-vendedora", tipo_venda: "deal:tipo-de-agendamento-presencial-ou-online", quantidade_parcelas: "deal:quantidade-de-parcelas" };
+    expect(validarConfigCrm({ ...config, mapeamento, funis: [{ ...config.funis[0], mapeamento }] }).ok).toBe(true);
+    expect(validarConfigCrm({ ...config, mapeamento: { ...mapeamento, cpf: "deal:cpf status:won" } }).ok).toBe(false);
+  });
   it("aceita a opção na configuração persistida", () => {
     const r = validarConfigCrm(config);
     expect(r.ok).toBe(true);
