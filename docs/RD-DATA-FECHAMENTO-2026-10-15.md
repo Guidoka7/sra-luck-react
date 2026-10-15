@@ -33,3 +33,7 @@ Restaurar o critério anterior Ganhas pela configuração administrativa, com co
 ## Refinamento de 15/10: dois campos obrigatórios
 
 O filtro compartilhado vale para importação, webhook e reprocessamento. A assinatura/paginação existente é preservada nesta restrição adicional, sem reiniciar a leitura. A limpeza solicitada alcança apenas registros novos desta remessa (a partir do início da complementação), ainda aguardando cadastro e sem cliente vinculada. Registros anteriores e clientes cadastradas são preservados. Exclusões são auditadas com o snapshot anterior e os itens/pendências vinculados são encerrados, mantendo rastreabilidade e possibilidade de recuperação.
+
+## Consulta direcionada no RD
+
+Cada segmento/cursor já salvo recebe apenas na consulta os requisitos RDQL `closed_at:>="0001-01-01 00:00:00" @tipo-de-agendamento-presencial-ou-online:(Presencial,Online)`. O intervalo ISO aberto não impõe recorte comercial por data. Mantém o índice/página/marco já lido, sem reiniciar a cobertura. O filtro local dos dois campos permanece como defesa. HTTP 400/422 interrompe sem remover requisitos ou recuar para consulta genérica. Documentação RD: /reference/crm-v2-list-deals e /reference/crm-v2-rdql-filtering.
