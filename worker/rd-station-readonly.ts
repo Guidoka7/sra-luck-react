@@ -1,3 +1,4 @@
+import { diagnosticoFiltroRd } from "./rd-filter-error";
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { obterCredencial, obterCredencialParaValidacao, salvarCredencialInterna } from "./integrations-credenciais";
 import { getCookie, verificarTokenAdmin } from "./session";
@@ -401,7 +402,10 @@ export async function rdGet(env: Env, path: string): Promise<Json> {
     response = await executar(token);
   }
   const data = await lerJsonRd(response);
-  if (!response.ok) throw new Error(`RD_HTTP_${response.status}`);
+  if (!response.ok) {
+    if (response.status === 422 || response.status === 400) console.warn("RD_FILTRO_REJEITADO", JSON.stringify(diagnosticoFiltroRd(data)));
+    throw new Error(`RD_HTTP_${response.status}`);
+  }
   return data;
 }
 
