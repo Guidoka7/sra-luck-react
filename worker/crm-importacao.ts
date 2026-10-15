@@ -878,7 +878,7 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
       segmentosFaltantes = segmentosComplementares(funisConfigurados(config).map((f) => f.pipelineId), anterior,
         arrayValue(objectValue((cat as Json | null)?.dados).funis), [...indice.vendaPorRd.values()].map((v) => {
           const l = indice.vendaPorId?.get(v.id)?.linha;
-          return { status: l?.rd_status, pipelineId: l?.rd_pipeline_id, stageId: l?.rd_stage_id };
+          return { status: l?.rd_status, pipelineId: l?.rd_pipeline_id, stageId: l?.rd_stage_id, updatedAt: l?.rd_updated_at };
         }));
     }
     const marcoAnterior = incremental ? dataRdql(new Date(Date.parse(anterior!.iniciadaEm) - 120_000).toISOString()) : null;

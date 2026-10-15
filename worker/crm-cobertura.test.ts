@@ -26,4 +26,9 @@ describe("cobertura anterior sem NIN no ID", () => {
     expect(() => segmentosComplementares([p], { ...anterior, segmentos: [`pipeline_id:${p} stage_id:(${a}) status:won`] }, [], [conhecida])).toThrow("RD_COBERTURA_CATALOGO_ETAPAS_AUSENTE");
     expect(segmentosComplementares([p], null, [], [])).toEqual([`pipeline_id:${p}`]);
   });
+  it("aceita webhook novo após o marco sem admitir histórico divergente anterior", () => {
+    const novo = { ...conhecida, status: "lost", updatedAt: "2026-10-15T13:22:00Z" };
+    expect(segmentosComplementares([p], anterior, [], [conhecida, novo]).length).toBe(2);
+    expect(() => segmentosComplementares([p], anterior, [], [{ ...novo, updatedAt: "2026-10-01T00:00:00Z" }])).toThrow("RD_COBERTURA_STATUS_LOCAL_DIVERGENTE");
+  });
 });

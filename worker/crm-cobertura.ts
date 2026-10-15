@@ -1,5 +1,5 @@
 type Anterior = { iniciadaEm: string; concluidaEm: string | null; erros?: number; segmentos: string[]; assinatura?: string };
-type Conhecida = { status: unknown; pipelineId: unknown; stageId: unknown };
+type Conhecida = { status: unknown; pipelineId: unknown; stageId: unknown; updatedAt?: unknown };
 type Funil = { id: string; etapas?: { id: string }[] };
 
 /** RD rejeita NIN em id. Usa cobertura comprovada, sem reler o histórico ganho.
@@ -17,7 +17,11 @@ export function segmentosComplementares(
     try { politica = JSON.parse(anterior.assinatura); } catch { throw new Error("RD_COBERTURA_ASSINATURA_INVALIDA"); }
     if (politica.funis?.some((f) => f.filtros?.some((v) => v.valores?.length))) throw new Error("RD_COBERTURA_FILTRO_ADICIONAL_ANTERIOR");
   }
-  if (conhecidas.some((n) => n.status !== "won")) throw new Error("RD_COBERTURA_STATUS_LOCAL_DIVERGENTE");
+  const marco = Date.parse(anterior.iniciadaEm) - 120_000;
+  const alteradaDepois = (n: Conhecida) => typeof n.updatedAt === "string" && Number.isFinite(Date.parse(n.updatedAt)) && Date.parse(n.updatedAt) >= marco;
+  // Webhooks podem inserir/mover registros enquanto a passagem é preparada.
+  // Só admite essa exceção com alteração posterior comprovada no próprio RD.
+  if (conhecidas.some((n) => n.status !== "won" && (!["lost", "ongoing"].includes(String(n.status)) || !alteradaDepois(n)))) throw new Error("RD_COBERTURA_STATUS_LOCAL_DIVERGENTE");
   const cobertura = new Map<string, string[]>();
   for (const s of anterior.segmentos) {
     const m = /^pipeline_id:([0-9a-f]{24})(?: stage_id:\(([0-9a-f,]+)\))? status:won$/.exec(s);
@@ -37,7 +41,7 @@ export function segmentosComplementares(
       const etapas = catalogo.find((f) => f.id === p)?.etapas;
       if (!etapas?.length || etapas.some((e) => !id.test(e.id))) throw new Error("RD_COBERTURA_CATALOGO_ETAPAS_AUSENTE");
       const faltam = etapas.map((e) => e.id).filter((e) => !etapasLidas.includes(e));
-      if (conhecidas.some((n) => n.pipelineId === p && faltam.includes(String(n.stageId)))) throw new Error("RD_COBERTURA_ETAPA_LOCAL_DIVERGENTE");
+      if (conhecidas.some((n) => n.pipelineId === p && faltam.includes(String(n.stageId)) && !alteradaDepois(n))) throw new Error("RD_COBERTURA_ETAPA_LOCAL_DIVERGENTE");
       if (faltam.length) segmentos.push(`pipeline_id:${p} status:won stage_id:(${faltam.join(",")})`);
     }
     return segmentos;
