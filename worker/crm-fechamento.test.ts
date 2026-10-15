@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { assinaturaCrm, filtroRdql, importarCrm, passaNoFiltro, segmentosDaImportacao } from "./crm-importacao";
-import { segmentosSemImportadas } from "./crm-fechamento";
 import { bancoFalso } from "./banco-falso.testutil";
 import { PADRAO_CRM, validarConfigCrm, type ConfigCrm } from "./integracoes-registro";
 import type { RdDealSnapshot } from "./rd-station-readonly";
@@ -53,40 +52,7 @@ describe("importação por Data de fechamento preenchida", () => {
 
 const rdId = (i: number) => i.toString(16).padStart(24, "0");
 const criadoEm = (i: number) => new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString();
-/** Avalia só os operadores usados pelo plano de exclusão, para verificar cobertura das janelas. */
-function corresponde(filtro: string, id: string, criado: string) {
-  const data = criado.slice(0, 19).replace("T", " ");
-  const inicio = /created_at:>=\"([^\"]+)\"/.exec(filtro)?.[1];
-  const fim = /created_at:<\"([^\"]+)\"/.exec(filtro)?.[1];
-  const ids = /-id:\(([^)]+)\)/.exec(filtro)?.[1].split(",") ?? [];
-  return (!inicio || data >= inicio) && (!fim || data < fim) && !ids.includes(id);
-}
-
 describe("buscar somente negociações faltantes", () => {
-  it("exclui os IDs na consulta RD, sem consultar novamente os registros conhecidos", () => {
-    const resultado = segmentosSemImportadas([`pipeline_id:${pipelineId}`], [{ id: rdId(1), criadoEm: criadoEm(0) }]);
-    expect(resultado).toEqual([`pipeline_id:${pipelineId} -id:(${rdId(1)})`]);
-  });
-  it("divide por janelas disjuntas sem voltar a incluir os outros lotes de IDs", () => {
-    const conhecidas = Array.from({ length: 250 }, (_, i) => ({ id: rdId(i + 1), criadoEm: criadoEm(i) }));
-    const janelas = segmentosSemImportadas([""], conhecidas);
-    expect(janelas.length).toBe(3);
-    for (const c of conhecidas) expect(janelas.filter((j) => corresponde(j, c.id, c.criadoEm)).length).toBe(0);
-    // Inclui lacunas históricas e datas depois do último registro, sem sobreposição.
-    for (let i = -1; i <= 251; i++) expect(janelas.filter((j) => corresponde(j, rdId(1000 + i), criadoEm(i))).length).toBe(1);
-    for (const j of janelas) expect((/-id:\(([^)]+)\)/.exec(j)?.[1].split(",").length ?? 0) <= 100).toBe(true);
-  });
-  it("exclui IDs sem data local em todas as janelas, sem relê-los para descobrir a data", () => {
-    const conhecidas = Array.from({ length: 101 }, (_, i) => ({ id: rdId(i + 1), criadoEm: criadoEm(i) }));
-    const janelas = segmentosSemImportadas([""], [...conhecidas, { id: rdId(999), criadoEm: null }]);
-    for (const j of janelas) expect(j.includes(rdId(999))).toBe(true);
-    expect(segmentosSemImportadas([], conhecidas)).toEqual([]);
-  });
-  it("interrompe com erro explícito em vez de remover a exclusão ou montar URL ilimitada", () => {
-    const semData = Array.from({ length: 101 }, (_, i) => ({ id: rdId(i + 1), criadoEm: null }));
-    expect(() => segmentosSemImportadas([""], semData)).toThrow("RD_IMPORTACAO_EXCLUSAO_SEM_DATA_LIMITE");
-    expect(() => segmentosSemImportadas([""], semData.map((n) => ({ ...n, criadoEm: criadoEm(0) })))).toThrow("RD_IMPORTACAO_EXCLUSAO_MESMO_SEGUNDO_LIMITE");
-  });
   it("retoma a página e os filtros salvos sem reiniciar quando o índice local cresce", async () => {
     const segmentos = [`pipeline_id:${pipelineId} created_at:<\"2026-02-01 00:00:00\" -id:(${rdId(1)})`, `pipeline_id:${pipelineId} created_at:>=\"2026-02-01 00:00:00\" -id:(${rdId(2)})`];
     const cursor = { passada: "passada-salva", iniciadaEm: "2026-10-15T12:00:00Z", concluidaEm: null,
@@ -103,8 +69,10 @@ describe("buscar somente negociações faltantes", () => {
     if (r.ok) { expect(r.passada.execucoes).toBe(3); expect(r.passada.lidas).toBe(77); }
   });
   it("preserva a mesma cliente e não consulta contato/origem mesmo se o RD devolver um ID excluído", async () => {
-    const venda = { id: "venda-local", rd_station_id: rdId(1), status: "aguardando_cadastro", criado_rd: criadoEm(0), nome_completo: "Cadastro preservado", rd_snapshot: { imutavel: true } };
-    const { db, tabela } = bancoFalso({ novas_vendas: [venda] });
+    const venda = { id: "venda-local", rd_station_id: rdId(1), status: "aguardando_cadastro", rd_status: "won", rd_pipeline_id: pipelineId, rd_stage_id: "b".repeat(24), criado_rd: criadoEm(0), nome_completo: "Cadastro preservado", rd_snapshot: { imutavel: true } };
+    const { db, tabela } = bancoFalso({ novas_vendas: [venda], integracao_catalogos: [{ provedor: "rd_station", chave: "crm_importacao_progresso", dados: {
+      passada: "anterior", assinatura: "legada", iniciadaEm: "2026-10-14T13:18:44Z", concluidaEm: "2026-10-14T17:30:00Z", erros: 0, segmentos: [`pipeline_id:${pipelineId} status:won`], indice: 1, lidas: 1, execucoes: 1,
+    } }] });
     const antes = JSON.stringify(tabela("novas_vendas"));
     const filtros: string[] = [];
     let consultasExtras = 0;
@@ -121,7 +89,8 @@ describe("buscar somente negociações faltantes", () => {
       if (r.ok) { expect(r.criadas).toBe(0); expect(r.atualizadas).toBe(0); expect(r.jaImportadasSemLeitura).toBe(1); }
     }
     expect(consultasExtras).toBe(0);
-    expect(filtros.every((f) => f.includes(`-id:(${rdId(1)})`))).toBe(true);
+    expect(filtros.every((f) => !f.includes("-id:"))).toBe(true);
+    expect(filtros[0]).toBe(`pipeline_id:${pipelineId} status:(lost,ongoing)`);
     expect(JSON.stringify(tabela("novas_vendas"))).toBe(antes);
     expect(tabela("integracao_importacao_itens").length).toBe(0);
   });

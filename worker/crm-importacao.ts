@@ -13,7 +13,8 @@
  * - RD continua somente leitura (só GET em /crm/v2).
  */
 import { configDaFuncao, CAMPOS_CRM, type CampoCrm, type ConfigCrm, type ConfigCrmFunil } from "./integracoes-registro";
-import { filtroPorFechamento, segmentosPorFechamento, segmentosSemImportadas } from "./crm-fechamento";
+import { filtroPorFechamento, segmentosPorFechamento } from "./crm-fechamento";
+import { segmentosComplementares } from "./crm-cobertura";
 import {
   arrayValue, contatoParaCache, dataRdql, idsContatoDaNegociacao, lerContatosRd, lerDealsDosContatos, listarDealsTodosFunis, listarSeguro, listarTudo, mapById, normalizarDealRd, numberValue, objectValue, paginaDeals, rdGet,
   registrarEvento, snapshotUpdatePreservandoLocal, stringValue, TAMANHO_PAGINA_RD, type RdDealSnapshot,
@@ -319,7 +320,7 @@ const COLUNAS_VENDA = `id,rd_station_id,cliente_id,status,contato_cache:rd_snaps
  * a cada etapa e a cada evento do webhook travou o banco com 10 mil+ vendas (30/09/2026): os dados
  * guardados são lidos só das vendas que a etapa/evento vai processar (completarCaches).
  */
-const COLUNAS_INDICE = `id,rd_station_id,cliente_id,status,rd_updated_at,criado_rd:rd_snapshot->>created_at,${COLUNAS_PREENCHIDAS.map(([, c]) => c).join(",")}`;
+const COLUNAS_INDICE = `id,rd_station_id,cliente_id,status,rd_updated_at,rd_status,rd_pipeline_id,rd_stage_id,${COLUNAS_PREENCHIDAS.map(([, c]) => c).join(",")}`;
 
 /** Contato e origem guardados (rd_snapshot) só das vendas informadas, em lotes. */
 export async function completarCaches(db: Db, indice: IndiceDedupe, idsVenda: string[]) {
@@ -753,7 +754,7 @@ export function segmentosDaImportacao(config: ConfigCrm): string[] {
 
 /** Alterar etapas, filtros ou preenchimento exige conferir novamente a seleção inteira. */
 export function assinaturaCrm(config: ConfigCrm): string {
-  return JSON.stringify({ politica: config.status === "data_fechamento" ? "data-fechamento-faltantes-v2" : "encerradas-v2", segmentos: segmentosDaImportacao(config), funis: funisConfigurados(config), mapeamento: config.mapeamento, deduplicarPor: config.deduplicarPor });
+  return JSON.stringify({ politica: config.status === "data_fechamento" ? "data-fechamento-cobertura-v3" : "encerradas-v2", segmentos: segmentosDaImportacao(config), funis: funisConfigurados(config), mapeamento: config.mapeamento, deduplicarPor: config.deduplicarPor });
 }
 
 /** Estado real do cursor, sem dados de cliente e sem percentual inventado.
@@ -866,13 +867,20 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
     const mesmaSelecao = anterior?.assinatura === assinatura;
     // Plano de exclusões congelado até o fim da passagem: preserva a paginação.
     const retomar = Boolean(anterior && !anterior.concluidaEm && mesmaSelecao);
-    const segmentosFaltantes = config.status === "data_fechamento" && !retomar
-      ? segmentosSemImportadas(segmentos, [...indice.vendaPorRd].map(([id, venda]) => ({
-          id, criadoEm: indice.vendaPorId?.get(venda.id)?.linha.criado_rd,
-        }))) : segmentos;
     // Marco no INÍCIO da passada protege mudanças ocorridas durante a leitura. Sobreposição
     // curta cobre precisão de segundos e atraso do RD sem reler o histórico inteiro.
     const incremental = Boolean(mesmaSelecao && anterior?.concluidaEm && !anterior.erros);
+    let segmentosFaltantes = segmentos;
+    if (config.status === "data_fechamento" && !retomar && !incremental) {
+      if (config.todosFunis) throw new Error("RD_COBERTURA_SELECIONE_FUNIS_EXPLICITOS");
+      const { data: cat, error: erroCat } = await db.from("integracao_catalogos").select("dados").eq("provedor", "rd_station").eq("chave", "crm_funis").maybeSingle();
+      if (erroCat) throw new Error("RD_COBERTURA_CATALOGO_LEITURA_FALHOU");
+      segmentosFaltantes = segmentosComplementares(funisConfigurados(config).map((f) => f.pipelineId), anterior,
+        arrayValue(objectValue((cat as Json | null)?.dados).funis), [...indice.vendaPorRd.values()].map((v) => {
+          const l = indice.vendaPorId?.get(v.id)?.linha;
+          return { status: l?.rd_status, pipelineId: l?.rd_pipeline_id, stageId: l?.rd_stage_id };
+        }));
+    }
     const marcoAnterior = incremental ? dataRdql(new Date(Date.parse(anterior!.iniciadaEm) - 120_000).toISOString()) : null;
     const progresso: ProgressoImportacao = anterior && !anterior.concluidaEm && mesmaSelecao
       ? anterior
