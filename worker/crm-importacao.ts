@@ -13,6 +13,7 @@
  * - RD continua somente leitura (só GET em /crm/v2).
  */
 import { configDaFuncao, CAMPOS_CRM, type CampoCrm, type ConfigCrm, type ConfigCrmFunil } from "./integracoes-registro";
+import { filtroPorFechamento, segmentosPorFechamento } from "./crm-fechamento";
 import {
   arrayValue, contatoParaCache, dataRdql, idsContatoDaNegociacao, lerContatosRd, lerDealsDosContatos, listarDealsTodosFunis, listarSeguro, listarTudo, mapById, normalizarDealRd, numberValue, objectValue, paginaDeals, rdGet,
   registrarEvento, snapshotUpdatePreservandoLocal, stringValue, TAMANHO_PAGINA_RD, type RdDealSnapshot,
@@ -84,6 +85,7 @@ function partesFiltro(config: ConfigCrm, funil?: ConfigCrmFunil) {
 
 /** Um filtro por funil; sem seleção explícita, lê todos os funis com o status configurado. */
 export function filtrosRdql(config: ConfigCrm): string[] {
+  if (config.status === "data_fechamento") return segmentosPorFechamento(config.todosFunis, funisConfigurados(config));
   if (config.todosFunis) return [""];
   const funis = funisConfigurados(config);
   return funis.length ? funis.map((f) => partesFiltro(config, f)) : [partesFiltro(config)];
@@ -115,6 +117,7 @@ const ROTULO_FILTRO: Record<string, string> = { "deal_field:owner_id": "respons�
 
 /** Webhook e reprocessamentos passam pelo mesmo filtro da importação. */
 export function passaNoFiltro(s: RdDealSnapshot, config: ConfigCrm): string | null {
+  if (config.status === "data_fechamento") return filtroPorFechamento(s.raw, s.rdPipelineId, config.todosFunis, funisConfigurados(config));
   if (config.todosFunis) return null;
   const funis = funisConfigurados(config);
   if (funis.length) {
@@ -697,6 +700,7 @@ export type ProgressoImportacao = {
 
 /** Um filtro por funil configurado; "todos os funis" é um só filtro (só o status), lido por data. */
 export function segmentosDaImportacao(config: ConfigCrm): string[] {
+  if (config.status === "data_fechamento") return filtrosRdql(config);
   if (config.todosFunis) return [config.status !== "qualquer" ? `status:${config.status}` : ""];
   return filtrosRdql(config);
 }
@@ -771,9 +775,11 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
   try {
     const [r, indice, anterior] = await Promise.all([fontes.refs(), carregarIndice(db), lerProgresso(db)]);
     const agoraIso = new Date().toISOString();
-    const progresso: ProgressoImportacao = anterior && !anterior.concluidaEm && anterior.assinatura === filtro
+    // Não reutiliza cursor de uma seleção anterior com o mesmo RDQL amplo.
+    const assinatura = config.status === "data_fechamento" ? `data-fechamento-v1:${filtro}` : filtro;
+    const progresso: ProgressoImportacao = anterior && !anterior.concluidaEm && anterior.assinatura === assinatura
       ? anterior
-      : { passada: importacaoId, iniciadaEm: agoraIso, concluidaEm: null, assinatura: filtro, segmentos, indice: 0, desde: null, pagina: 1, tentativas: 0, lidas: 0, execucoes: 0 };
+      : { passada: importacaoId, iniciadaEm: agoraIso, concluidaEm: null, assinatura, segmentos, indice: 0, desde: null, pagina: 1, tentativas: 0, lidas: 0, execucoes: 0 };
     progresso.execucoes++;
     const usuarios = mapById(r.usuarios), campanhas = mapById(r.campanhas), fontesRef = mapById(r.fontes);
     const nomesFunis = new Map((r.funis ?? []).map((f) => [stringValue(f.id), stringValue(f.name)] as [string, string]).filter(([id, nome]) => id && nome));
@@ -1355,3 +1361,4 @@ export async function revisarEmLote(db: Db, acao: AcaoRevisaoLote, ids: string[]
   }
   return resultado;
 }
+

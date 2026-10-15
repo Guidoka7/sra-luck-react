@@ -354,7 +354,7 @@ export type ConfigCrm = {
    */
   pipelineId: string | null;
   etapas: string[];
-  status: "won" | "ongoing" | "qualquer";
+  status: "won" | "ongoing" | "qualquer" | "data_fechamento";
   /** Padrão/fallback quando não há override por funil. */
   mapeamento: Record<CampoCrm, FonteCampoCrm>;
   deduplicarPor: { cpf: boolean; telefone: boolean; email: boolean };
@@ -427,7 +427,7 @@ export function validarConfigCrm(bruto: unknown): Validacao<ConfigCrm> {
   }
 
   if (c.status !== undefined && c.status !== null) {
-    if (!["won", "ongoing", "qualquer"].includes(String(c.status))) return { ok: false, erro: "Status inválido." };
+    if (!["won", "ongoing", "qualquer", "data_fechamento"].includes(String(c.status))) return { ok: false, erro: "Status inválido." };
     out.status = c.status as ConfigCrm["status"];
   }
 
@@ -619,7 +619,7 @@ const CAMPOS_CRM_FORM: CampoFormulario[] = [
   { chave: "ativo", rotulo: "Importação automática ligada", tipo: "booleano", ajuda: "A importação manual e o webhook funcionam mesmo desligada." },
   { chave: "todosFunis", rotulo: "Trazer todas as clientes de todos os funis e etapas", tipo: "booleano", ajuda: "Os funis abaixo continuam com seu preenchimento próprio. Os demais usam o preenchimento padrão; nenhum filtro de etapa ou responsável limita a importação." },
   { chave: "frequenciaMinutos", rotulo: "Frequência", tipo: "selecao", opcoes: FREQUENCIAS_CRM.map((m) => ({ valor: String(m), rotulo: m < 60 ? `${m} min` : m < 1440 ? `${m / 60} h` : "1 vez por dia" })) },
-  { chave: "status", rotulo: "Status da negociação", tipo: "selecao", opcoes: [{ valor: "won", rotulo: "Ganhas" }, { valor: "ongoing", rotulo: "Em andamento" }, { valor: "qualquer", rotulo: "Qualquer status" }] },
+  { chave: "status", rotulo: "Critério de importação", tipo: "selecao", opcoes: [{ valor: "won", rotulo: "Ganhas" }, { valor: "ongoing", rotulo: "Em andamento" }, { valor: "qualquer", rotulo: "Qualquer status" }, { valor: "data_fechamento", rotulo: "Data de fechamento preenchida" }], ajuda: "Data de fechamento preenchida: importa dos funis escolhidos independentemente do status, etapa e filtros adicionais. Sem data preenchida no RD, não importa." },
   { chave: "mapeamento", rotulo: "Preenchimento padrão", tipo: "mapeamento", opcoesDe: "rd_campos", itens: CAMPOS_CRM.map((c) => ({ chave: c, rotulo: ROTULO_CAMPO_CRM[c] })), ajuda: "Fallback para todos os funis. Cada funil selecionado pode sobrescrever este preenchimento campo a campo." },
   { chave: "funis", rotulo: "Funis sincronizados", tipo: "rd_funis", camposLivres: true, filtrosPorFunil: true, opcoesDe: "rd_funis", itens: CAMPOS_CRM.map((c) => ({ chave: c, rotulo: ROTULO_CAMPO_CRM[c] })), ajuda: "Marque vários funis. Dentro de cada um, escolha etapas, filtros (vendedora, fonte, campanha, campos de opção) e a origem de cada dado. Nenhum funil marcado = todos os funis usando o preenchimento padrão." },
   { chave: "deduplicarPor", rotulo: "Duplicatas por telefone", tipo: "grupo_booleano", itens: [{ chave: "telefone", rotulo: "Mesmo telefone (com ou sem +55, DDD e zero)" }], ajuda: "Só o telefone identifica a mesma pessoa. Entre duplicatas, fica a negociação mais completa; ela completa o que faltar na venda pendente." },
@@ -748,3 +748,4 @@ export async function catalogo(env: Env, deps: { db?: Db } = {}) {
     })),
   };
 }
+
