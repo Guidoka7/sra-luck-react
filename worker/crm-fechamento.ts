@@ -44,6 +44,6 @@ export function segmentosPorFechamento(todosFunis: boolean, funis: { pipelineId:
  * Os segmentos/cursor permanecem intactos; a defesa local continua obrigatória.
  */
 export function consultaPorFechamento(segmento: string): string {
-  const requisitos = 'closed_at:>="0001-01-01 00:00:00" @tipo-de-agendamento-presencial-ou-online:(Presencial,Online)';
+  const requisitos = 'closed_at:>="0001-01-01 00:00:00" (@tipo-de-agendamento-presencial-ou-online:Presencial or @tipo-de-agendamento-presencial-ou-online:Online)';
   return segmento ? `(${segmento}) ${requisitos}` : requisitos;
 }

@@ -15,8 +15,8 @@ const snapshot = (raw: Record<string, unknown>, status: string | null = "won", p
 
 describe("importação por Data de fechamento preenchida", () => {
   it("envia os dois critérios no RDQL e mantém o segmento de cobertura", () => {
-    expect(consultaPorFechamento("pipeline_id:abc status:won")).toBe('(pipeline_id:abc status:won) closed_at:>="0001-01-01 00:00:00" @tipo-de-agendamento-presencial-ou-online:(Presencial,Online)');
-    expect(consultaPorFechamento("")).toBe('closed_at:>="0001-01-01 00:00:00" @tipo-de-agendamento-presencial-ou-online:(Presencial,Online)');
+    expect(consultaPorFechamento("pipeline_id:abc status:won")).toBe('(pipeline_id:abc status:won) closed_at:>="0001-01-01 00:00:00" (@tipo-de-agendamento-presencial-ou-online:Presencial or @tipo-de-agendamento-presencial-ou-online:Online)');
+    expect(consultaPorFechamento("")).toBe('closed_at:>="0001-01-01 00:00:00" (@tipo-de-agendamento-presencial-ou-online:Presencial or @tipo-de-agendamento-presencial-ou-online:Online)');
   });
   it("não remove filtros nem reinicia a página se o RD recusar a consulta direcionada", async () => {
     const cursor = { passada: "passada-salva", iniciadaEm: "2026-10-15T12:00:00Z", concluidaEm: null,
