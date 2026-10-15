@@ -13,7 +13,7 @@
  * - RD continua somente leitura (só GET em /crm/v2).
  */
 import { configDaFuncao, CAMPOS_CRM, type CampoCrm, type ConfigCrm, type ConfigCrmFunil } from "./integracoes-registro";
-import { filtroPorFechamento, segmentosPorFechamento } from "./crm-fechamento";
+import { filtroPorFechamento, segmentosPorFechamento, segmentosSemImportadas } from "./crm-fechamento";
 import {
   arrayValue, contatoParaCache, dataRdql, idsContatoDaNegociacao, lerContatosRd, lerDealsDosContatos, listarDealsTodosFunis, listarSeguro, listarTudo, mapById, normalizarDealRd, numberValue, objectValue, paginaDeals, rdGet,
   registrarEvento, snapshotUpdatePreservandoLocal, stringValue, TAMANHO_PAGINA_RD, type RdDealSnapshot,
@@ -318,7 +318,7 @@ const COLUNAS_VENDA = `id,rd_station_id,cliente_id,status,contato_cache:rd_snaps
  * a cada etapa e a cada evento do webhook travou o banco com 10 mil+ vendas (30/09/2026): os dados
  * guardados são lidos só das vendas que a etapa/evento vai processar (completarCaches).
  */
-const COLUNAS_INDICE = `id,rd_station_id,cliente_id,status,${COLUNAS_PREENCHIDAS.map(([, c]) => c).join(",")}`;
+const COLUNAS_INDICE = `id,rd_station_id,cliente_id,status,criado_rd:rd_snapshot->>created_at,${COLUNAS_PREENCHIDAS.map(([, c]) => c).join(",")}`;
 
 /** Contato e origem guardados (rd_snapshot) só das vendas informadas, em lotes. */
 export async function completarCaches(db: Db, indice: IndiceDedupe, idsVenda: string[]) {
@@ -776,10 +776,16 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
     const [r, indice, anterior] = await Promise.all([fontes.refs(), carregarIndice(db), lerProgresso(db)]);
     const agoraIso = new Date().toISOString();
     // Não reutiliza cursor de uma seleção anterior com o mesmo RDQL amplo.
-    const assinatura = config.status === "data_fechamento" ? `data-fechamento-v1:${filtro}` : filtro;
+    const assinatura = config.status === "data_fechamento" ? `data-fechamento-faltantes-v2:${filtro}` : filtro;
+    // Segmentos ficam congelados no cursor: novas gravações não mudam a paginação em andamento.
+    const retomar = Boolean(anterior && !anterior.concluidaEm && anterior.assinatura === assinatura);
+    const segmentosFaltantes = config.status === "data_fechamento" && !retomar
+      ? segmentosSemImportadas(segmentos, [...indice.vendaPorRd].map(([id, venda]) => ({
+          id, criadoEm: indice.vendaPorId?.get(venda.id)?.linha.criado_rd,
+        }))) : segmentos;
     const progresso: ProgressoImportacao = anterior && !anterior.concluidaEm && anterior.assinatura === assinatura
       ? anterior
-      : { passada: importacaoId, iniciadaEm: agoraIso, concluidaEm: null, assinatura, segmentos, indice: 0, desde: null, pagina: 1, tentativas: 0, lidas: 0, execucoes: 0 };
+      : { passada: importacaoId, iniciadaEm: agoraIso, concluidaEm: null, assinatura, segmentos: segmentosFaltantes, indice: 0, desde: null, pagina: 1, tentativas: 0, lidas: 0, execucoes: 0 };
     progresso.execucoes++;
     const usuarios = mapById(r.usuarios), campanhas = mapById(r.campanhas), fontesRef = mapById(r.fontes);
     const nomesFunis = new Map((r.funis ?? []).map((f) => [stringValue(f.id), stringValue(f.name)] as [string, string]).filter(([id, nome]) => id && nome));
@@ -788,6 +794,7 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
     const vistas = new Set<string>(progresso.noLimite ?? []);
     const jaVistas = vistas.size;
     let adiadas = 0;
+    let jaImportadasSemLeitura = 0;
     // Itens gravados DURANTE a execução: se a função for interrompida no meio, o que já foi
     // feito continua visível (antes, 914 vendas ficaram sem nenhum item — docs/DIAGNOSTICO-RD).
     let gravados = 0;
@@ -806,6 +813,12 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
         const id = stringValue(d.id) || `__sem_id_${vistas.size}_${anonimo++}`;
         if (vistas.has(id)) return false;
         vistas.add(id);
+        if (config.status === "data_fechamento") {
+          // Defesa adicional para corrida com webhook ou resposta RD fora do filtro.
+          // Não carrega cache/contato, não normaliza, não regrava nem cria histórico da cliente.
+          if (indice.vendaPorRd.has(id)) { jaImportadasSemLeitura++; return false; }
+          if (filtroPorFechamento(d, stringValue(d.pipeline_id) || null, config.todosFunis, funisConfigurados(config))) return false;
+        }
         return true;
       });
       // Contato/origem guardados só das vendas desta página (o índice é leve).
@@ -846,7 +859,7 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
       // Falha na consulta não trava a importação: a origem guardada antes é mantida.
       const idsContatos = [...new Set(lidas.map((d) => idsContatoDaNegociacao(d)[0]).filter(Boolean))] as string[];
       let porContato: Map<string, Json[]> | null = new Map();
-      if (fontes.dealsDosContatos && idsContatos.length) {
+      if (config.status !== "data_fechamento" && fontes.dealsDosContatos && idsContatos.length) {
         try { porContato = agruparPorContato(await fontes.dealsDosContatos(idsContatos)); } catch { porContato = null; }
       }
       // Origem já resolvida no espelho (com os outros cadastros da mesma pessoa, crm-origem-geral).
@@ -961,8 +974,8 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
       // Quantas negociações a passada tem no total (catálogo exato), para a tela mostrar "X de Y".
       total: await totalDaPassada(db, config).catch(() => null),
     };
-    const resumo = { ...totais(itens, vistas.size - jaVistas), adiadas, somenteLeitura: true, passada, origens };
-    const status = resumo.erros ? "parcial" : "concluida";
+    const resumo = { ...totais(itens, vistas.size - jaVistas), adiadas, jaImportadasSemLeitura, somenteLeitura: true, passada, origens };
+    const status = resumo.erros || !concluida ? "parcial" : "concluida";
     await db.from("integracao_importacoes").update({ status, totais: resumo, concluido_em: new Date().toISOString() }).eq("id", importacaoId);
     await registrarEvento(db, { eventType: `importacao_${opcoes.origem}`, referencia: importacaoId, payload: resumo, status: resumo.erros ? "parcial" : "processado" });
     await db.from("logs_alteracoes").insert({ usuario: opcoes.ator, acao: "importou_crm_rd_station", entidade: "integracoes", entidade_id: "rd_station", detalhes: { importacaoId, origem: opcoes.origem, filtro, ...resumo } });
