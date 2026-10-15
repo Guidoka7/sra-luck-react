@@ -31,8 +31,33 @@ describe("importação por Data de fechamento preenchida", () => {
   });
   it("aceita data preenchida em qualquer status, etapa e responsável", () => {
     for (const status of ["won", "lost", "ongoing", null]) {
-      expect(passaNoFiltro(snapshot({ closed_at: "2026-10-14T13:00:00Z" }, status), config)).toBe(null);
+      expect(passaNoFiltro(snapshot({ closed_at: "2026-10-14T13:00:00Z", custom_fields: { "tipo-de-agendamento-presencial-ou-online": "Presencial" } }, status), config)).toBe(null);
     }
+  });
+  it("exige o campo exato com Presencial ou Online, sem inferir pelos demais dados", () => {
+    const slug = "tipo-de-agendamento-presencial-ou-online";
+    for (const valor of [undefined, null, "", "   ", false, 0, "Híbrido", "não presencial", ["Online", "Presencial"], {}]) {
+      expect(passaNoFiltro(snapshot({ closed_at: "2026-10-10", custom_fields: { [slug]: valor }, tipo_venda: "presencial", name: "Presencial" }), config)).toBe("Tipo de agendamento deve ser Presencial ou Online no RD.");
+    }
+    for (const valor of ["Presencial", "Online", " presencial ", "ONLINE", ["Online"]]) {
+      expect(passaNoFiltro(snapshot({ closed_at: "2026-10-10", custom_fields: { [slug]: valor } }), config)).toBe(null);
+    }
+    expect(passaNoFiltro(snapshot({ closed_at: "2026-10-10", custom_fields: [{ slug, value: "Online" }] }), config)).toBe(null);
+    expect(passaNoFiltro(snapshot({ closed_at: "2026-10-10", custom_fields: [{ custom_field: { slug }, value: "Presencial" }] }), config)).toBe(null);
+    expect(passaNoFiltro(snapshot({ custom_fields: { [slug]: "Online" } }), config)).toBe("Data de fechamento não preenchida no RD.");
+  });
+  it("descarta sem modalidade antes de ler contatos e sem gravar nova venda", async () => {
+    const { db, tabela } = bancoFalso();
+    let contatos = 0;
+    const r = await importarCrm({} as never, { origem: "manual", ator: "teste" }, { db, config, fontes: {
+      refs: async () => ({ contatos: [], usuarios: [], campanhas: [], fontes: [] }),
+      deals: async () => [{ id: "c".repeat(24), pipeline_id: pipelineId, name: "Lead sem modalidade", closed_at: "2026-10-10", created_at: "2026-01-01T00:00:00Z", contact_ids: ["d".repeat(24)] }],
+      contatos: async () => { contatos++; return { contatos: new Map(), falhas: new Set<string>() }; },
+    } });
+    expect(r.ok).toBe(true);
+    if (r.ok) { expect(r.criadas).toBe(0); expect(r.ignoradas).toBe(1); }
+    expect(contatos).toBe(0);
+    expect(tabela("novas_vendas").length).toBe(0);
   });
   it("rejeita data vazia mesmo com status ganho e sem recorrer a outras datas", () => {
     for (const closed_at of [undefined, null, "", "   ", false, 0, [], {}]) {
