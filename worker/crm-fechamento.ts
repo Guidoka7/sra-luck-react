@@ -38,3 +38,12 @@ export function filtroPorFechamento(
 export function segmentosPorFechamento(todosFunis: boolean, funis: { pipelineId: string }[]): string[] {
   return todosFunis ? [""] : funis.map((f) => `pipeline_id:${f.pipelineId}`);
 }
+
+/** Consulta direcionada no RD: os dois campos são filtrados na origem.
+ * Ano 0001 é o início do intervalo ISO válido, sem recorte comercial por data.
+ * Os segmentos/cursor permanecem intactos; a defesa local continua obrigatória.
+ */
+export function consultaPorFechamento(segmento: string): string {
+  const requisitos = 'closed_at:>="0001-01-01 00:00:00" @tipo-de-agendamento-presencial-ou-online:(Presencial,Online)';
+  return segmento ? `(${segmento}) ${requisitos}` : requisitos;
+}

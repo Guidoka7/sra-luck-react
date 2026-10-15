@@ -1,3 +1,4 @@
+import { consultaPorFechamento } from "./crm-fechamento";
 import { describe, expect, it } from "vitest";
 import { assinaturaCrm, filtroRdql, importarCrm, passaNoFiltro, segmentosDaImportacao } from "./crm-importacao";
 import { bancoFalso } from "./banco-falso.testutil";
@@ -13,6 +14,25 @@ const snapshot = (raw: Record<string, unknown>, status: string | null = "won", p
   ({ raw, rdPipelineId: pipeline, rdStageId: "outra-etapa", rdStatus: status } as RdDealSnapshot);
 
 describe("importação por Data de fechamento preenchida", () => {
+  it("envia os dois critérios no RDQL e mantém o segmento de cobertura", () => {
+    expect(consultaPorFechamento("pipeline_id:abc status:won")).toBe('(pipeline_id:abc status:won) closed_at:>="0001-01-01 00:00:00" @tipo-de-agendamento-presencial-ou-online:(Presencial,Online)');
+    expect(consultaPorFechamento("")).toBe('closed_at:>="0001-01-01 00:00:00" @tipo-de-agendamento-presencial-ou-online:(Presencial,Online)');
+  });
+  it("não remove filtros nem reinicia a página se o RD recusar a consulta direcionada", async () => {
+    const cursor = { passada: "passada-salva", iniciadaEm: "2026-10-15T12:00:00Z", concluidaEm: null,
+      assinatura: assinaturaCrm(config), segmentos: [`pipeline_id:${pipelineId}`], indice: 0,
+      desde: "2026-03-01 00:00:00", pagina: 3, tentativas: 0, lidas: 77, execucoes: 2 };
+    const { db, tabela } = bancoFalso({ integracao_catalogos: [{ provedor: "rd_station", chave: "crm_importacao_progresso", dados: cursor }] });
+    let chamadas = 0;
+    const r = await importarCrm({} as never, { origem: "manual", ator: "teste" }, { db, config, fontes: {
+      refs: async () => ({ contatos: [], usuarios: [], campanhas: [], fontes: [] }), deals: async () => [],
+      pagina: async () => { chamadas++; throw new Error("RD_HTTP_422"); },
+    } });
+    expect(r.ok).toBe(false);
+    expect(chamadas).toBe(1);
+    expect(tabela("integracao_catalogos")[0].dados.desde).toBe("2026-03-01 00:00:00");
+    expect(tabela("integracao_catalogos")[0].dados.pagina).toBe(3);
+  });
   it("aceita os slugs reais com hífen sem permitir conteúdo RDQL no mapeamento", () => {
     const mapeamento = { ...PADRAO_CRM.mapeamento, vendedora: "deal:nome-da-vendedora", tipo_venda: "deal:tipo-de-agendamento-presencial-ou-online", quantidade_parcelas: "deal:quantidade-de-parcelas" };
     expect(validarConfigCrm({ ...config, mapeamento, funis: [{ ...config.funis[0], mapeamento }] }).ok).toBe(true);
@@ -90,7 +110,7 @@ describe("buscar somente negociações faltantes", () => {
       pagina: async (filtro, desde, pagina) => { chamadas.push([filtro, desde, pagina]); return []; },
     } });
     expect(r.ok).toBe(true);
-    expect(chamadas).toEqual([[segmentos[1], "2026-03-01 00:00:00", 3]]);
+    expect(chamadas).toEqual([[consultaPorFechamento(segmentos[1]), "2026-03-01 00:00:00", 3]]);
     if (r.ok) { expect(r.passada.execucoes).toBe(3); expect(r.passada.lidas).toBe(77); }
   });
   it("preserva a mesma cliente e não consulta contato/origem mesmo se o RD devolver um ID excluído", async () => {
@@ -115,7 +135,7 @@ describe("buscar somente negociações faltantes", () => {
     }
     expect(consultasExtras).toBe(0);
     expect(filtros.every((f) => !f.includes("-id:"))).toBe(true);
-    expect(filtros[0]).toBe(`pipeline_id:${pipelineId} status:(lost,ongoing)`);
+    expect(filtros[0]).toBe(consultaPorFechamento(`pipeline_id:${pipelineId} status:(lost,ongoing)`));
     expect(JSON.stringify(tabela("novas_vendas"))).toBe(antes);
     expect(tabela("integracao_importacao_itens").length).toBe(0);
   });

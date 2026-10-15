@@ -13,7 +13,7 @@
  * - RD continua somente leitura (só GET em /crm/v2).
  */
 import { configDaFuncao, CAMPOS_CRM, type CampoCrm, type ConfigCrm, type ConfigCrmFunil } from "./integracoes-registro";
-import { filtroPorFechamento, segmentosPorFechamento } from "./crm-fechamento";
+import { consultaPorFechamento, filtroPorFechamento, segmentosPorFechamento } from "./crm-fechamento";
 import { segmentosComplementares } from "./crm-cobertura";
 import {
   arrayValue, contatoParaCache, dataRdql, idsContatoDaNegociacao, lerContatosRd, lerDealsDosContatos, listarDealsTodosFunis, listarSeguro, listarTudo, mapById, normalizarDealRd, numberValue, objectValue, paginaDeals, rdGet,
@@ -1031,10 +1031,11 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
       const segmento = progresso.segmentos[progresso.indice];
       let pagina: Json[];
       try {
-        pagina = await lerPagina(segmento, progresso.semFiltroData ? null : progresso.desde, progresso.pagina, progresso.campoData ?? "created_at");
+        pagina = await lerPagina(config.status === "data_fechamento" ? consultaPorFechamento(segmento) : segmento, progresso.semFiltroData ? null : progresso.desde, progresso.pagina, progresso.campoData ?? "created_at");
       } catch (e) {
         // Filtro por data recusado pelo RD: segue pelo número da página (até o limite de 10 mil).
         if (progresso.desde && !progresso.semFiltroData && e instanceof Error && /^RD_HTTP_(400|422)$/.test(e.message)) {
+          if (config.status === "data_fechamento") throw new Error("RD_IMPORTACAO_FILTRO_DIRECIONADO_RECUSADO");
           if (progresso.modo === "incremental") throw new Error("RD_IMPORTACAO_FILTRO_INCREMENTAL_RECUSADO");
           progresso.semFiltroData = true;
           progresso.desde = null;
