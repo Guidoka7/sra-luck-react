@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { registrarErro } from "@/lib/monitoramento";
+import { isCapacitorNativeApp } from "@/lib/pwaInstall";
 import { PwaInstallPrompt } from "@/components/ui/PwaInstallPrompt";
 import { AtivarNotificacoesPush } from "@/components/cliente/AtivarNotificacoesPush";
 
@@ -12,6 +13,7 @@ export function PwaRegister() {
     pathname.startsWith("/cliente");
 
   useEffect(() => {
+    if (isCapacitorNativeApp()) return;
     const areaPwa = areaCliente || pathname.startsWith("/equipe");
     if (!areaPwa) return;
 
@@ -67,7 +69,9 @@ export function PwaRegister() {
     };
   }, [areaCliente, pathname]);
 
-  if (!areaCliente) return null;
+  // A versão Android é um aplicativo instalado, não um navegador elegível
+  // para instalação de PWA ou assinatura Web Push/VAPID.
+  if (!areaCliente || isCapacitorNativeApp()) return null;
 
   return (
     <>

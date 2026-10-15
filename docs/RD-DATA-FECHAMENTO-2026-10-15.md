@@ -18,7 +18,7 @@ Referência dos operadores: https://developers.rdstation.com/reference/crm-v2-rd
 
 ## Aplicação
 
-Esta alteração é preparada contra `develop`, conforme AGENTS.md. Não aplicar os arquivos completos de develop sobre main: a produção tem correções posteriores de importação incremental, modalidades e cursores. Portar o diff desta alteração para a versão consolidada antes do rollout.
+Publicação autorizada pelo responsável em 15/10/2026. O diff foi incorporado sobre a main `106dac7038b7a1a8552190604a05ba58fd6f6e29`, preservando as correções posteriores de importação incremental, modalidades, travas e cursores. Os 12 testes foram repetidos sobre essa versão consolidada.
 
 Após CI e Preview autenticado: salvar a configuração pelo endpoint administrativo existente com a versão vigente, mantendo os funis e mapeamentos e escolhendo Data de fechamento preenchida; iniciar Importar agora. Não alterar cursor nem inventar conclusão via SQL. Acompanhar todas as páginas até finalizar e reconciliar IDs do RD por funil. Ainda não foi executada nova importação de produção.
 

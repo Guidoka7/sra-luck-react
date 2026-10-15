@@ -28,14 +28,29 @@ export function receitaAdministrativaDoValor(contrato: ContratoReceita, valor: n
 }
 
 /**
- * Recebimento vigente por parcela: o validado vence; senão, o mais recente.
+ * Recebimento vigente por parcela: um validado sempre prevalece sobre
+ * pendente/rejeitado; dentro da mesma classe, prevalece o mais recente.
+ * A ordem da consulta ou a chegada de novos comprovantes não pode fazer
+ * um recebimento ainda não validado substituir uma baixa já confirmada.
  */
 export function indiceRecebimentos<T extends { boleto_id?: unknown; status_validacao?: unknown; created_at?: unknown }>(recebimentos: T[]) {
   const result = new Map<string, T>();
+  const criadoEm = (valor: unknown) => {
+    const ms = typeof valor === "string" || valor instanceof Date ? new Date(valor).getTime() : NaN;
+    return Number.isFinite(ms) ? ms : -Infinity;
+  };
   for (const recebimento of recebimentos) {
-    const chave = String(recebimento.boleto_id ?? "");
+    const chave = String(recebimento.boleto_id ?? "").trim();
+    if (!chave) continue;
     const atual = result.get(chave);
-    if (!atual || recebimento.status_validacao === "validado" || new Date(String(recebimento.created_at)) > new Date(String(atual.created_at))) {
+    if (!atual) {
+      result.set(chave, recebimento);
+      continue;
+    }
+    const confirmado = recebimento.status_validacao === "validado";
+    const atualConfirmado = atual.status_validacao === "validado";
+    if ((confirmado && !atualConfirmado) ||
+        (confirmado === atualConfirmado && criadoEm(recebimento.created_at) > criadoEm(atual.created_at))) {
       result.set(chave, recebimento);
     }
   }

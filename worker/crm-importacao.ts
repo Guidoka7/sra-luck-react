@@ -79,16 +79,16 @@ function partesFiltro(config: ConfigCrm, funil?: ConfigCrmFunil) {
   const partes: string[] = [];
   if (funil?.pipelineId) partes.push(`pipeline_id:${funil.pipelineId}`);
   if (funil?.etapas?.length) partes.push(`stage_id:(${funil.etapas.join(",")})`);
-  if (config.status !== "qualquer") partes.push(`status:${config.status}`);
+  partes.push(config.status === "qualquer" || config.status === "ambas" ? "status:(won,lost)" : `status:${config.status}`);
   return partes.join(" ");
 }
 
-/** Um filtro por funil; sem seleção explícita, lê todos os funis com o status configurado. */
+/** Sem seleção explícita não há importação. Ambas inclui apenas negociações encerradas. */
 export function filtrosRdql(config: ConfigCrm): string[] {
   if (config.status === "data_fechamento") return segmentosPorFechamento(config.todosFunis, funisConfigurados(config));
-  if (config.todosFunis) return [""];
+  if (config.todosFunis) return [partesFiltro(config)];
   const funis = funisConfigurados(config);
-  return funis.length ? funis.map((f) => partesFiltro(config, f)) : [partesFiltro(config)];
+  return funis.map((f) => partesFiltro(config, f));
 }
 
 /** Texto usado no histórico/logs. */
@@ -118,9 +118,11 @@ const ROTULO_FILTRO: Record<string, string> = { "deal_field:owner_id": "respons�
 /** Webhook e reprocessamentos passam pelo mesmo filtro da importação. */
 export function passaNoFiltro(s: RdDealSnapshot, config: ConfigCrm): string | null {
   if (config.status === "data_fechamento") return filtroPorFechamento(s.raw, s.rdPipelineId, config.todosFunis, funisConfigurados(config));
-  if (config.todosFunis) return null;
+  if (s.rdStatus !== "won" && s.rdStatus !== "lost") return "Negociação não encerrada (lead em andamento ou status ausente).";
+  if (config.status !== "qualquer" && config.status !== "ambas" && s.rdStatus !== config.status) return `Status ${s.rdStatus} diferente do configurado (${config.status}).`;
   const funis = funisConfigurados(config);
-  if (funis.length) {
+  if (!config.todosFunis && !funis.length) return "Nenhum funil selecionado no Dev Console.";
+  if (!config.todosFunis) {
     const funil = funilParaSnapshot(s, config);
     if (!funil) return "Fora dos funis configurados.";
     if (funil.etapas.length && (!s.rdStageId || !funil.etapas.includes(s.rdStageId))) return "Fora das etapas configuradas para este funil.";
@@ -132,7 +134,6 @@ export function passaNoFiltro(s: RdDealSnapshot, config: ConfigCrm): string | nu
       }
     }
   }
-  if (config.status !== "qualquer" && s.rdStatus && s.rdStatus !== config.status) return `Status ${s.rdStatus} diferente do configurado (${config.status}).`;
   return null;
 }
 
@@ -318,7 +319,7 @@ const COLUNAS_VENDA = `id,rd_station_id,cliente_id,status,contato_cache:rd_snaps
  * a cada etapa e a cada evento do webhook travou o banco com 10 mil+ vendas (30/09/2026): os dados
  * guardados são lidos só das vendas que a etapa/evento vai processar (completarCaches).
  */
-const COLUNAS_INDICE = `id,rd_station_id,cliente_id,status,criado_rd:rd_snapshot->>created_at,${COLUNAS_PREENCHIDAS.map(([, c]) => c).join(",")}`;
+const COLUNAS_INDICE = `id,rd_station_id,cliente_id,status,rd_updated_at,criado_rd:rd_snapshot->>created_at,${COLUNAS_PREENCHIDAS.map(([, c]) => c).join(",")}`;
 
 /** Contato e origem guardados (rd_snapshot) só das vendas informadas, em lotes. */
 export async function completarCaches(db: Db, indice: IndiceDedupe, idsVenda: string[]) {
@@ -349,23 +350,48 @@ export async function carregarIndice(db: Db): Promise<IndiceDedupe> {
     if (c.arquivado_em) continue; // arquivada libera o CPF (migration_077)
     indexar(indice, { tipo: "cliente", id: c.id, nome: c.nome_completo ?? null }, c);
   }
-  for (const v of vendas) {
-    if (v.rd_station_id) indice.vendaPorRd.set(String(v.rd_station_id), { id: v.id, status: v.status });
-    // Contato/origem guardados: `undefined` = ainda não lidos (completarCaches lê sob demanda).
-    const temCache = v.contato_cache !== undefined || v.origem_cache !== undefined || v.rd_snapshot !== undefined;
-    const cache = objectValue(v.contato_cache ?? objectValue(v.rd_snapshot)._sra_contato);
-    const contato = temCache ? (cache.dados && cache.lidoEm ? { dados: objectValue(cache.dados), lidoEm: String(cache.lidoEm) } : null) : undefined;
-    const origemCache = objectValue(v.origem_cache ?? objectValue(v.rd_snapshot)._sra_origem);
-    const origem = temCache ? (origemCache.checadoEm ? origemCache as OrigemCliente : null) : undefined;
-    indice.vendaPorId!.set(String(v.id), { id: String(v.id), status: String(v.status), clienteId: v.cliente_id ?? null, linha: v, contato, origem });
-    if (!v.cliente_id) indexar(indice, { tipo: "venda", id: v.id, nome: v.nome_completo ?? null, rdId: v.rd_station_id ?? null }, v);
-  }
+  for (const v of vendas) indexarVenda(indice, v);
+  indexarEdicoes(indice, edicoes);
+  return indice;
+}
+
+function indexarVenda(indice: IndiceDedupe, v: Json) {
+  if (v.rd_station_id) indice.vendaPorRd.set(String(v.rd_station_id), { id: v.id, status: v.status });
+  // Contato/origem guardados: `undefined` = ainda não lidos (completarCaches lê sob demanda).
+  const temCache = v.contato_cache !== undefined || v.origem_cache !== undefined || v.rd_snapshot !== undefined;
+  const cache = objectValue(v.contato_cache ?? objectValue(v.rd_snapshot)._sra_contato);
+  const contato = temCache ? (cache.dados && cache.lidoEm ? { dados: objectValue(cache.dados), lidoEm: String(cache.lidoEm) } : null) : undefined;
+  const origemCache = objectValue(v.origem_cache ?? objectValue(v.rd_snapshot)._sra_origem);
+  const origem = temCache ? (origemCache.checadoEm ? origemCache as OrigemCliente : null) : undefined;
+  indice.vendaPorId!.set(String(v.id), { id: String(v.id), status: String(v.status), clienteId: v.cliente_id ?? null, linha: v, contato, origem });
+  if (!v.cliente_id) indexar(indice, { tipo: "venda", id: v.id, nome: v.nome_completo ?? null, rdId: v.rd_station_id ?? null }, v);
+}
+
+function indexarEdicoes(indice: IndiceDedupe, edicoes: Json[]) {
   for (const e of edicoes) {
     const id = String(e.entidade_id);
     const set = indice.editadasNoAdmin!.get(id) ?? new Set<string>();
     for (const c of arrayValue(objectValue(e.detalhes).campos)) set.add(String(c));
     indice.editadasNoAdmin!.set(id, set);
   }
+}
+
+/**
+ * Índice só da venda desta negociação, para o webhook de negociação JÁ importada (o caso comum:
+ * crm_deal_updated). Venda existente só tem o snapshot e o preenchimento atualizados; a busca de
+ * duplicidade por telefone (que precisa de todas as vendas e clientes) só roda para venda nova.
+ * Sem venda para a negociação: null (quem chama usa carregarIndice).
+ */
+export async function carregarIndiceDaNegociacao(db: Db, rdStationId: string): Promise<IndiceDedupe | null> {
+  const { data, error } = await db.from("novas_vendas").select(COLUNAS_INDICE).eq("rd_station_id", rdStationId).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const indice = indiceVazio();
+  indexarVenda(indice, data as Json);
+  const { data: edicoes, error: erroEdicoes } = await db.from("logs_alteracoes").select("entidade_id,detalhes")
+    .eq("acao", "editou_venda_local_sem_sync_rd").eq("entidade_id", String((data as Json).id));
+  if (erroEdicoes) throw erroEdicoes;
+  indexarEdicoes(indice, (edicoes ?? []) as Json[]);
   return indice;
 }
 
@@ -503,6 +529,17 @@ export async function processarNegociacao(db: Db, entrada: {
     const fonteVendedora = funilParaSnapshot(s, config)?.mapeamento.vendedora ?? config.mapeamento.vendedora;
     const patch = venda && pendenteDeCadastro(venda)
       ? patchLocal(venda, valores, indice.editadasNoAdmin?.get(existente.id), false, fonteVendedora === "deal:nome-da-vendedora") : {};
+    // Venda já importada e sem mudança verificável no RD: não regravar o JSON
+    // da negociação nem o updated_at local. Continuar atualizando sempre que
+    // houve mudança de campo, refresh do contato ou da proveniência.
+    const rdAtualizadoEm = Date.parse(stringValue(deal.updated_at));
+    const rdAnteriorEm = Date.parse(stringValue(venda?.linha.rd_updated_at));
+    if(venda && Object.keys(patch).length===0 && Number.isFinite(rdAtualizadoEm)
+      && rdAtualizadoEm===rdAnteriorEm && !entrada.contatoLidoEm
+      && JSON.stringify(origem??null)===JSON.stringify(origemGuardada??null)){
+      return {...base,resultado:"atualizada",nova_venda_id:existente.id,
+        motivo:"Já importada, RD inalterado: nenhuma gravação no banco."};
+    }
     const { error } = await db.from("novas_vendas").update({ ...snapshotUpdatePreservandoLocal(snapshotSelecionado), ...patch }).eq("id", existente.id);
     if (error) return { ...base, resultado: "erro", motivo: "Falha ao atualizar a venda com os dados do RD." };
     if (venda) { Object.assign(venda.linha, patch); if (cacheContato) venda.contato = cacheContato; if (origem) venda.origem = origem; }
@@ -563,7 +600,7 @@ type Fontes = {
   /** Contatos das negociações lidas, por id (até `prazoMs`). Sem esta fonte, usa `refs().contatos`. */
   contatos?: (ids: string[], prazoMs?: number) => Promise<LeituraContatos>;
   /** Uma página (100) em ordem de criação a partir de `desde`. Sem esta fonte, pagina `deals(filtro)` em memória. */
-  pagina?: (filtro: string, desde: string | null, pagina: number) => Promise<Json[]>;
+  pagina?: (filtro: string, desde: string | null, pagina: number, campoData?: "created_at" | "updated_at") => Promise<Json[]>;
   /** Todas as negociações (qualquer funil) destes contatos: origem da cliente. Sem esta fonte, só a própria negociação. */
   dealsDosContatos?: (idsContato: string[]) => Promise<Json[]>;
   /** Espelho do RD (crm-espelho): contatos já lidos pela varredura e origem resolvida com os outros cadastros da pessoa. */
@@ -612,7 +649,7 @@ function fontesRd(env: Env): Fontes {
       return { contatos: [], usuarios, campanhas, fontes, funis };
     },
     contatos: (ids, prazoMs) => lerContatosRd(env, ids, prazoMs),
-    pagina: (filtro, desde, pagina) => paginaDeals(env, filtro, desde, pagina),
+    pagina: (filtro, desde, pagina, campoData) => paginaDeals(env, filtro, desde, pagina, campoData),
     dealsDosContatos: (ids) => lerDealsDosContatos(env, ids),
   };
 }
@@ -652,7 +689,8 @@ export async function marcarExecucoesInterrompidas(db: Db, atualId: string, agor
 
 async function gravarItens(db: Db, importacaoId: string, itens: ItemImportacao[]) {
   for (let i = 0; i < itens.length; i += 200) {
-    await db.from("integracao_importacao_itens").insert(itens.slice(i, i + 200).map((item) => ({ ...item, importacao_id: importacaoId })));
+    const { error } = await db.from("integracao_importacao_itens").insert(itens.slice(i, i + 200).map((item) => ({ ...item, importacao_id: importacaoId })));
+    if (error) throw new Error("RD_IMPORTACAO_ITENS_GRAVACAO_FALHOU");
   }
 }
 
@@ -668,6 +706,11 @@ async function gravarItens(db: Db, importacaoId: string, itens: ItemImportacao[]
  * passa do limite de 10 mil registros por filtro do RD.
  */
 export const ORCAMENTO_EXECUCAO_MS = 200_000;
+/**
+ * Rodada curta (agendada, manual e reprocessamento): cabe com folga nos 300 s da hospedagem mesmo com
+ * as esperas de 429 do RD. A passada continua de onde parou na rodada seguinte (30/09/2026).
+ */
+export const ORCAMENTO_RODADA_MS = 75_000;
 /** Trava maior que o orçamento; se a função morrer, libera antes da próxima rodada de 5 min. */
 const TRAVA_SEGUNDOS = 290;
 /**
@@ -679,6 +722,11 @@ const TENTATIVAS_POR_PAGINA = 3;
 const CHAVE_PROGRESSO = "crm_importacao_progresso";
 
 export type ProgressoImportacao = {
+  /** Carga inicial completa; passadas seguintes consultam somente alterações. */
+  modo?: "inicial" | "incremental";
+  campoData?: "created_at" | "updated_at";
+  marcoAnterior?: string | null;
+  erros?: number;
   passada: string;
   iniciadaEm: string;
   concluidaEm: string | null;
@@ -700,19 +748,52 @@ export type ProgressoImportacao = {
 
 /** Um filtro por funil configurado; "todos os funis" é um só filtro (só o status), lido por data. */
 export function segmentosDaImportacao(config: ConfigCrm): string[] {
-  if (config.status === "data_fechamento") return filtrosRdql(config);
-  if (config.todosFunis) return [config.status !== "qualquer" ? `status:${config.status}` : ""];
   return filtrosRdql(config);
 }
 
+/** Alterar etapas, filtros ou preenchimento exige conferir novamente a seleção inteira. */
+export function assinaturaCrm(config: ConfigCrm): string {
+  return JSON.stringify({ politica: config.status === "data_fechamento" ? "data-fechamento-faltantes-v2" : "encerradas-v2", segmentos: segmentosDaImportacao(config), funis: funisConfigurados(config), mapeamento: config.mapeamento, deduplicarPor: config.deduplicarPor });
+}
+
+/** Estado real do cursor, sem dados de cliente e sem percentual inventado.
+ * O RD só expõe totais por funil, não por combinação arbitrária de etapas.
+ */
+export function descreverProgressoFunis(config: ConfigCrm, p: ProgressoImportacao | null){
+ const segmentos=segmentosDaImportacao(config);
+ const mudouConfiguracao=Boolean(p && p.assinatura!==assinaturaCrm(config));
+ const concluida=Boolean(p?.concluidaEm)&&!mudouConfiguracao;
+ const indice=mudouConfiguracao?0:p?.indice??0;
+ const alvos=config.todosFunis
+  ? [{pipelineId:"todos",etapas:[] as string[]}]
+  : funisConfigurados(config);
+ return {
+  configurados:alvos.length,ativo:config.ativo,passadaConcluida:concluida,
+  importacaoIniciada:!!p,configuracaoAlterada:mudouConfiguracao,
+  proximoFunil:concluida?null:Math.min(indice+1,alvos.length),
+  lidas:mudouConfiguracao?0:p?.lidas??0,execucoes:mudouConfiguracao?0:p?.execucoes??0,
+  funis:alvos.map((f,i)=>({
+   pipelineId:f.pipelineId,etapasSelecionadas:f.etapas.length,ordem:i+1,
+   estado:!p?"nao_iniciado":mudouConfiguracao?"reinicio_pendente":
+     concluida||i<indice?"lido":i===indice?"em_andamento":"aguardando",
+  })),
+  modo:p?.modo??"inicial",
+  mensagem:!alvos.length?"Selecione pelo menos um funil. Nenhuma negociação será importada.":concluida?"Seleção conferida. As próximas leituras buscam apenas negociações novas ou alteradas.":
+    "A sincronização continua por páginas. Rodada parcial não é conclusão.",
+  aviso:"Negociação lida não é automaticamente cliente cadastrada. Filtros e revisão de duplicatas permanecem ativos.",
+ };
+}
 export async function lerProgresso(db: Db): Promise<ProgressoImportacao | null> {
-  const { data } = await db.from("integracao_catalogos").select("dados").eq("provedor", "rd_station").eq("chave", CHAVE_PROGRESSO).maybeSingle();
+  const { data, error } = await db.from("integracao_catalogos").select("dados").eq("provedor", "rd_station").eq("chave", CHAVE_PROGRESSO).maybeSingle();
+  // Não recomeçar uma passada se a leitura do cursor falhou.
+  if (error) throw new Error("RD_IMPORTACAO_CURSOR_LEITURA_FALHOU");
   const p = objectValue((data as Json | null)?.dados);
   return typeof p.passada === "string" && Array.isArray(p.segmentos) ? p as ProgressoImportacao : null;
 }
 
 async function salvarProgresso(db: Db, p: ProgressoImportacao) {
-  await db.from("integracao_catalogos").upsert({ provedor: "rd_station", chave: CHAVE_PROGRESSO, dados: p, atualizado_em: new Date().toISOString() }, { onConflict: "provedor,chave" });
+  const { error } = await db.from("integracao_catalogos").upsert({ provedor: "rd_station", chave: CHAVE_PROGRESSO, dados: p, atualizado_em: new Date().toISOString() }, { onConflict: "provedor,chave" });
+  if (error) throw new Error("RD_IMPORTACAO_CURSOR_GRAVACAO_FALHOU");
 }
 
 /**
@@ -740,13 +821,14 @@ export async function passadaEmAndamento(db: Db) {
 /** Sem fonte paginada (testes), pagina em memória o resultado de `deals(filtro)` do mesmo jeito que o RD. */
 function paginadorEmMemoria(listar: (filtro: string) => Promise<Json[]>) {
   const cache = new Map<string, Promise<Json[]>>();
-  return async (filtro: string, desde: string | null, pagina: number) => {
-    if (!cache.has(filtro)) {
-      cache.set(filtro, listar(filtro).then((ds) => ds.map((d, i) => ({ d, i }))
-        .sort((a, b) => stringValue(a.d.created_at).localeCompare(stringValue(b.d.created_at)) || a.i - b.i).map((x) => x.d)));
+  return async (filtro: string, desde: string | null, pagina: number, campoData: "created_at" | "updated_at" = "created_at") => {
+    const chave = `${filtro}:${campoData}`;
+    if (!cache.has(chave)) {
+      cache.set(chave, listar(filtro).then((ds) => ds.map((d, i) => ({ d, i }))
+        .sort((a, b) => stringValue(a.d[campoData]).localeCompare(stringValue(b.d[campoData])) || a.i - b.i).map((x) => x.d)));
     }
-    const todos = await cache.get(filtro)!;
-    const aPartir = desde ? todos.filter((d) => (dataRdql(d.created_at) ?? "") >= desde) : todos;
+    const todos = await cache.get(chave)!;
+    const aPartir = desde ? todos.filter((d) => (dataRdql(d[campoData]) ?? "") >= desde) : todos;
     return aPartir.slice((pagina - 1) * TAMANHO_PAGINA_RD, pagina * TAMANHO_PAGINA_RD);
   };
 }
@@ -756,11 +838,16 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
   const db = deps.db ?? createServiceSupabaseClient(env);
   const relogio = deps.relogio ?? Date.now;
   const prazo = relogio() + (deps.orcamentoMs ?? ORCAMENTO_EXECUCAO_MS);
-  const { data: trava } = await db.rpc("integracao_tentar_trava", { p_nome: "crm_importacao", p_segundos: TRAVA_SEGUNDOS });
+  const { data: trava, error: erroTrava } = await db.rpc("integracao_tentar_trava", { p_nome: "crm_importacao", p_segundos: TRAVA_SEGUNDOS });
+  if (erroTrava || (trava !== true && trava !== false)) return { ok: false as const, erro: "RD_IMPORTACAO_TRAVA_AQUISICAO_FALHOU" };
   if (trava === false) return { ok: false as const, ocupado: true, erro: "Já existe uma importação em andamento." };
   const config = deps.config ?? await configDaFuncao<ConfigCrm>(env, "rd_station", "importacao", { db });
   const segmentos = segmentosDaImportacao(config);
   const filtro = segmentos.join(" || ");
+  if (!segmentos.length) {
+    await db.rpc("integracao_liberar_trava", { p_nome: "crm_importacao" });
+    return { ok: false as const, erro: "RD_IMPORTACAO_SELECIONE_FUNIL" };
+  }
   const { data: imp, error: erroImp } = await db.from("integracao_importacoes")
     .insert({ provedor: "rd_station", origem: opcoes.origem, filtro, iniciado_por: opcoes.ator }).select("id").single();
   if (erroImp || !imp) {
@@ -775,17 +862,21 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
   try {
     const [r, indice, anterior] = await Promise.all([fontes.refs(), carregarIndice(db), lerProgresso(db)]);
     const agoraIso = new Date().toISOString();
-    // Não reutiliza cursor de uma seleção anterior com o mesmo RDQL amplo.
-    const assinatura = config.status === "data_fechamento" ? `data-fechamento-faltantes-v2:${filtro}` : filtro;
-    // Segmentos ficam congelados no cursor: novas gravações não mudam a paginação em andamento.
-    const retomar = Boolean(anterior && !anterior.concluidaEm && anterior.assinatura === assinatura);
+    const assinatura = assinaturaCrm(config);
+    const mesmaSelecao = anterior?.assinatura === assinatura;
+    // Plano de exclusões congelado até o fim da passagem: preserva a paginação.
+    const retomar = Boolean(anterior && !anterior.concluidaEm && mesmaSelecao);
     const segmentosFaltantes = config.status === "data_fechamento" && !retomar
       ? segmentosSemImportadas(segmentos, [...indice.vendaPorRd].map(([id, venda]) => ({
           id, criadoEm: indice.vendaPorId?.get(venda.id)?.linha.criado_rd,
         }))) : segmentos;
-    const progresso: ProgressoImportacao = anterior && !anterior.concluidaEm && anterior.assinatura === assinatura
+    // Marco no INÍCIO da passada protege mudanças ocorridas durante a leitura. Sobreposição
+    // curta cobre precisão de segundos e atraso do RD sem reler o histórico inteiro.
+    const incremental = Boolean(mesmaSelecao && anterior?.concluidaEm && !anterior.erros);
+    const marcoAnterior = incremental ? dataRdql(new Date(Date.parse(anterior!.iniciadaEm) - 120_000).toISOString()) : null;
+    const progresso: ProgressoImportacao = anterior && !anterior.concluidaEm && mesmaSelecao
       ? anterior
-      : { passada: importacaoId, iniciadaEm: agoraIso, concluidaEm: null, assinatura, segmentos: segmentosFaltantes, indice: 0, desde: null, pagina: 1, tentativas: 0, lidas: 0, execucoes: 0 };
+      : { passada: importacaoId, iniciadaEm: agoraIso, concluidaEm: null, assinatura, segmentos: segmentosFaltantes, indice: 0, desde: marcoAnterior, marcoAnterior, modo: incremental ? "incremental" : "inicial", campoData: incremental ? "updated_at" : "created_at", pagina: 1, tentativas: 0, lidas: 0, execucoes: 0, erros: 0 };
     progresso.execucoes++;
     const usuarios = mapById(r.usuarios), campanhas = mapById(r.campanhas), fontesRef = mapById(r.fontes);
     const nomesFunis = new Map((r.funis ?? []).map((f) => [stringValue(f.id), stringValue(f.name)] as [string, string]).filter(([id, nome]) => id && nome));
@@ -813,11 +904,17 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
         const id = stringValue(d.id) || `__sem_id_${vistas.size}_${anonimo++}`;
         if (vistas.has(id)) return false;
         vistas.add(id);
-        if (config.status === "data_fechamento") {
-          // Defesa adicional para corrida com webhook ou resposta RD fora do filtro.
-          // Não carrega cache/contato, não normaliza, não regrava nem cria histórico da cliente.
-          if (indice.vendaPorRd.has(id)) { jaImportadasSemLeitura++; return false; }
-          if (filtroPorFechamento(d, stringValue(d.pipeline_id) || null, config.todosFunis, funisConfigurados(config))) return false;
+        // Defesa para corrida com webhook e resposta RD fora da exclusão: sem
+        // normalizar, buscar contato/cache, atualizar snapshot ou gravar item.
+        if (config.status === "data_fechamento" && indice.vendaPorRd.has(id)) {
+          jaImportadasSemLeitura++;
+          return false;
+        }
+        const s = normalizarDealRd(d);
+        const fora = s ? passaNoFiltro(s, config) : null;
+        if (fora) {
+          itens.push({ external_id: s!.rdStationId, resultado: "ignorada", motivo: fora, correspondencias: [], nova_venda_id: null, dados: { rdStatus: s!.rdStatus, rdPipelineId: s!.rdPipelineId } });
+          return false;
         }
         return true;
       });
@@ -914,21 +1011,23 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
           }
         }
         itens.push(item);
+        if (item.resultado === "erro") progresso.erros = (progresso.erros ?? 0) + 1;
         await registrarPendenciasDoItem(db, item, opcoes.origem, importacaoId);
         await descarregar();
       }
       return completa;
     };
 
-    const proximoSegmento = () => { progresso.indice++; progresso.desde = null; progresso.pagina = 1; progresso.tentativas = 0; progresso.noLimite = []; };
+    const proximoSegmento = () => { progresso.indice++; progresso.desde = progresso.marcoAnterior ?? null; progresso.pagina = 1; progresso.tentativas = 0; progresso.noLimite = []; progresso.semFiltroData = false; };
     while (progresso.indice < progresso.segmentos.length && relogio() < prazo) {
       const segmento = progresso.segmentos[progresso.indice];
       let pagina: Json[];
       try {
-        pagina = await lerPagina(segmento, progresso.semFiltroData ? null : progresso.desde, progresso.pagina);
+        pagina = await lerPagina(segmento, progresso.semFiltroData ? null : progresso.desde, progresso.pagina, progresso.campoData ?? "created_at");
       } catch (e) {
         // Filtro por data recusado pelo RD: segue pelo número da página (até o limite de 10 mil).
         if (progresso.desde && !progresso.semFiltroData && e instanceof Error && /^RD_HTTP_(400|422)$/.test(e.message)) {
+          if (progresso.modo === "incremental") throw new Error("RD_IMPORTACAO_FILTRO_INCREMENTAL_RECUSADO");
           progresso.semFiltroData = true;
           progresso.desde = null;
           progresso.pagina = 1;
@@ -954,10 +1053,10 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
         if (progresso.pagina >= 100) throw new Error("RD_RESULT_LIMIT_10000");
         progresso.pagina++;
       } else {
-        const ultima = dataRdql(pagina[pagina.length - 1].created_at);
+        const ultima = dataRdql(pagina[pagina.length - 1][progresso.campoData ?? "created_at"]);
         // Próxima consulta a partir da data da última lida (as do mesmo segundo são puladas por `vistas`).
         if (ultima && ultima !== progresso.desde) { progresso.desde = ultima; progresso.pagina = 1; } else progresso.pagina++;
-        progresso.noLimite = pagina.filter((d) => dataRdql(d.created_at) === progresso.desde).map((d) => stringValue(d.id)).filter((id) => id && vistas.has(id));
+        progresso.noLimite = pagina.filter((d) => dataRdql(d[progresso.campoData ?? "created_at"]) === progresso.desde).map((d) => stringValue(d.id)).filter((id) => id && vistas.has(id));
       }
       await salvarProgresso(db, progresso);
     }
@@ -969,15 +1068,17 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
     await db.from("integracao_pendencias").update({ estado: "resolvida", resolucao: "resolvida_pela_origem", resolvido_por: opcoes.ator, resolvido_em: new Date().toISOString() })
       .eq("provedor", "rd_station").in("tipo", ["execucao_falhou", "execucao_interrompida"]).eq("estado", "aberta");
     const passada = {
-      concluida, iniciadaEm: progresso.iniciadaEm, lidas: progresso.lidas, execucoes: progresso.execucoes,
+      concluida, modo: progresso.modo ?? "inicial", iniciadaEm: progresso.iniciadaEm, lidas: progresso.lidas, execucoes: progresso.execucoes,
       lidoAte: progresso.desde, funil: Math.min(progresso.indice + 1, progresso.segmentos.length), funis: progresso.segmentos.length,
       // Quantas negociações a passada tem no total (catálogo exato), para a tela mostrar "X de Y".
       total: await totalDaPassada(db, config).catch(() => null),
     };
-    const resumo = { ...totais(itens, vistas.size - jaVistas), adiadas, jaImportadasSemLeitura, somenteLeitura: true, passada, origens };
+    const resumo = { ...totais(itens, vistas.size - jaVistas), jaImportadasSemGravacao: itens.filter(i=>i.motivo==="Já importada, RD inalterado: nenhuma gravação no banco.").length, jaImportadasSemLeitura, adiadas, somenteLeitura: true, passada, origens };
+    // Concluir UMA rodada não significa terminar todos os funis. Não usar
+    // status "concluida" até que a última etapa do último funil seja lida.
     const status = resumo.erros || !concluida ? "parcial" : "concluida";
     await db.from("integracao_importacoes").update({ status, totais: resumo, concluido_em: new Date().toISOString() }).eq("id", importacaoId);
-    await registrarEvento(db, { eventType: `importacao_${opcoes.origem}`, referencia: importacaoId, payload: resumo, status: resumo.erros ? "parcial" : "processado" });
+    await registrarEvento(db, { eventType: `importacao_${opcoes.origem}`, referencia: importacaoId, payload: resumo, status: resumo.erros || !concluida ? "parcial" : "processado" });
     await db.from("logs_alteracoes").insert({ usuario: opcoes.ator, acao: "importou_crm_rd_station", entidade: "integracoes", entidade_id: "rd_station", detalhes: { importacaoId, origem: opcoes.origem, filtro, ...resumo } });
     return { ok: true as const, importacaoId, filtro, ...resumo };
   } catch (error) {
@@ -1007,6 +1108,7 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
 export function dealDoWebhookV1(deal: Json): Json {
   const id = (v: unknown) => stringValue(objectValue(v).id) || null;
   const out: Json = { ...deal };
+  if (!out.status && typeof deal.win === "boolean") out.status = deal.win ? "won" : "lost";
   if (!out.pipeline_id && id(deal.deal_pipeline)) out.pipeline_id = id(deal.deal_pipeline);
   if (!out.stage_id && id(deal.deal_stage)) out.stage_id = id(deal.deal_stage);
   if (!out.owner_id && id(deal.user)) out.owner_id = id(deal.user);
@@ -1028,7 +1130,11 @@ async function lerDealRd(env: Env, id: string): Promise<Json | null> {
 }
 
 export async function importarDoWebhook(env: Env, db: Db, dealEvento: Json, transacao: string | null,
-  deps: { contatos?: (ids: string[]) => Promise<LeituraContatos>; lerDeal?: (id: string) => Promise<Json | null>; espelho?: EspelhoImportacao | null } = {}) {
+  deps: {
+    contatos?: (ids: string[]) => Promise<LeituraContatos>; lerDeal?: (id: string) => Promise<Json | null>; espelho?: EspelhoImportacao | null;
+    /** Índice e configuração já carregados pela fila (uma vez por rodada, não a cada evento: 19 mil+ vendas). */
+    indice?: IndiceDedupe; config?: ConfigCrm;
+  } = {}) {
   // Mesmo formato da importação: relê a negociação na v2; sem ela, converte o evento (v1).
   const idDeal = stringValue(dealEvento.id);
   const v2 = idDeal ? await (deps.lerDeal ?? ((i: string) => lerDealRd(env, i)))(idDeal) : null;
@@ -1036,7 +1142,7 @@ export async function importarDoWebhook(env: Env, db: Db, dealEvento: Json, tran
   // O evento traz só a negociação: o contato é lido pelo id, como na importação.
   const idContato = idsContatoDaNegociacao(deal)[0];
   const leitura: LeituraContatos = idContato ? await (deps.contatos ?? ((ids: string[]) => lerContatosRd(env, ids)))([idContato]) : { contatos: new Map<string, Json>(), falhas: new Set<string>() };
-  const indice = await carregarIndice(db);
+  const indice = deps.indice ?? await carregarIndice(db);
   // Limite do RD: usa o contato guardado da venda, se houver.
   const vendaIdx = indice.vendaPorRd.get(stringValue(deal.id));
   if (vendaIdx) await completarCaches(db, indice, [vendaIdx.id]);
@@ -1055,7 +1161,7 @@ export async function importarDoWebhook(env: Env, db: Db, dealEvento: Json, tran
   const contatoIndisponivel = Boolean(snapshot.rdContactId && !contato && leitura.falhas.has(snapshot.rdContactId));
   const contatoAdiado = Boolean(snapshot.rdContactId && !contato && !contatoIndisponivel);
   const contatoLidoEm = snapshot.rdContactId && leitura.contatos.has(snapshot.rdContactId) ? new Date().toISOString() : null;
-  const config = await configDaFuncao<ConfigCrm>(env, "rd_station", "importacao", { db });
+  const config = deps.config ?? await configDaFuncao<ConfigCrm>(env, "rd_station", "importacao", { db });
   const { data: imp } = await db.from("integracao_importacoes")
     .insert({ provedor: "rd_station", origem: "webhook", filtro: filtroRdql(config), iniciado_por: "sistema:rd_station_webhook" }).select("id").single();
   const importacaoId = imp ? String((imp as Json).id) : null;
@@ -1210,11 +1316,21 @@ async function encerrarRevisaoDaNegociacao(db: Db, externalId: string, ator: str
 }
 
 /** Revisão humana de uma duplicidade: grava a venda mesmo assim, em Aguardando cadastro. */
-export async function importarMesmoAssim(db: Db, itemId: string, ator: string) {
+export async function importarMesmoAssim(db: Db, itemId: string, ator: string, env?: Env) {
   const { data: item } = await db.from("integracao_importacao_itens").select("*").eq("id", itemId).maybeSingle();
   if (!item) return { ok: false as const, status: 404, erro: "Item não encontrado." };
   const it = item as Json;
   if (!["duplicada", "cliente_existente"].includes(it.resultado) || it.revisado_em) return { ok: false as const, status: 409, erro: "Este item não está aguardando revisão." };
+  // Uma revisão antiga não pode repovoar a lista com um funil/status já desmarcado.
+  // A decisão humana permite duplicidade, mas não contorna a seleção atual do Console.
+  if (env) {
+    const deal = await lerDealRd(env, String(it.external_id));
+    const snapshot = deal ? normalizarDealRd(deal) : null;
+    if (!snapshot) return { ok: false as const, status: 409, erro: "Não foi possível confirmar a negociação atual no RD; tente novamente após validar a conexão." };
+    const config = await configDaFuncao<ConfigCrm>(env, "rd_station", "importacao", { db });
+    const fora = passaNoFiltro(snapshot, config);
+    if (fora) return { ok: false as const, status: 409, erro: fora };
+  }
   const { data: existente } = await db.from("novas_vendas").select("id").eq("rd_station_id", it.external_id).maybeSingle();
   if (existente) return { ok: false as const, status: 409, erro: "Esta negociação já está nas novas vendas." };
   const d = objectValue(it.dados);
@@ -1352,7 +1468,7 @@ export type AcaoRevisaoLote = "importar" | "descartar" | "usar-perfil" | "mais-c
  * dela vai para a venda; senão, mantém a venda pendente (mesma pessoa). Nada é apagado e cada item
  * fica no histórico como se tivesse sido revisado um por um.
  */
-export async function revisarEmLote(db: Db, acao: AcaoRevisaoLote, ids: string[], ator: string) {
+export async function revisarEmLote(db: Db, acao: AcaoRevisaoLote, ids: string[], ator: string, env?: Env) {
   const unicos = [...new Set(ids)].slice(0, 1000);
   const resultado = { total: unicos.length, feitos: 0, usarPerfil: 0, mesmaPessoa: 0, importadas: 0, falhas: [] as { id: string; erro: string }[] };
   for (const id of unicos) {
@@ -1364,7 +1480,7 @@ export async function revisarEmLote(db: Db, acao: AcaoRevisaoLote, ids: string[]
       const venda = arrayValue(it.correspondencias).map(objectValue).find((c) => c.tipo === "venda");
       if (it.resultado === "duplicada" && venda && Number.isFinite(minha) && minha > Number(venda.completude ?? Infinity)) efetiva = "usar-perfil";
     }
-    const r = efetiva === "importar" ? await importarMesmoAssim(db, id, ator)
+    const r = efetiva === "importar" ? await importarMesmoAssim(db, id, ator, env)
       : efetiva === "usar-perfil" ? await usarPerfilDaDuplicata(db, id, ator)
       : await descartarRevisao(db, id, ator);
     if (r.ok) {

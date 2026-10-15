@@ -71,6 +71,9 @@ export function descreverHistorico(h: LogAlteracao): { tipo: HistoricoTipo; text
   else if (acao === "suspendeu_parcelas") texto = "Parcelas suspensas";
   else if (acao === "gerou_parcelas") texto = "Plano financeiro criado";
   else if (acao === "ajustou_plano_financeiro") texto = "Plano financeiro atualizado";
+  else if (acao === "renegociou_plano_financeiro") texto = `Contrato renegociado em ${String(d.novo_contrato_total ?? "")} parcelas`;
+  else if (acao === "reagendou_ciclo_financeiro") texto = "Vencimentos reagendados, com valores preservados";
+  else if (acao === "configurou_faixas_flex") texto = "Faixas de parcelas do contrato Flex configuradas";
   else if (acao === "alterou_status_contrato") texto = `Status alterado${d.para ? ` para ${String(d.para)}` : ""}`;
   else if (acao === "liberou_acesso_app") texto = "Acesso ao aplicativo liberado";
   else if (acao === "confirmou_levantamento_financeiro") texto = "Levantamento financeiro concluído";
@@ -85,5 +88,5 @@ export function descreverHistorico(h: LogAlteracao): { tipo: HistoricoTipo; text
 }
 
 export function ehHistoricoFinanceiro(h: LogAlteracao) {
-  return /parcela|baixa|comprovante|boleto|pagamento|quita|carne|financeir|custeio|plano|recebivel/.test(h.acao ?? "");
+  return /parcela|baixa|comprovante|boleto|pagamento|quita|carne|financeir|custeio|plano|recebivel|faixas_flex/.test(h.acao ?? "");
 }

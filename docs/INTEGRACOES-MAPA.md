@@ -39,7 +39,7 @@ liga/desliga nem limite por função; só existe o liga/desliga da integração 
 | OAuth2 (authorize, token, refresh com rotação) | existe no Sra Luck |
 | `GET /crm/v2/deals` paginado com filtro RDQL (hoje: `status:won`) | existe no Sra Luck |
 | `GET /crm/v2/contacts`, `/users`, `/campaigns`, `/sources` | existe no Sra Luck |
-| Webhook de entrada com segredo próprio e idempotência por `transaction_uuid` | existe no Sra Luck (`POST /api/integrations/rd-station/webhook`) |
+| Webhook de entrada com segredo próprio e idempotência por versão do evento (`transaction_uuid` registrado) | existe no Sra Luck (`POST /api/integrations/rd-station/webhook`): grava o evento na fila e responde 202; processamento fora da requisição (`docs/RD-WEBHOOK-FILA.md`) |
 | `GET /crm/v2/pipelines` e `GET /crm/v2/pipelines/{id}/stages` (escolher funil e etapa) | API permite |
 | `GET /crm/v2/custom_fields` (escolher campos personalizados a importar) | API permite |
 | Filtro RDQL por funil, etapa, status e data de alteração | API permite |

@@ -6,6 +6,8 @@ import type { Boleto, Carne, Cliente, ImportacaoBoleto, LogAlteracao, NovaVenda,
 import { STATUS_CONTRATO_LABEL, TAXA_ADMINISTRATIVA_PADRAO } from "@/types/database";
 import { financeiroApi } from "@/features/financeiro/financeiroApi";
 import { dataNascimentoValida } from "../../../worker/app-access";
+import { municipiosDoEstado } from "@/features/marketing/marketing-state-city-data";
+import { chaveLocalizacao, REGIOES_ADMINISTRATIVAS_DF } from "@/lib/localizacaoBrasil";
 const moedaNumero = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
@@ -25,7 +27,18 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   const [email, setEmail] = useState(cliente?.email ?? preCadastro?.email ?? "");
   const [procedimento, setProcedimento] = useState(cliente?.procedimento ?? "");
   const [observacoes, setObservacoes] = useState(cliente?.observacoes_internas ?? "");
+  const [banco, setBanco] = useState(cliente?.banco ?? preCadastro?.banco_local ?? "");
+  const [origemVenda, setOrigemVenda] = useState(cliente?.origem_venda ?? preCadastro?.origem_venda ?? "");
   const [consultora, setConsultora] = useState(cliente?.consultora ?? preCadastro?.vendedora_responsavel ?? "");
+  const [ufOrigem, setUfOrigem] = useState(cliente?.uf_origem ?? "");
+  const [cidadeOrigem, setCidadeOrigem] = useState(cliente?.cidade_origem ?? "");
+  const [municipioIbge, setMunicipioIbge] = useState(cliente?.municipio_ibge ?? "");
+  const [regiaoOrigem, setRegiaoOrigem] = useState(cliente?.regiao_origem ?? "");
+  const modalidadeInicial = cliente?.modalidade_venda ?? preCadastro?.tipo_venda ?? "";
+  const [modalidadeVenda, setModalidadeVenda] = useState(
+    /^(online|presencial)$/i.test(modalidadeInicial) ? modalidadeInicial.toLowerCase() : ""
+  );
+
   const [acessoLiberado, setAcessoLiberado] = useState(Boolean(cliente?.acesso_app_liberado));
   const [acessoLiberadoEm, setAcessoLiberadoEm] = useState<string | null>(cliente?.acesso_app_liberado_em ?? null);
   const [liberandoAcesso, setLiberandoAcesso] = useState(false);
@@ -63,6 +76,9 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   const [parcela, setParcela] = useState(preCadastro?.valor_parcela ? moedaNumero(Number(preCadastro.valor_parcela)) : "");
   const [parcelaManual, setParcelaManual] = useState(false);
   const [vencimento, setVencimento] = useState("");
+  const [planoOriginal,setPlanoOriginal]=useState<{carta:number;inicio:string;quantidade:number;valorParcela:number;faixas?:{quantidade:number;valorMinimo:number;valorMaximo:number}[]}|null>(null);
+  const [boletosHistoricos,setBoletosHistoricos]=useState<Boleto[]>([]);
+  const [cicloFinanceiro,setCicloFinanceiro]=useState<{credito_anterior:number;total_bruto:number;versao:number;resultado?:{faixasConfiguradas?:{quantidade:number;valor:number|null}[];faixas?:{quantidade:number;primeira:number;ultima:number;valorMinimo:number;valorMaximo:number}[]}}|null>(null);
   const [boletos, setBoletos] = useState<Boleto[]>([]);
   const [carregandoFin, setCarregandoFin] = useState(Boolean(cliente));
   const [salvandoFin, setSalvandoFin] = useState(false);
@@ -84,20 +100,13 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   const totalAutomatico = cartaNumero * (1 + taxaNumero / 100);
   const parcelaAutomatica = quantidade ? totalAutomatico / quantidade : 0;
 
-  useEffect(() => { if (!parcela && !parcelaManual && parcelaAutomatica > 0) setParcela(moedaNumero(parcelaAutomatica)); }, [parcela, parcelaManual, parcelaAutomatica]);
 
   // A taxa padrão já existe por quantidade de parcelas. No formulário ela é
   // apenas uma sugestão: entra automaticamente, mas continua totalmente editável.
   // Carta, taxa ou quantidade alteradas recalculam a sugestão da parcela; se a
   // operação digitar outro valor de parcela depois disso, o valor manual é mantido.
   function atualizarCarta(valor: string) {
-    const novo = mascararMoedaInput(valor);
-    setCarta(novo);
-    const n = Number(desmascararMoeda(novo)) || 0;
-    const t = n * (1 + taxaNumero / 100);
-    setTotal(n > 0 ? moedaNumero(t) : "");
-    setParcelaManual(false);
-    setParcela(n > 0 && quantidade ? moedaNumero(t / quantidade) : "");
+    setCarta(mascararMoedaInput(valor));
   }
   function atualizarTaxa(valor: string) {
     setTaxa(valor);
@@ -108,18 +117,11 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
     setParcela(cartaNumero > 0 && quantidade ? moedaNumero(t / quantidade) : "");
   }
   function atualizarQuantidade(valor: string) {
-    const q = Number(valor) as QuantidadeParcelas;
-    setQuantidade(q);
-    const taxaPadrao = TAXA_ADMINISTRATIVA_PADRAO[q] ?? 0;
-    setTaxa(String(taxaPadrao).replace(".", ","));
-    const t = cartaNumero * (1 + taxaPadrao / 100);
-    setTotal(cartaNumero > 0 ? moedaNumero(t) : "");
-    setParcelaManual(false);
-    setParcela(cartaNumero > 0 && q ? moedaNumero(t / q) : "");
+    setQuantidade(Number(valor));
   }
   function atualizarParcela(valor: string) { setParcelaManual(true); setParcela(mascararMoedaInput(valor)); }
 
-  async function carregarBoletos() { if (!cliente?.id) { setBoletos([]); setParcelaManual(false); setCarregandoFin(false); return; } setCarregandoFin(true); try { const r = await fetch(`/api/admin/clientes/${cliente.id}/boletos`, { cache: "no-store" }); const d = await r.json(); if (!r.ok) throw new Error(d.erro ?? "Não foi possível carregar os boletos."); const lista = d.boletos ?? []; setBoletos(lista); const qtdCarregada = Number(lista[0]?.total_parcelas ?? d.cliente?.quantidade_parcelas ?? quantidadeInicial) as QuantidadeParcelas; const taxaCarregada = Number(d.cliente?.taxa_administrativa_percentual ?? 0); const taxaEfetiva = taxaCarregada > 0 ? taxaCarregada : (TAXA_ADMINISTRATIVA_PADRAO[qtdCarregada] ?? 0); const cartaCarregada = Number(d.cliente?.valor_contrato ?? 0); if (d.cliente?.valor_contrato != null) setCarta(moedaNumero(cartaCarregada)); setTaxa(String(taxaEfetiva).replace(".", ",")); if (qtdCarregada) setQuantidade(qtdCarregada); if (d.cliente?.custo_total != null && taxaCarregada > 0) setTotal(moedaNumero(Number(d.cliente.custo_total))); else if (cartaCarregada > 0) setTotal(moedaNumero(cartaCarregada * (1 + taxaEfetiva / 100))); if (lista[0]?.valor) { setParcela(moedaNumero(Number(lista[0].valor))); setParcelaManual(true); } else if (cartaCarregada > 0 && qtdCarregada) { setParcela(moedaNumero((cartaCarregada * (1 + taxaEfetiva / 100)) / qtdCarregada)); setParcelaManual(false); } else setParcelaManual(false); } catch (e) { toast.error(e instanceof Error ? e.message : "Erro ao carregar parcelas."); } finally { setCarregandoFin(false); } }
+  async function carregarBoletos() { if (!cliente?.id) { setBoletos([]); setParcelaManual(false); setCarregandoFin(false); return; } setCarregandoFin(true); try { const r = await fetch(`/api/admin/clientes/${cliente.id}/boletos`, { cache: "no-store" }); const d = await r.json(); if (!r.ok) throw new Error(d.erro ?? "Não foi possível carregar os boletos."); const lista = d.boletos ?? []; setBoletos(lista); setPlanoOriginal(d.planoOriginal??null); setBoletosHistoricos(d.boletosHistoricos??[]);setCicloFinanceiro(d.ciclo??null); const qtdCarregada = Number(lista[0]?.total_parcelas ?? d.cliente?.quantidade_parcelas ?? quantidadeInicial) as QuantidadeParcelas; const taxaCarregada = Number(d.cliente?.taxa_administrativa_percentual ?? 0); const taxaEfetiva = taxaCarregada > 0 ? taxaCarregada : (TAXA_ADMINISTRATIVA_PADRAO[qtdCarregada] ?? 0); const cartaCarregada = Number(d.cliente?.valor_contrato ?? 0); if (d.cliente?.valor_contrato != null) setCarta(moedaNumero(cartaCarregada)); setTaxa(String(taxaEfetiva).replace(".", ",")); if (qtdCarregada) setQuantidade(qtdCarregada); if (d.cliente?.valor_total_plano != null) setTotal(moedaNumero(Number(d.cliente.valor_total_plano))); else if (d.cliente?.custo_total != null && taxaCarregada > 0) setTotal(moedaNumero(Number(d.cliente.custo_total))); else if (cartaCarregada > 0) setTotal(moedaNumero(cartaCarregada * (1 + taxaEfetiva / 100))); const primeiraAjustavel = lista.find((b: Boleto) => b.status !== "pago" && b.status !== "pendente_confirmacao"); if (primeiraAjustavel?.valor) { setParcela(moedaNumero(Number(primeiraAjustavel.valor))); setParcelaManual(true); } else if (lista.length > 0 && cartaCarregada > 0 && qtdCarregada) { setParcela(moedaNumero((cartaCarregada * (1 + taxaEfetiva / 100)) / qtdCarregada)); setParcelaManual(false); } else setParcelaManual(false); } catch (e) { toast.error(e instanceof Error ? e.message : "Erro ao carregar parcelas."); } finally { setCarregandoFin(false); } }
   useEffect(() => { void carregarBoletos(); }, [cliente?.id]);
 
   async function carregarPerfilExtra() {
@@ -144,6 +146,13 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
     if (!dataNascimentoValida(nascimento)) return toast.error("Informe uma data de nascimento válida.");
     const cpfLimpo = cpf.replace(/\D/g, "");
     if (!editando && cpfLimpo.length !== 11) return toast.error("Informe um CPF válido para concluir o cadastro.");
+    if (ufOrigem || cidadeOrigem) {
+      if (!ufOrigem || !cidadeOrigem) return toast.error("Selecione UF e cidade para definir a localização.");
+      const municipio = municipiosDoEstado(ufOrigem).find(m => chaveLocalizacao(m.nome) === chaveLocalizacao(cidadeOrigem));
+      if (!municipio) return toast.error("Selecione uma cidade válida para a UF informada.");
+      if (ufOrigem === "DF" && regiaoOrigem && !REGIOES_ADMINISTRATIVAS_DF.some(r=>chaveLocalizacao(r)===chaveLocalizacao(regiaoOrigem)))
+        return toast.error("Selecione uma Região Administrativa válida do DF.");
+    }
     setSalvandoPerfil(true);
     try {
       const origemCrm = Boolean(preCadastro && !editando);
@@ -163,7 +172,17 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
           email,
           procedimento,
           consultora: consultora.trim() || null,
+          ...(banco !== (cliente?.banco ?? preCadastro?.banco_local ?? "") ? { banco: banco.trim() || null } : {}),
+          ...(origemVenda !== (cliente?.origem_venda ?? preCadastro?.origem_venda ?? "") ? { origemVenda: origemVenda.trim() || null } : {}),
           observacoes,
+          // Ao editar, preserve valores existentes quando nenhum campo geográfico foi mudado.
+          ...(editando ? {
+            ...(ufOrigem !== (cliente?.uf_origem ?? "") ? { ufOrigem } : {}),
+            ...(cidadeOrigem !== (cliente?.cidade_origem ?? "") ? { cidadeOrigem } : {}),
+            ...(municipioIbge !== (cliente?.municipio_ibge ?? "") ? { municipioIbge } : {}),
+            ...(regiaoOrigem !== (cliente?.regiao_origem ?? "") ? { regiaoOrigem } : {}),
+            ...(modalidadeVenda !== (cliente?.modalidade_venda ?? "") ? { modalidadeVenda } : {}),
+          } : { ufOrigem, cidadeOrigem, municipioIbge, regiaoOrigem, modalidadeVenda }),
           valorContrato: cartaNumero || undefined,
           taxaAdministrativaPercentual: taxaNumero || undefined,
           quantidadeParcelas: quantidade || undefined,
@@ -172,6 +191,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
       const d = await r.json();
       if (!r.ok) throw new Error(d.erro ?? "Não foi possível salvar.");
       toast.success(editando ? "Perfil atualizado." : origemCrm ? "Pré-cadastro concluído. Cliente vinculada ao CRM." : "Cliente cadastrada. Configure o financeiro na aba Financeiro.");
+      if (typeof window !== "undefined") window.dispatchEvent(new Event("sra-luck:localizacao-atualizada"));
       onSalvo(d.cliente ?? undefined);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Erro ao salvar.");
@@ -205,29 +225,38 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
     }
   }
 
-  async function gerarOuAjustarParcelas() {
-    if (!cliente?.id) return;
-    if (cartaNumero <= 0) return toast.error("Informe a carta de crédito.");
-    if (parcelaNumero <= 0) return toast.error("Informe o valor da parcela.");
+  async function gerarOuAjustarParcelas(renegociarParaParcelas?: number, confirmacao?: {assinatura:string;idempotencia:string}, faixasParcelas?: {quantidade:number;valor:number|null}[]) {
+    if (!cliente?.id) return false;
+    const quantidadeEfetiva = faixasParcelas?.reduce((s,f)=>s+f.quantidade,0) ?? renegociarParaParcelas ?? quantidade;
+    if (!Number.isInteger(quantidadeEfetiva) || quantidadeEfetiva < 1 || quantidadeEfetiva > 240) {
+      toast.error("Informe um número inteiro de 1 a 240 parcelas."); return false;
+    }
+    if (cartaNumero <= 0) { toast.error("Informe a carta de crédito."); return false; }
+    if (!faixasParcelas && parcelaNumero <= 0) { toast.error("Informe o valor da parcela."); return false; }
     setSalvandoFin(true);
     try {
       const jaTemFinanceiro = boletos.length > 0;
       const url = `/api/admin/clientes/${cliente.id}/boletos`;
-      const base = { valorContrato: cartaNumero, quantidadeParcelas: quantidade, taxaPercentual: taxaNumero, valorParcela: parcelaNumero };
-      const body = jaTemFinanceiro
-        ? { ...base, recalcularAbertas: true, primeiroVencimento: vencimento || undefined }
-        : { ...base, primeiroVencimento: vencimento };
-      if (!jaTemFinanceiro && !vencimento) return toast.error("Informe o 1º vencimento para gerar as parcelas.");
+      const body = { planoManual:true,valorContrato:cartaNumero,quantidadeParcelas:quantidadeEfetiva,valorParcela:parcelaNumero,
+        valorTotalPlano:totalNumero,primeiroVencimento:vencimento,...confirmacao,
+        ...(jaTemFinanceiro?{renegociarParaParcelas:quantidadeEfetiva}:{}),...(faixasParcelas?{faixasParcelas}:{}) };
+      if (!jaTemFinanceiro && !vencimento) { toast.error("Informe o 1º vencimento para gerar as parcelas."); return false; }
       const r = await fetch(url, { method: jaTemFinanceiro ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const d = await r.json();
       if (!r.ok) throw new Error(d.erro ?? "Não foi possível salvar o plano financeiro.");
       setBoletos(d.boletos ?? []);
+      if(d.boletosHistoricos)setBoletosHistoricos(d.boletosHistoricos);
+      if("ciclo" in d)setCicloFinanceiro(d.ciclo);
+      if (d.plano?.quantidadeParcelas) setQuantidade(Number(d.plano.quantidadeParcelas));
       setParcelaManual(true);
       toast.success(jaTemFinanceiro ? "Parcelamento atualizado." : "Financeiro criado.");
       void carregarBoletos();
+      void carregarPerfilExtra();
       onSalvo();
+      return true;
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Erro ao salvar plano financeiro.");
+      return false;
     } finally {
       setSalvandoFin(false);
     }
@@ -483,15 +512,15 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
 
   return {
     cliente, preCadastro, editando,
-    consultora, setConsultora, acessoLiberado, acessoLiberadoEm, liberandoAcesso, liberarAcessoApp,
+    banco, setBanco, origemVenda, setOrigemVenda, consultora, setConsultora, ufOrigem, setUfOrigem, cidadeOrigem, setCidadeOrigem, municipioIbge, setMunicipioIbge, regiaoOrigem, setRegiaoOrigem, modalidadeVenda, setModalidadeVenda, acessoLiberado, acessoLiberadoEm, liberandoAcesso, liberarAcessoApp,
     alterandoParcela, alterarParcela, anexarComprovante, comprovanteHref, carregarPerfilExtra,
     nome, setNome, cpf, setCpf, nascimento, setNascimento, telefone, setTelefone, email, setEmail, procedimento, setProcedimento, observacoes, setObservacoes,
     salvandoPerfil, salvarPerfil,
     excluindo, confirmarExclusao, setConfirmarExclusao, excluirCliente,
     statusContrato, statusMenuAberto, setStatusMenuAberto, suspensoDesde, setSuspensoDesde, suspensoAte, setSuspensoAte, suspensaoMotivo, setSuspensaoMotivo, salvandoStatus, aplicarStatusContrato, statusKind,
     historico, historicoAberto, setHistoricoAberto,
-    carta, atualizarCarta, taxa, atualizarTaxa, quantidade, atualizarQuantidade, parcela, atualizarParcela, vencimento, setVencimento,
-    boletos, visiveis, pagas, mostrarTodas, setMostrarTodas, carregandoFin, salvandoFin, gerarOuAjustarParcelas, carregarBoletos,
+    carta, cartaNumero, parcelaNumero, total, totalNumero, setTotal, atualizarTotal:(valor:string)=>setTotal(mascararMoedaInput(valor)), taxaNumero, atualizarCarta, taxa, atualizarTaxa, quantidade, atualizarQuantidade, parcela, atualizarParcela, vencimento, setVencimento,
+    boletos, boletosHistoricos, planoOriginal, cicloFinanceiro, visiveis, pagas, mostrarTodas, setMostrarTodas, carregandoFin, salvandoFin, gerarOuAjustarParcelas, carregarBoletos,
     carnes, importacoes, pendentesRevisao, novoCarneBanco, setNovoCarneBanco, novoCarneIdentificador, setNovoCarneIdentificador, novoCarneData, setNovoCarneData, novoCarneQuantidade, setNovoCarneQuantidade, criandoCarne, criarCarne, editarCarne, excluirCarne, importando, importarCarne, vincularImportacao, ignorarImportacao,
     proximaLiberacao, aguardandoConferencia, validando, confirmarPagamento, rejeitarComprovante,
     baixaAlvo, setBaixaAlvo, baixaData, setBaixaData, baixaJuros, setBaixaJuros, baixaMulta, setBaixaMulta, baixaForma, setBaixaForma, baixaBanco, setBaixaBanco, baixaObs, setBaixaObs, baixaArquivo, setBaixaArquivo, salvandoBaixa, abrirBaixaManual, confirmarBaixaManual,

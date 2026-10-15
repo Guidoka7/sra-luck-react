@@ -1,3 +1,5 @@
+import { montarOpcoesVenda } from "./perfil-opcoes-venda";
+import { chaveOpcaoVenda, validarCamposVenda } from "../src/lib/opcoesVenda";
 import { opcoesAcessoApp } from "./regras-operacionais";
 import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
@@ -5,6 +7,8 @@ import { getCookie, verificarTokenAdmin } from "./session";
 import { buscarColaboradorAdminAtivo, temPermissaoAdmin, PERMISSOES_ADMIN } from "./admin-auth";
 import { dataNascimentoValida, getAppAccessRequirements } from "./app-access";
 import { hojeSaoPaulo } from "../src/lib/dataCivil";
+import { validarGeografiaDoPerfil } from "./cliente-geografia";
+import { colunaRegiaoAusente, semColunaRegiao } from "./regiao-compat";
 
 type Json = Record<string, any>;
 
@@ -49,6 +53,17 @@ async function exigirPermissao(request: Request, env: Env, permissao: string, me
   }
 }
 
+async function checarRegiao(db:ReturnType<typeof createServiceSupabaseClient>,patch:Record<string,any>,novo:boolean):Promise<Response|null>{
+ if(!("regiao_origem" in patch))return null;
+ if(novo&&patch.regiao_origem==null){delete patch.regiao_origem;return null;}
+ const {error}=await db.from("clientes").select("regiao_origem").limit(0);
+ if(!error)return null;
+ if(colunaRegiaoAusente(error)){
+  if(patch.regiao_origem==null){delete patch.regiao_origem;return null;}
+  return json({erro:"Região/Localidade aguarda migração neste banco. Nenhum dado foi alterado.",codigo:"REGIAO_MIGRATION_PENDING"},409);
+ }
+ return json({erro:"Não foi possível validar Região/Localidade."},503);
+}
 export const STATUS_CONTRATO_VALIDOS = ["ativo", "suspenso", "negativado", "cancelado"] as const;
 export type StatusContratoInput = (typeof STATUS_CONTRATO_VALIDOS)[number];
 
@@ -189,9 +204,39 @@ export async function adminApi(request: Request, env: Env): Promise<Response | n
   const url=new URL(request.url), path=url.pathname;
   if(!path.startsWith("/api/admin/")||["/api/admin/auth","/api/admin/session","/api/admin/logout","/api/admin/visao-geral"].includes(path))return null;
   const auth=await exigirAdmin(request,env);if(auth)return auth;const supabase=createServiceSupabaseClient(env);
+  if(path==="/api/admin/clientes/opcoes-venda") {
+    const semPermissao=await exigirPermissao(request,env,PERMISSOES_ADMIN.CLIENTES_EDITAR,"Seu papel não tem permissão para editar opções de venda.");if(semPermissao)return semPermissao;
+    if(request.method==="GET") {
+      const [crm,extras,clientes]=await Promise.all([
+        supabase.from("integracao_catalogos").select("dados,atualizado_em").eq("provedor","rd_station").eq("chave","crm_funis").maybeSingle(),
+        todasAsLinhas<any>((de,ate)=>supabase.from("integracao_catalogos").select("chave,dados").eq("provedor","perfil_venda").order("chave").range(de,ate)),
+        todasAsLinhas<any>((de,ate)=>supabase.from("clientes").select("id,banco,origem_venda,consultora").order("id").range(de,ate))
+      ]);
+      if(crm.error||extras.error||clientes.error)return json({erro:"Não foi possível carregar as opções de venda."},503);
+      return json({...montarOpcoesVenda(crm.data?.dados??null,extras.data,clientes.data),crmAtualizadoEm:crm.data?.atualizado_em??null});
+    }
+    if(request.method==="POST") {
+      const b=await body(request);const tipo=b.tipo;
+      if(!["banco","vendedora"].includes(tipo)||typeof b.nome!=="string"||!b.nome.trim()||b.nome.trim().length>120||/[\u0000-\u001f\u007f]/.test(b.nome))return json({erro:"Informe banco ou vendedora e um nome de até 120 caracteres."},400);
+      const nome=b.nome.trim().replace(/\s+/g," ");
+      const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(chaveOpcaoVenda(nome)));
+      const chave=tipo+"_"+Array.from(new Uint8Array(digest)).map(v=>v.toString(16).padStart(2,"0")).join("").slice(0,40);
+      const {error}=await supabase.from("integracao_catalogos").upsert({provedor:"perfil_venda",chave,dados:{tipo,nome},atualizado_em:new Date().toISOString()},{onConflict:"provedor,chave"});
+      if(error)return json({erro:"Não foi possível adicionar a opção."},503);
+      return json({nome,tipo});
+    }
+    return json({erro:"Método não permitido."},405);
+  }
   if(path==="/api/admin/clientes"&&request.method==="GET"){
     const [clientesRes,boletosRes,agendamentosRes,carnesRes,vendasRes]=await Promise.all([
-      todasAsLinhas<any>((de,ate)=>supabase.from("clientes").select("id,nome_completo,cpf,data_nascimento,telefone,email,procedimento,medico,hospital,consultora,valor_contrato,taxa_administrativa_percentual,status_cirurgia,status_financeiro,observacoes_internas,quantidade_parcelas,status_revisao_financeira,data_atingiu_percentual,observacao_revisao_financeira,financeiro_saldo_restante,financeiro_taxa_cartao,financeiro_total_com_taxa,financeiro_formas_custeio,financeiro_confirmado_em,custeio_confirmado_em,ativo,status_contrato,suspenso_desde,suspenso_ate,suspensao_motivo,vendedora_id,acesso_app_liberado,acesso_app_liberado_em,inicio_plano,forma_pagamento_plano,instituicao_pagamento,dia_cobranca,status_plano,valor_total_plano,valor_parcela_plano,created_at,updated_at").order("created_at",{ascending:false}).range(de,ate)),
+       todasAsLinhas<any>(async(de,ate)=>{
+         const campos="id,nome_completo,cpf,data_nascimento,telefone,email,procedimento,medico,hospital,consultora,valor_contrato,taxa_administrativa_percentual,status_cirurgia,status_financeiro,observacoes_internas,quantidade_parcelas,status_revisao_financeira,data_atingiu_percentual,observacao_revisao_financeira,financeiro_saldo_restante,financeiro_taxa_cartao,financeiro_total_com_taxa,financeiro_formas_custeio,financeiro_confirmado_em,custeio_confirmado_em,ativo,status_contrato,suspenso_desde,suspenso_ate,suspensao_motivo,vendedora_id,banco,origem_venda,uf_origem,cidade_origem,regiao_origem,municipio_ibge,modalidade_venda,acesso_app_liberado,acesso_app_liberado_em,inicio_plano,forma_pagamento_plano,instituicao_pagamento,dia_cobranca,status_plano,valor_total_plano,valor_parcela_plano,created_at,updated_at";
+         const query=(regiao:boolean)=>supabase.from("clientes").select(regiao?campos:semColunaRegiao(campos)).order("created_at",{ascending:false}).range(de,ate);
+         let result=await query(true);
+         if(colunaRegiaoAusente(result.error))result=await query(false);
+         const linhas = result.data as unknown as Record<string, unknown>[] | null;
+         return {data:linhas?.map(x=>({...x,regiao_origem:x.regiao_origem??null}))??null,error:result.error};
+       }),
       todasAsLinhas<any>((de,ate)=>supabase.from("boletos").select("cliente_id,status").order("cliente_id",{ascending:true}).range(de,ate)),
       todasAsLinhas<any>((de,ate)=>supabase.from("agendamentos").select("cliente_id,status,horario_termos,termos_assinados_em,datas(data)").in("status",["confirmado","realizado"]).order("cliente_id",{ascending:true}).range(de,ate)),
       todasAsLinhas<any>((de,ate)=>supabase.from("carnes").select("cliente_id,instituicao_financeira,data_geracao").order("data_geracao",{ascending:false}).range(de,ate)),
@@ -207,7 +252,7 @@ export async function adminApi(request: Request, env: Env): Promise<Response | n
     for(const cn of carnesRows){if(!bancoPorCliente.has(cn.cliente_id)&&cn.instituicao_financeira)bancoPorCliente.set(cn.cliente_id,cn.instituicao_financeira);}
     const origemPorCliente=new Map<string,string>();
     for(const v of vendasRows){if(v.cliente_id&&!origemPorCliente.has(v.cliente_id)&&v.origem_venda)origemPorCliente.set(v.cliente_id,v.origem_venda);}
-    const clientes=data.map((c:any)=>{const r=resumo.get(c.id),a=agenda.get(c.id);return {...c,porcentagem_pagamento:r?.total?Math.round(r.pagos/r.total*1000)/10:null,parcelas_pagas:r?.pagos??null,parcelas_total:r?.total??null,termos_assinados_em:a?.termosAssinadosEm??null,proximo_agendamento_data:a?.status==="confirmado"?a.data:null,proximo_agendamento_horario:a?.status==="confirmado"?a.horario:null,banco:bancoPorCliente.get(c.id)??null,origem_venda:origemPorCliente.get(c.id)??null};});
+    const clientes=data.map((c:any)=>{const r=resumo.get(c.id),a=agenda.get(c.id);return {...c,porcentagem_pagamento:r?.total?Math.round(r.pagos/r.total*1000)/10:null,parcelas_pagas:r?.pagos??null,parcelas_total:r?.total??null,termos_assinados_em:a?.termosAssinadosEm??null,proximo_agendamento_data:a?.status==="confirmado"?a.data:null,proximo_agendamento_horario:a?.status==="confirmado"?a.horario:null,banco:c.banco??bancoPorCliente.get(c.id)??null,origem_venda:c.origem_venda??origemPorCliente.get(c.id)??null};});
     const visiveis=clientes.filter((c:any)=>c.ativo!==false);
     const operacionais=visiveis.filter((c:any)=>c.status_contrato!=="cancelado");
     const totais={
@@ -217,8 +262,8 @@ export async function adminApi(request: Request, env: Env): Promise<Response | n
     };
     return json({clientes,totais});
   }
-  if(path==="/api/admin/clientes"&&request.method==="POST"){const semPermissao=await exigirPermissao(request,env,PERMISSOES_ADMIN.CLIENTES_EDITAR,"Seu papel não tem permissão para criar clientes.");if(semPermissao)return semPermissao;const b=await body(request),cpf=String(b.cpf??"").replace(/\D/g,""),dataNascimento=String(b.dataNascimento??"").trim();if(!b.nomeCompleto||cpf.length!==11)return json({erro:"Nome e CPF são obrigatórios."},400);if(!dataNascimentoValida(dataNascimento))return json({erro:"Informe uma data de nascimento válida."},400);const {data,error}=await supabase.from("clientes").insert({nome_completo:b.nomeCompleto,cpf,data_nascimento:dataNascimento,telefone:b.telefone||null,email:b.email||null,procedimento:b.procedimento||null,medico:b.medico||null,hospital:b.hospital||null,consultora:b.consultora||null,valor_contrato:Number(b.valorContrato)||0,taxa_administrativa_percentual:Number(b.taxaAdministrativaPercentual)||0,observacoes_internas:b.observacoes||null,ativo:b.ativo!==false,status_cirurgia:"nao_agendada",status_financeiro:"a_pagar"}).select("*").single();if(error)return json({erro:error.code==="23505"?"Já existe uma cliente cadastrada com esse CPF.":publicError(error)},400);return json({cliente:data});}
-  const cliente=path.match(/^\/api\/admin\/clientes\/([^/]+)$/);if(cliente&&request.method==="PATCH"){const semPermissao=await exigirPermissao(request,env,PERMISSOES_ADMIN.CLIENTES_EDITAR,"Seu papel não tem permissão para editar clientes.");if(semPermissao)return semPermissao;const b=await body(request),id=decodeURIComponent(cliente[1]),patch:any={};if(b.dataNascimento!==undefined&&!dataNascimentoValida(String(b.dataNascimento??"").trim()))return json({erro:"Informe uma data de nascimento válida."},400);const map:Record<string,string>={nomeCompleto:"nome_completo",cpf:"cpf",dataNascimento:"data_nascimento",telefone:"telefone",email:"email",procedimento:"procedimento",medico:"medico",hospital:"hospital",consultora:"consultora",valorContrato:"valor_contrato",taxaAdministrativaPercentual:"taxa_administrativa_percentual",observacoes:"observacoes_internas",ativo:"ativo"};for(const [a,k]of Object.entries(map))if(b[a]!==undefined)patch[k]=a==="cpf"?String(b[a]).replace(/\D/g,""):a==="dataNascimento"?String(b[a]).trim():b[a];const {data,error}=await supabase.from("clientes").update(patch).eq("id",id).select("*").single();if(error)return json({erro:error.code==="23505"?"Já existe uma cliente ativa cadastrada com esse CPF.":publicError(error)},400);return json({cliente:data});}
+  if(path==="/api/admin/clientes"&&request.method==="POST"){const semPermissao=await exigirPermissao(request,env,PERMISSOES_ADMIN.CLIENTES_EDITAR,"Seu papel não tem permissão para criar clientes.");if(semPermissao)return semPermissao;const b=await body(request),cpf=String(b.cpf??"").replace(/\D/g,""),dataNascimento=String(b.dataNascimento??"").trim();if(!b.nomeCompleto||cpf.length!==11)return json({erro:"Nome e CPF são obrigatórios."},400);if(!dataNascimentoValida(dataNascimento))return json({erro:"Informe uma data de nascimento válida."},400);const venda=validarCamposVenda(b);if(venda.erro)return json({erro:venda.erro},400);const geo=validarGeografiaDoPerfil(b);if(!geo.ok)return json({erro:geo.erro},400);const erroRegiao=await checarRegiao(supabase,geo.patch,true);if(erroRegiao)return erroRegiao;const {data,error}=await supabase.from("clientes").insert({...geo.patch,...venda.patch,nome_completo:b.nomeCompleto,cpf,data_nascimento:dataNascimento,telefone:b.telefone||null,email:b.email||null,procedimento:b.procedimento||null,medico:b.medico||null,hospital:b.hospital||null,consultora:venda.patch.consultora??null,valor_contrato:Number(b.valorContrato)||0,taxa_administrativa_percentual:Number(b.taxaAdministrativaPercentual)||0,observacoes_internas:b.observacoes||null,ativo:b.ativo!==false,status_cirurgia:"nao_agendada",status_financeiro:"a_pagar"}).select("*").single();if(error)return json({erro:error.code==="23505"?"Já existe uma cliente cadastrada com esse CPF.":publicError(error)},400);return json({cliente:data});}
+  const cliente=path.match(/^\/api\/admin\/clientes\/([^/]+)$/);if(cliente&&request.method==="PATCH"){const semPermissao=await exigirPermissao(request,env,PERMISSOES_ADMIN.CLIENTES_EDITAR,"Seu papel não tem permissão para editar clientes.");if(semPermissao)return semPermissao;const b=await body(request),id=decodeURIComponent(cliente[1]),patch:any={};if(b.dataNascimento!==undefined&&!dataNascimentoValida(String(b.dataNascimento??"").trim()))return json({erro:"Informe uma data de nascimento válida."},400);const map:Record<string,string>={nomeCompleto:"nome_completo",cpf:"cpf",dataNascimento:"data_nascimento",telefone:"telefone",email:"email",procedimento:"procedimento",medico:"medico",hospital:"hospital",consultora:"consultora",valorContrato:"valor_contrato",taxaAdministrativaPercentual:"taxa_administrativa_percentual",observacoes:"observacoes_internas",ativo:"ativo"};for(const [a,k]of Object.entries(map))if(b[a]!==undefined)patch[k]=a==="cpf"?String(b[a]).replace(/\D/g,""):a==="dataNascimento"?String(b[a]).trim():b[a];const venda=validarCamposVenda(b);if(venda.erro)return json({erro:venda.erro},400);const geo=validarGeografiaDoPerfil(b);if(!geo.ok)return json({erro:geo.erro},400);Object.assign(patch,geo.patch,venda.patch);const erroRegiao=await checarRegiao(supabase,patch,false);if(erroRegiao)return erroRegiao;const {data,error}=await supabase.from("clientes").update(patch).eq("id",id).select("*").single();if(error)return json({erro:error.code==="23505"?"Já existe uma cliente ativa cadastrada com esse CPF.":publicError(error)},400);return json({cliente:data});}
   if(cliente&&request.method==="DELETE"){
     const id=decodeURIComponent(cliente[1]);
     const token1=getCookie(request,"admin_session");

@@ -1,0 +1,35 @@
+/* Sra. Luck — identidade clara do Marketing.
+   O gradiente pertence ao plano de fundo, não à logo ou a um cartão.
+   Estilo comum às páginas de Previsão Anual e Mapeamento de Vendas. */
+.mk.mk-v2,
+.mk.mk-v2.mk-geo-page {
+  background:
+    radial-gradient(ellipse 57% 175px at 52% 0, rgba(188, 119, 148, .23), transparent 84%),
+    radial-gradient(ellipse 38% 260px at 100% 2%, rgba(214, 173, 115, .17), transparent 83%),
+    radial-gradient(ellipse 35% 190px at 0% 12%, rgba(248, 222, 233, .68), transparent 88%),
+    linear-gradient(180deg, #f1e4e9 0, #f7eff0 165px, #fcf9f8 385px, #fcf9f8 100%);
+  color: #483545;
+  color-scheme: light;
+}
+
+.mk.mk-v2 .mk-compact-nav {
+  border-bottom: 1px solid rgba(152, 89, 112, .20);
+}
+
+.mk.mk-v2 .mk-compact-nav-middle {
+  color: #816676;
+}
+
+.mk.mk-v2 .mk-compact-head h1,
+.mk.mk-v2 .mk-geo-head h1 {
+  color: #432c3d;
+}
+
+/* Marca oficial intacta, flutuando no mesmo fundo da página. */
+.mk.mk-v2 .mk-brand-official-logo {
+  background: transparent;
+}
+
+.mk.mk-v2 .mk-section-nav {
+  box-shadow: 0 7px 18px rgba(117, 67, 88, .05);
+}

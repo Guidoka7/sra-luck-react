@@ -60,6 +60,10 @@ export function regrasLiberacaoAgenda(): { parcelas: number; percentual: number 
 
 /** Percentual mínimo de parcelas pagas para liberar a agenda, dado o total de parcelas do contrato. */
 export function percentualNecessario(quantidadeParcelas: number | null | undefined): number {
-  // Plano fora da tabela: mantém o padrão histórico do app (faixa 12x–24x).
-  return [12, 18, 24, 36, 48, 60, 72].includes(Number(quantidadeParcelas)) ? percentualDoPlano(quantidadeParcelas) : percentualDoPlano(12);
+  const total = Number(quantidadeParcelas);
+  if (!Number.isFinite(total) || total <= 0) return percentualDoPlano(12);
+  // Total histórico pode exceder a tabela: 10 pagas + 60 novas = 70.
+  // Neste caso usar a maior faixa conhecida que não ultrapassa o total.
+  const faixas = [12, 18, 24, 36, 48, 60, 72];
+  return percentualDoPlano([...faixas].reverse().find(f => total >= f) ?? 12);
 }

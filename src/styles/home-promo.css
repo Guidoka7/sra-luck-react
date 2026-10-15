@@ -383,6 +383,7 @@ html[data-tema-cliente="escuro"] .client-app {
   color: var(--home-texto);
 }
 .client-app .sl-porque-frase em { font-style: italic; font-weight: 500; color: var(--home-rose); }
+/* Publicação da melhoria dos indicadores na equipe juntoapp. */
 /* Um destaque e dois indicadores secundários: legíveis até nas telas estreitas. */
 .client-app .sl-porque-numeros {
   display: grid;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bancoFalso } from "./banco-falso.testutil";
 import {
-  aplicarMapeamento, chaveTelefone, filtroRdql, importacaoAgendadaSeDevida, importarCrm, importarDoWebhook, importarMesmoAssim, passaNoFiltro, revisarEmLote, usarPerfilDaDuplicata,
+  aplicarMapeamento, assinaturaCrm, chaveTelefone, descreverProgressoFunis, filtroRdql, importacaoAgendadaSeDevida, importarCrm, importarDoWebhook, importarMesmoAssim, passaNoFiltro, revisarEmLote, segmentosDaImportacao, usarPerfilDaDuplicata,
 } from "./crm-importacao";
 import { limparCacheConfig, PADRAO_CRM, validarConfigCrm, type ConfigCrm } from "./integracoes-registro";
 import { normalizarDealRd } from "./rd-station-readonly";
@@ -9,11 +9,11 @@ import type { Env } from "./supabase";
 
 const env = {} as Env;
 const FUNIL = "a".repeat(24), ETAPA = "b".repeat(24), OUTRA = "c".repeat(24), FUNIL2 = "d".repeat(24), ETAPA2 = "e".repeat(24);
-const config = (parcial: Partial<ConfigCrm> = {}): ConfigCrm => ({ ...PADRAO_CRM, mapeamento: { ...PADRAO_CRM.mapeamento }, deduplicarPor: { ...PADRAO_CRM.deduplicarPor }, ...parcial });
+const config = (parcial: Partial<ConfigCrm> = {}): ConfigCrm => ({ ...PADRAO_CRM, pipelineId: FUNIL, mapeamento: { ...PADRAO_CRM.mapeamento }, deduplicarPor: { ...PADRAO_CRM.deduplicarPor }, ...parcial });
 
 const deal = (id: string, extra: Record<string, unknown> = {}) => ({
   id, name: `Negociação ${id}`, status: "won", pipeline_id: FUNIL, stage_id: ETAPA, contact_ids: [`ct${id}`], total_price: 5000,
-  created_at: "2026-09-20T10:00:00Z", custom_fields: {}, ...extra,
+  created_at: "2026-09-20T10:00:00Z", updated_at: new Date().toISOString(), custom_fields: {}, ...extra,
 });
 const contato = (id: string, nome: string, telefone: string, email: string, cpf?: string) => ({
   id: `ct${id}`, name: nome, phones: [{ phone: telefone }], emails: [{ email }], custom_fields: cpf ? { cpf } : {},
@@ -26,8 +26,8 @@ const fontes = (deals: Record<string, unknown>[], contatos: Record<string, unkno
 describe("configuração do CRM", () => {
   it("filtro RDQL com funil, etapas e status", () => {
     expect(filtroRdql(config({ pipelineId: FUNIL, etapas: [ETAPA, OUTRA] }))).toBe(`pipeline_id:${FUNIL} stage_id:(${ETAPA},${OUTRA}) status:won`);
-    expect(filtroRdql(config({ status: "qualquer" }))).toBe("");
-    expect(filtroRdql(config({ todosFunis: true, funis: [{ pipelineId: FUNIL, etapas: [ETAPA], mapeamento: { ...PADRAO_CRM.mapeamento } }] }))).toBe("");
+    expect(filtroRdql(config({ status: "qualquer", pipelineId: null }))).toBe("");
+    expect(filtroRdql(config({ todosFunis: true, funis: [{ pipelineId: FUNIL, etapas: [ETAPA], mapeamento: { ...PADRAO_CRM.mapeamento } }] }))).toBe("status:won");
   });
 
   it("valida funil, etapas, fontes e frequência", () => {
@@ -111,7 +111,7 @@ describe("configuração do CRM", () => {
     const fora = deal("V1", { pipeline_id: FUNIL2, stage_id: OUTRA, status: "lost", owner_name: "Responsável RD", custom_fields: { "nome-da-vendedora": "Ana Comercial" } });
     const semNome = deal("V2", { owner_name: "Responsável RD" });
     const reuniao = deal("V3", { owner_name: "Responsável RD", custom_fields: { "nome-da-vendedora": "", "vendedora-que-realizou-a-reuniao": "Carla Comercial" } });
-    expect(passaNoFiltro(normalizarDealRd(fora)!, cfg)).toBeNull();
+    expect(passaNoFiltro(normalizarDealRd(fora)!, cfg)).toMatch(/Status lost/);
     expect(aplicarMapeamento(normalizarDealRd(fora)!, fora, undefined, cfg).vendedora).toBe("Ana Comercial");
     expect(aplicarMapeamento(normalizarDealRd(reuniao)!, reuniao, undefined, cfg).vendedora).toBe("Carla Comercial");
     expect(aplicarMapeamento(normalizarDealRd(semNome)!, semNome, undefined, cfg).vendedora).toBeNull();
@@ -393,10 +393,10 @@ describe("importação", () => {
     /** Fonte paginada como o RD: ordem de criação, `created_at >= desde` com precisão de segundo. */
     const paginado = (deals: Record<string, unknown>[], aoLer: (filtro: string, desde: string | null, pagina: number) => void = () => undefined) => ({
       ...fontes([], []),
-      pagina: async (filtro: string, desde: string | null, pagina: number) => {
+      pagina: async (filtro: string, desde: string | null, pagina: number, campoData: "created_at" | "updated_at" = "created_at") => {
         aoLer(filtro, desde, pagina);
         const seg = (v: unknown) => new Date(String(v)).toISOString().slice(0, 19).replace("T", " ");
-        const a = desde ? deals.filter((d) => seg(d.created_at) >= desde) : deals;
+        const a = desde ? deals.filter((d) => seg(d[campoData]) >= desde) : deals;
         return a.slice((pagina - 1) * 100, pagina * 100) as never[];
       },
     });
@@ -412,19 +412,45 @@ describe("importação", () => {
       const r1 = await importarCrm(env, { origem: "agendada", ator: "sistema" }, { db, config: cfg, fontes: f, relogio: () => t });
       // Páginas seguintes começam no segundo da última lida (3 por segundo): 100 + 99 + 99.
       expect(r1).toMatchObject({ ok: true, criadas: 298, passada: { concluida: false, lidas: 298 } });
+      expect(tabela("integracao_importacoes").at(-1)?.status).toBe("parcial"); // Rodada, não toda a passada.
       t = 0;
       const r2 = await importarCrm(env, { origem: "agendada", ator: "sistema" }, { db, config: cfg, fontes: f, relogio: () => t });
       expect(r2).toMatchObject({ ok: true, criadas: 52, passada: { concluida: true, lidas: 350, execucoes: 2 } });
+      expect(tabela("integracao_importacoes").at(-1)?.status).toBe("concluida");
       const importadas = tabela("novas_vendas").filter((v) => String(v.rd_station_id).startsWith("E"));
       expect(importadas).toHaveLength(350);
       expect(new Set(importadas.map((v) => v.rd_station_id)).size).toBe(350);
       // Cada consulta começa na data da última lida: nunca passa do limite de 10 mil do RD.
       expect(consultas[0]).toBeNull();
       expect(consultas[1]).toBe(criadaEm(99).slice(0, 19).replace("T", " "));
-      // Passada fechada: a próxima recomeça do início e só atualiza.
+      // Passada fechada: consulta alterações, sem reiniciar o histórico.
       t = 0;
       const r3 = await importarCrm(env, { origem: "agendada", ator: "sistema" }, { db, config: cfg, fontes: f, relogio: () => t });
-      expect(r3).toMatchObject({ ok: true, criadas: 0, passada: { concluida: false, execucoes: 1 } });
+      expect(r3).toMatchObject({ ok: true, criadas: 0, passada: { modo: "incremental", concluida: false, execucoes: 1 } });
+    });
+
+    it("oito funis/etapas configurados: percorre todos, preserva filtros e não duplica ao reler",async()=>{
+      const {db,tabela}=cenario();
+      const filtros=Array.from({length:8},(_,i)=>({
+        pipelineId:String(i+1).repeat(24).slice(0,24),
+        etapas:[String.fromCharCode(97+i).repeat(24)],
+        mapeamento:{...PADRAO_CRM.mapeamento},
+      }));
+      const deals=filtros.flatMap((f,i)=>[
+        deal("IN-"+i,{pipeline_id:f.pipelineId,stage_id:f.etapas[0],contact_ids:[],created_at:"2026-08-01T10:00:00Z"}),
+        deal("OUT-"+i,{pipeline_id:f.pipelineId,stage_id:"z".repeat(24),contact_ids:[],created_at:"2026-08-02T10:00:00Z"}),
+      ]);
+      const cfg=config({status:"qualquer",funis:filtros,todosFunis:false});
+      const page=fontes(deals,[]);
+      const first=await importarCrm(env,{origem:"manual",ator:"admin:qa"},{db,config:cfg,fontes:page});
+      if(!first.ok)throw new Error(first.erro);
+      expect(first.passada).toMatchObject({concluida:true,funis:8});
+      expect(tabela("novas_vendas").filter((v)=>String(v.rd_station_id).startsWith("IN-"))).toHaveLength(8);
+      expect(tabela("novas_vendas").filter((v)=>String(v.rd_station_id).startsWith("OUT-"))).toHaveLength(0);
+      const again=await importarCrm(env,{origem:"manual",ator:"admin:qa"},{db,config:cfg,fontes:page});
+      if(!again.ok)throw new Error(again.erro);
+      expect(again.criadas).toBe(0);
+      expect(new Set(tabela("novas_vendas").map((v)=>v.rd_station_id)).size).toBe(tabela("novas_vendas").length);
     });
 
     it("mais de 100 negociações no mesmo segundo: avança pela página, sem laço infinito", async () => {
@@ -490,7 +516,7 @@ describe("importação", () => {
       const { db, tabela } = cenario();
       const deals = muitas(150);
       const base = paginado(deals);
-      const f = { ...base, pagina: async (filtro: string, desde: string | null, pagina: number) => {
+      const f = { ...base, pagina: async (filtro: string, desde: string | null, pagina: number, campoData: "created_at" | "updated_at" = "created_at") => {
         if (desde) throw new Error("RD_HTTP_400");
         return base.pagina(filtro, null, pagina);
       } };
@@ -603,13 +629,13 @@ describe("importação", () => {
     const { limparCacheConfig } = await import("./integracoes-registro");
     tabela("integracoes_config").push({ provedor: "rd_station", funcao: "importacao", config: { status: "qualquer", funis: [{ pipelineId: FUNIL, etapas: [], mapeamento: { ...PADRAO_CRM.mapeamento, banco: "deal:banco" } }] }, versao: 1 });
     limparCacheConfig();
-    const v1 = (id: string, funil: string) => ({ id, name: `V1 ${id}`, deal_pipeline: { id: funil, name: "Funil" }, deal_stage: { id: ETAPA }, user: { id: "u".repeat(24), name: "Raissa" }, deal_custom_fields: [{ value: "BRB", custom_field: { id: "x", label: "Banco" } }] });
+    const v1 = (id: string, funil: string) => ({ id, win: true, name: `V1 ${id}`, deal_pipeline: { id: funil, name: "Funil" }, deal_stage: { id: ETAPA }, user: { id: "u".repeat(24), name: "Raissa" }, deal_custom_fields: [{ value: "BRB", custom_field: { id: "x", label: "Banco" } }] });
     const contatos = async (ids: string[]) => ({ contatos: new Map(ids.map((i) => [i, contato(i.slice(2), "Pessoa V1", "61 97777-0000", "")])), falhas: new Set<string>() });
     // Outro funil (ex.: Inadimplentes), com a leitura v2 indisponível: o funil vem do evento e a negociação é ignorada.
     const fora = await importarDoWebhook(env, db, v1("V1FORA", FUNIL2), "t1", { contatos, lerDeal: async () => null });
     expect(fora?.item).toMatchObject({ resultado: "ignorada", motivo: "Fora dos funis configurados." });
     // Funil marcado: usa a negociação da v2 (campos por slug e contato).
-    const dentro = await importarDoWebhook(env, db, v1("V1DENTRO", FUNIL), "t2", { contatos, lerDeal: async (id) => deal(id, { status: "ongoing", custom_fields: { banco: "Banco V2" } }) });
+    const dentro = await importarDoWebhook(env, db, v1("V1DENTRO", FUNIL), "t2", { contatos, lerDeal: async (id) => deal(id, { status: "won", custom_fields: { banco: "Banco V2" } }) });
     expect(dentro?.item.resultado).toBe("criada");
     expect(tabela("novas_vendas").find((v) => v.rd_station_id === "V1DENTRO")).toMatchObject({ rd_pipeline_id: FUNIL, banco_local: "Banco V2", telefone: "61 97777-0000" });
     expect(tabela("novas_vendas").find((v) => v.rd_station_id === "V1FORA")).toBeUndefined();
@@ -663,4 +689,31 @@ describe("importação", () => {
     expect(await importacaoAgendadaSeDevida(env, { db, fontes: f, agora: new Date("2026-09-24T12:30:00Z") })).toMatchObject({ executada: false, motivo: "ainda_nao_venceu" });
     expect(await importacaoAgendadaSeDevida(env, { db, fontes: f, agora: new Date("2026-09-24T13:00:00Z") })).toMatchObject({ executada: true });
   });
+});
+
+describe("progresso da importação RD: 8 funis e etapas independentes",()=>{
+ const cfg=config({status:"qualquer",funis:Array.from({length:8},(_,i)=>({
+   pipelineId:String(i+1).repeat(24),etapas:[String.fromCharCode(97+i).repeat(24)],
+   mapeamento:{...PADRAO_CRM.mapeamento},
+ }))});
+ it("devolve posição real do 5º funil sem declarar conclusão",()=>{
+  const p={passada:"p1",iniciadaEm:"2026-10-12T00:00:00Z",concluidaEm:null,
+   assinatura:assinaturaCrm(cfg),segmentos:segmentosDaImportacao(cfg),
+   indice:4,desde:"2025-03-01 00:00:00",pagina:1,tentativas:0,lidas:1128,execucoes:15};
+  const state=descreverProgressoFunis(cfg,p);
+  expect(state).toMatchObject({configurados:8,proximoFunil:5,lidas:1128,
+   execucoes:15,passadaConcluida:false});
+  expect(state.funis.map(x=>x.estado)).toEqual([
+   "lido","lido","lido","lido","em_andamento","aguardando","aguardando","aguardando"
+  ]);
+ });
+ it("nova seleção ou etapas invalidam cursor anterior sem marcar como concluído",()=>{
+  const p={passada:"p1",iniciadaEm:"2026-10-12T00:00:00Z",concluidaEm:"2026-10-12T01:00:00Z",
+   assinatura:"seleção-antiga",segmentos:["anterior"],indice:8,
+   desde:null,pagina:1,tentativas:0,lidas:26000,execucoes:300};
+  const state=descreverProgressoFunis(cfg,p);
+  expect(state).toMatchObject({configuracaoAlterada:true,passadaConcluida:false,
+   proximoFunil:1,lidas:0,execucoes:0});
+  expect(state.funis.every(x=>x.estado==="reinicio_pendente")).toBe(true);
+ });
 });

@@ -1,12 +1,14 @@
 import { imagemRecompensaApi } from "./clube-imagens";
+import { normalizarDataNascimento } from "./cliente-nascimento";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { homeCampanhasApi } from "./home-campanhas";
-import { criarTokenAdmin, criarTokenSessao, getCookie, setAdminSessionCookie, setSessionCookie, clearAdminSessionCookie, clearSessionCookie, verificarTokenAdmin, verificarTokenSessao } from "./session";
+import { clienteSessionExpiresAt, criarTokenAdmin, criarTokenSessao, getCookie, setAdminSessionCookie, setSessionCookie, clearAdminSessionCookie, clearSessionCookie, verificarTokenAdmin, verificarTokenSessao } from "./session";
 import { buscarColaboradorAdminAtivo, exigirAdmin, PERMISSOES_ADMIN } from "./admin-auth";
 import { agenda, agendar, agendarCirurgia, remarcarAgendamento, solicitarLiberacaoEtapa1, solicitarLiberacaoFinanceira, json as apiJson } from "./client-agenda";
 import { clienteAgendamentoAcao, adminAgendamentoAcao } from "./agendamento-acoes";
 import { handleClienteBoletos } from "./client-boletos";
 import { clientPushApi } from "./client-push";
+import { androidPushApi } from "./android-push-api";
 import { adminVisaoGeral } from "./admin-visao-geral";
 import { adminApi } from "./admin-api";
 import { adminParcelas } from "./admin-parcelas";
@@ -17,6 +19,9 @@ import { rotaExclusivaDoDev } from "./admin-rotas-dev";
 import { DEV_CONSOLE_ADMIN_PREFIX } from "./dev-console-auth";
 import { adminFinance } from "./admin-finance";
 import { adminReports } from "./admin-reports";
+import { marketingEcossistemaApi } from "./admin-marketing-ecosystem";
+import { marketingPasswordApi, requireMarketingPassword } from "./marketing-password";
+import { montarMarketingAnual } from "./marketing-annual";
 import { adminBi } from "./admin-bi";
 import { adminRelatorios } from "./admin-relatorios";
 import { adminSurgeryFlow } from "./admin-surgery-flow";
@@ -32,8 +37,9 @@ import { integrationsApi } from "./integrations-core";
 import { adminNovasVendas } from "./admin-novas-vendas";
 import { adminCarnes } from "./admin-carnes";
 import { adminCarneLeitor } from "./admin-carne-leitor";
-import { getRequestId, installConsoleSanitizer, pseudonymizeActorId, requestLogger, withRequestId } from "./logger";
+import { getRequestId, herdarRequestId, installConsoleSanitizer, pseudonymizeActorId, requestLogger, withRequestId } from "./logger";
 import { protectRequest } from "./http-security";
+import { eventoDoLogin, jornadaApi, registrarAcaoCliente, registrarEvento, type MotivoLogin } from "./jornada-eventos";
 import { adminReadPermissions, adminWritePermissions } from "./admin-route-permissions";
 
 const COOKIE_NAME = "cliente_session";
@@ -51,13 +57,6 @@ function json(data: unknown, status = 200, headers?: HeadersInit) {
 
 function apenasDigitos(valor: string) {
   return valor.replace(/\D/g, "");
-}
-
-function normalizarDataNascimento(valor: string) {
-  const bruto = valor.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(bruto)) return bruto;
-  const match = bruto.match(/^(\d{2})[\/-](\d{2})[\/-](\d{4})$/);
-  return match ? `${match[3]}-${match[2]}-${match[1]}` : "";
 }
 
 function formatarCpf(cpf: string) {
@@ -169,6 +168,9 @@ async function exigirClienteComAcesso(request: Request, env: Env): Promise<Respo
 
 async function loginCliente(request: Request, env: Env) {
   const log = requestLogger(request).child({ action: "client.auth.login", actorType: "anonymous" });
+  // Linha do tempo do Dev Console: o motivo exato de cada login que não entra (a resposta à
+  // cliente continua genérica, para não revelar se o CPF existe).
+  const registrar = (m: MotivoLogin) => registrarEvento(env, { ...eventoDoLogin(m), requestId: getRequestId(request) });
   const bad = bloquearCrossSite(request);
   if (bad) return bad;
 
@@ -182,10 +184,16 @@ async function loginCliente(request: Request, env: Env) {
 
   const cpf = typeof body?.cpf === "string" ? body.cpf : "";
   const dataNascimento = typeof body?.dataNascimento === "string" ? body.dataNascimento : "";
-  if (!cpf || !dataNascimento) return json({ erro: "Preencha CPF e data de nascimento." }, 400);
+  if (!cpf || !dataNascimento) {
+    await registrar({ tipo: "campos_vazios" });
+    return json({ erro: "Preencha CPF e data de nascimento." }, 400);
+  }
   const cpfLimpo = apenasDigitos(cpf);
   const nascimento = normalizarDataNascimento(dataNascimento);
-  if (cpfLimpo.length !== 11 || !nascimento) return json({ erro: "CPF ou data de nascimento inválidos." }, 400);
+  if (cpfLimpo.length !== 11 || !nascimento) {
+    await registrar({ tipo: "formato", cpfDigitos: cpfLimpo.length, dataValida: Boolean(nascimento) });
+    return json({ erro: "CPF ou data de nascimento inválidos." }, 400);
+  }
   if (!env.CLIENTE_SESSION_SECRET) {
     log.fatal("Segredo de sessão da cliente ausente", { eventCode: "CLIENT_SESSION_SECRET_MISSING", statusCode: 503 });
     return json({ erro: "Serviço temporariamente indisponível." }, 503);
@@ -213,37 +221,45 @@ async function loginCliente(request: Request, env: Env) {
         statusCode: 503,
         error: limiteIp.error ?? limiteCpf.error,
       });
+      await registrar({ tipo: "erro_sistema", motivo: "não foi possível consultar o limite de tentativas." });
       return json({ erro: "Não foi possível validar o acesso agora. Tente novamente em instantes." }, 503);
     }
     if (!Boolean(limiteIp.data) || !Boolean(limiteCpf.data)) {
       log.warn("Login da cliente bloqueado por rate limit", { eventCode: "CLIENT_LOGIN_RATE_LIMITED", statusCode: 429 });
+      await registrar({ tipo: "muitas_tentativas", cpf: cpfLimpo });
       return json({ erro: "Muitas tentativas de acesso. Aguarde alguns minutos e tente novamente." }, 429);
     }
 
     const cpfFormatado = formatarCpf(cpfLimpo);
-    const { data: cliente, error: clienteError } = await supabase
+    // Todos os cadastros do CPF (normalmente um): a data é conferida aqui para saber o motivo
+    // quando não bate. Um CPF pode ter um cadastro arquivado (excluído) e um novo cadastro
+    // ativo (migration_077): o login usa sempre o ativo mais recente com a data informada.
+    const { data: candidatos, error: clienteError } = await supabase
       .from("clientes")
-      .select("id,ativo,acesso_app_liberado")
+      .select("id,ativo,acesso_app_liberado,data_nascimento")
       .in("cpf", cpfFormatado ? [cpfLimpo, cpfFormatado] : [cpfLimpo])
-      .eq("data_nascimento", nascimento)
-      // Um CPF pode ter um cadastro arquivado (excluído) e um novo cadastro
-      // ativo (migration_077): o login usa sempre o ativo mais recente.
       .order("ativo", { ascending: false })
       .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+      .limit(10);
 
     if (clienteError) {
       log.error("Falha ao consultar cliente no login", { eventCode: "CLIENT_LOGIN_LOOKUP_FAILED", statusCode: 503, error: clienteError });
+      await registrar({ tipo: "erro_sistema", motivo: "não foi possível consultar o cadastro da cliente." });
       return json({ erro: "Não foi possível validar seus dados agora. Tente novamente em instantes." }, 503);
     }
+    const doCpf = (candidatos ?? []) as { id: string; ativo: boolean; acesso_app_liberado: boolean; data_nascimento: string | null }[];
+    const cliente = doCpf.find((c) => String(c.data_nascimento ?? "").slice(0, 10) === nascimento) ?? null;
     if (!cliente) {
       log.warn("Login da cliente recusado por credenciais inválidas", { eventCode: "CLIENT_LOGIN_DENIED", statusCode: 401 });
+      await registrar(doCpf.length
+        ? { tipo: "data_nao_confere", clienteId: doCpf[0].id, digitada: nascimento, cadastrada: doCpf[0].data_nascimento }
+        : { tipo: "cpf_nao_cadastrado", cpf: cpfLimpo });
       return json({ erro: "CPF ou data de nascimento não encontrados. Confira os dados ou fale com a Sra. Luck." }, 401);
     }
     const clientLog = log.child({ actorType: "cliente", actorId: await pseudonymizeActorId(cliente.id, env) });
     if (!cliente.ativo || !cliente.acesso_app_liberado) {
       clientLog.warn("Login recusado para cliente sem acesso ativo ao aplicativo", { eventCode: "CLIENT_LOGIN_ACCESS_DENIED", statusCode: 403 });
+      await registrar(!cliente.ativo ? { tipo: "arquivada", clienteId: cliente.id } : { tipo: "acesso_nao_liberado", clienteId: cliente.id });
       return json({ erro: "Seu acesso ao aplicativo não está disponível. Fale com a Sra. Luck." }, 403);
     }
 
@@ -254,9 +270,11 @@ async function loginCliente(request: Request, env: Env) {
     });
     response.headers.append("Set-Cookie", setSessionCookie(token, new URL(request.url).protocol === "https:"));
     clientLog.info("Login da cliente concluído", { eventCode: "CLIENT_LOGIN_OK" });
+    await registrar({ tipo: "ok", clienteId: cliente.id });
     return response;
   } catch (error) {
     log.error("Falha inesperada no login da cliente", { eventCode: "CLIENT_LOGIN_EXCEPTION", statusCode: 503, error });
+    await registrar({ tipo: "erro_sistema", motivo: "erro inesperado no login." });
     return json({ erro: "Serviço temporariamente indisponível." }, 503);
   }
 }
@@ -422,8 +440,33 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil?: (p:
     }, 200, { "Cache-Control": "no-store" });
   }
 
+  // Restaura a senha executiva de Marketing, sem retirar a permissão Admin.
+  // O password gate é verificado NO SERVIDOR antes de executar qualquer
+  // rota de dados protegidos. O cofre existente não é alterado.
+  const marketingAccess = await marketingPasswordApi(request, env);
+  if (marketingAccess) return marketingAccess;
+  if (url.pathname.startsWith("/api/admin/marketing/")) {
+    const blocked = await requireMarketingPassword(request, env);
+    if (blocked) return blocked;
+    if (url.pathname === "/api/admin/marketing/anual") {
+      if (request.method !== "GET") return json({ erro: "Método não permitido." }, 405);
+      const anoRaw=url.searchParams.get("ano");
+      const ano=anoRaw===null?new Date().getFullYear():Number(anoRaw);
+      if(!Number.isInteger(ano)||ano<2020||ano>2100)
+        return json({erro:"Ano inválido."},400);
+      try {
+        const resultado=await montarMarketingAnual(createServiceSupabaseClient(env),ano);
+        return json(resultado,200,{"Cache-Control":"no-store"});
+      } catch {
+        return json({erro:"Previsão anual indisponível na origem. Nenhum valor estimado foi exibido."},503,{"Cache-Control":"no-store"});
+      }
+    }
+  }
+
   const monitor = await monitoramentoErros(request, env);
   if (monitor) return monitor;
+  const jornada = await jornadaApi(request, env);
+  if (jornada) return jornada;
 
   if (url.pathname === "/api/cliente/session" && request.method === "GET") {
     if (!env.CLIENTE_SESSION_SECRET) return json({ autenticado: false }, 503, { "Cache-Control": "no-store" });
@@ -437,7 +480,7 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil?: (p:
         ...(bloqueio.status === 401 || bloqueio.status === 403 ? { "Set-Cookie": clearSessionCookie(secure) } : {}),
       });
     }
-    return json({ autenticado: true, clienteId: payload.clienteId }, 200, { "Cache-Control": "no-store" });
+    return json({ autenticado: true, clienteId: payload.clienteId, expiresAt: clienteSessionExpiresAt(payload.iat) }, 200, { "Cache-Control": "no-store" });
   }
 
   if (url.pathname === "/api/cliente/logout" && request.method === "POST") {
@@ -465,6 +508,8 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil?: (p:
   if (imagemRecompensa) return imagemRecompensa;
   const homeCampanhas = await homeCampanhasApi(request, env);
   if (homeCampanhas) return homeCampanhas;
+  const androidPush = await androidPushApi(request, env);
+  if (androidPush) return androidPush;
   const push = await clientPushApi(request, env);
   if (push) return push;
   const integrations = await integrationsApi(request, env, ctx);
@@ -540,6 +585,8 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil?: (p:
   if (notif) return notif;
   const finance = await adminFinance(request, env);
   if (finance) return finance;
+  const marketing = await marketingEcossistemaApi(request, env);
+  if (marketing) return marketing;
   const reports = await adminReports(request, env);
   if (reports) return reports;
   const bi = await adminBi(request, env);
@@ -568,10 +615,15 @@ export default {
     const inicio = Date.now();
     try {
       const protectedRequest = await protectRequest(request);
-      const response = protectedRequest instanceof Response ? protectedRequest : await handleRequest(protectedRequest, env, ctx);
+      const response = protectedRequest instanceof Response ? protectedRequest : await handleRequest(herdarRequestId(request, protectedRequest), env, ctx);
       // Avisos gravados pelo banco (agenda, pagamentos, clube) saem como Web Push
       // na próxima ação do painel ou do app, em segundo plano.
       if (response.status < 400 && deveDespacharPush(request)) agendarDespacho(env, ctx);
+      // Linha do tempo da cliente (Dev Console → Atividade): ação, resultado e motivo.
+      if (new URL(request.url).pathname.startsWith("/api/cliente/")) {
+        const registro = registrarAcaoCliente(request, response, env, { requestId });
+        if (typeof ctx?.waitUntil === "function") ctx.waitUntil(registro); else await registro;
+      }
       const durationMs = Date.now() - inicio;
       const context = { action: "http.request", statusCode: response.status, durationMs };
       if (response.status >= 500) log.error("Requisição concluída com falha de servidor", { ...context, eventCode: "HTTP_5XX" });

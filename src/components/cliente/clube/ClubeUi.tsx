@@ -21,12 +21,14 @@ export function Folha({ aberta, onFechar, titulo, children }: { aberta: boolean;
   return (
     <AnimatePresence>
       {aberta && (
-        <motion.div className="fixed inset-0 z-[90] flex items-end justify-center bg-[rgba(38,23,25,.42)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onFechar}>
+        <motion.div className="fixed inset-0 z-[90] flex items-end justify-center bg-[rgba(38,23,25,.42)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16, ease: "easeOut" }} onClick={onFechar}>
           <motion.div
             role="dialog"
+            aria-modal="true"
             aria-label={titulo}
             onClick={(e) => e.stopPropagation()}
-            initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", stiffness: 420, damping: 40 }}
+            initial={{ y: 40, opacity: 0.97 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 24, opacity: 0 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            style={{ willChange: "transform, opacity" }}
             className="max-h-[88dvh] w-full max-w-[430px] overflow-y-auto overscroll-contain rounded-t-[26px] bg-white px-5 pb-[calc(max(env(safe-area-inset-bottom),0px)+20px)] pt-3 shadow-[0_-18px_50px_rgba(46,36,34,.18)]"
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E3D7D3]" />

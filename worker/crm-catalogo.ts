@@ -209,7 +209,7 @@ const REGRAS_SUGESTAO: Regra[] = [
   { campo: "quantidade_parcelas", nomes: ["quantidade de parcelas", "quantidade parcelas", "numero parcelas", "numero de parcelas", "parcelas"], nativos: [] },
   { campo: "valor_parcela", nomes: ["valor parcela", "valor da parcela", "parcela valor"], nativos: [] },
   { campo: "taxa_administrativa", nomes: ["taxa administrativa", "taxa adm"], nativos: [] },
-  { campo: "tipo_venda", nomes: ["tipo venda", "tipo de venda", "modalidade", "tipo contrato"], nativos: [] },
+  { campo: "tipo_venda", nomes: ["tipo de agendamento presencial ou online", "tipo de agendamento", "tipo venda", "tipo de venda", "modalidade", "tipo contrato"], nativos: [] },
   { campo: "procedimento", nomes: ["procedimento"], nativos: [] },
   { campo: "banco", nomes: ["banco"], nativos: [] },
 ];

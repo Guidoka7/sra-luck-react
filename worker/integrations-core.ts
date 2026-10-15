@@ -4,19 +4,20 @@ import { createServiceSupabaseClient, type Env } from "./supabase";
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { getCookie, verificarTokenAdmin, verificarTokenSessao } from "./session";
 import { CATALOGO_PROVEDORES, credenciaisApi, integracaoDesativada, obterCredencial, obterCredencialParaValidacao, salvarCredencialInterna } from "./integrations-credenciais";
-import { garantirWebhooksRd, rdStationReadonlyApi } from "./rd-station-readonly";
+import { garantirWebhooksRd, rdStationReadonlyApi, testarConexaoRdParaAtivacao } from "./rd-station-readonly";
 import { validarConfiguracaoVapid, webPushConfigApi } from "./web-push-config";
-import { pseudonymizeActorId, requestLogger } from "./logger";
+import { getRequestId, pseudonymizeActorId, requestLogger } from "./logger";
 import { testarGemini } from "./frase-do-dia";
 import { caRequest, contaAzulApi, contaAzulBloqueadaNoAmbiente, depsPadrao, ErroContaAzul, MENSAGEM_PREVIEW_BLOQUEADO, sincronizarContaAzul } from "./conta-azul";
 import { contaAzulVinculosApi } from "./conta-azul-vinculos";
-import { importacaoAgendadaSeDevida, importarCrm, reprocessarNegociacao } from "./crm-importacao";
+import { importacaoAgendadaSeDevida, importarCrm, passadaEmAndamento, ORCAMENTO_RODADA_MS, reprocessarNegociacao } from "./crm-importacao";
+import { agendarProcessamentoFila, drenarFilaRd, ORCAMENTO_AGENDADO_MS } from "./rd-webhook-fila";
 import { avancarOrigemGeral } from "./crm-origem-geral";
 import { carregarContatosDoEspelho } from "./crm-espelho";
 import { avancarContagens } from "./crm-contagens";
 import { atualizarCatalogoSeVencido } from "./crm-catalogo";
 import { pendenciasApi } from "./integracao-pendencias";
-import { catalogo, ESQUEMAS_CONFIG, salvarConfig } from "./integracoes-registro";
+import { catalogo, configDaFuncao, ESQUEMAS_CONFIG, salvarConfig, type ConfigCrm } from "./integracoes-registro";
 import { calcularEncargosAtraso } from "../src/lib/financeiro/encargos";
 
 function json(data: unknown, status = 200) {
@@ -285,15 +286,20 @@ async function testarProvedorReal(env: Env, provedor: string): Promise<Resultado
   }
 
   if (provedor === "rd_station") {
-    const access = (await obterCredencialParaValidacao(env, "rd_station", "access_token"))
-      || (await obterCredencialParaValidacao(env, "rd_station", "api_access_token"));
-    if (!access) return finalizar({ conectado: false, detalhe: "RD Station ainda não possui Access Token autorizado. Conclua o OAuth.", codigo: "OAUTH_NAO_AUTORIZADO", tipoValidacao: "api_real" });
     try {
-      const response = await fetch("https://api.rd.services/crm/v2/users?page[number]=1&page[size]=1", { headers: { Authorization: `Bearer ${access}`, Accept: "application/json" } });
-      if (response.ok) return finalizar({ conectado: true, detalhe: "RD Station autenticou o token e respondeu à API CRM v2 em modo somente leitura.", tipoValidacao: "api_real" });
-      return finalizar({ conectado: false, detalhe: `RD Station rejeitou o token (HTTP ${response.status}). Refaça o OAuth se necessário.`, codigo: response.status === 401 || response.status === 403 ? "AUTENTICACAO_RECUSADA" : "PROVEDOR_RECUSOU", tipoValidacao: "api_real" });
-    } catch {
-      return finalizar({ conectado: false, detalhe: "Falha de rede ao contatar o RD Station.", codigo: "PROVEDOR_INDISPONIVEL", tipoValidacao: "api_real" });
+      await testarConexaoRdParaAtivacao(env);
+      return finalizar({ conectado: true, detalhe: "RD Station autenticado na API CRM v2 (somente leitura). O Access Token foi renovado se necessário.", tipoValidacao: "api_real" });
+    } catch (error) {
+      const codigo = error instanceof Error ? error.message : "";
+      const precisaReconectar = /^(RD_ACCESS_TOKEN_MISSING|RD_REFRESH_TOKEN_MISSING|RD_OAUTH_CLIENT_NOT_CONFIGURED|RD_OAUTH_HTTP_40[013]|RD_HTTP_40[13])$/.test(codigo);
+      return finalizar({
+        conectado: false,
+        detalhe: precisaReconectar
+          ? "O RD Station não autorizou a conexão, mesmo após tentar a renovação do token. Reconecte a integração via OAuth."
+          : "Não foi possível validar o RD Station agora. Verifique a conectividade e tente novamente.",
+        codigo: precisaReconectar ? "AUTENTICACAO_RECUSADA" : "PROVEDOR_INDISPONIVEL",
+        tipoValidacao: "api_real",
+      });
     }
   }
 
@@ -369,7 +375,7 @@ async function alterarEstadoIntegracao(request: Request, env: Env) {
 }
 
 /**
- * Agendador (pg_cron a cada 15 min, ou Vercel Cron): importação do CRM na frequência
+ * Agendador (pg_cron 1x/dia desde a migration_126, ou Vercel Cron): importação do CRM na frequência
  * configurada e sincronização da Conta Azul, cada uma só se estiver ligada.
  */
 type BackgroundContext = { waitUntil?: (p: Promise<unknown>) => void };
@@ -392,7 +398,8 @@ async function cronIntegracoes(request: Request, env: Env, ctx?: BackgroundConte
   }
 
   // Catálogo de funis/campos do RD: renova quando vence (6 h) para a tela abrir sem esperar o RD.
-  const catalogo = atualizarCatalogoSeVencido(env);
+  // Com a importação desligada, não relê o RD.
+  const catalogo = (await importacaoCrmLigada(env)) ? atualizarCatalogoSeVencido(env) : Promise.resolve({ executada: false, motivo: "importacao_desligada" });
   if (ctx?.waitUntil) {
     ctx.waitUntil(catalogo.then(() => undefined).catch(() => undefined));
     resultado.rdCatalogo = { agendado: true, processamento: "segundo_plano" };
@@ -405,8 +412,8 @@ async function cronIntegracoes(request: Request, env: Env, ctx?: BackgroundConte
 }
 
 /**
- * Rodada curta (pg_cron a cada 5 min, migration_118): só continua uma importação do CRM feita em
- * etapas que ainda não terminou. Sem passada em andamento, não lê nada no RD.
+ * Rodada curta (pg_cron a cada 15 min, migration_118/126): o banco só chama quando há trabalho
+ * (integracoes_crm_ha_trabalho) e a App confere de novo se a importação está ligada.
  */
 /** Margem abaixo dos 300 s da hospedagem para a rodada terminar e gravar a posição. */
 /**
@@ -415,22 +422,61 @@ async function cronIntegracoes(request: Request, env: Env, ctx?: BackgroundConte
  * Rodadas curtas: a importação anda um pouco mais devagar, mas cabe no limite.
  */
 const LIMITE_EXECUCAO_MS = 110_000;
-const ORCAMENTO_IMPORTACAO_MS = 75_000;
+const ORCAMENTO_IMPORTACAO_MS = ORCAMENTO_RODADA_MS;
+
+/** Importação do RD desligada no Console: nenhuma rotina do CRM lê o RD nem regrava o espelho. */
+async function importacaoCrmLigada(env: Env) {
+  try {
+    const config = await configDaFuncao<ConfigCrm>(env, "rd_station", "importacao");
+    return Boolean(config.ativo);
+  } catch {
+    return false;
+  }
+}
 
 async function cronContinuacaoCrm(request: Request, env: Env, ctx?: BackgroundContext) {
   if (!(await rotinaAgendadaAutorizada(request, env))) return json({ erro: "Não autorizado." }, 401);
+  // Antes, a varredura do espelho recomeçava sozinha a cada 6 h mesmo com a importação desligada
+  // (25 mil negociações + 36 mil contatos relidos e regravados): o Supabase estourou a cota (07/10/2026).
+  if (!(await importacaoCrmLigada(env))) return json({ crm: { executada: false, motivo: "importacao_desligada" } });
+  // A fila de contatos do espelho pode levar dias para completar. Se existe
+  // passada de funis pendente, ela tem prioridade: não bloquear páginas do RD
+  // por uma carga global de contatos. A importação lê contatos faltantes sob demanda
+  // com cache e limite de tempo; tudo continua a partir do cursor persistido.
+  const db=createServiceSupabaseClient(env);
+  if(await passadaEmAndamento(db)){
+    const rodada=importacaoAgendadaSeDevida(env,{
+      db,somenteContinuacao:true,orcamentoMs:ORCAMENTO_IMPORTACAO_MS,
+    });
+    if(typeof ctx?.waitUntil==="function"){
+      ctx.waitUntil(rodada.then(()=>undefined).catch(()=>undefined));
+      return json({crm:{agendada:true,processamento:"segundo_plano",
+        etapa:"continuacao_dos_funis",passadaCompleta:false}},202);
+    }
+    try{return json({crm:await rodada,etapa:"continuacao_dos_funis"});}
+    catch{return json({crm:{erro:"Falha na continuação prioritária da importação."}},503);}
+  }
   // Carga única dos contatos; depois a importação; no tempo que sobra (a hospedagem encerra em 300 s),
   // a contagem dos funis e a origem. Uma depois da outra: nunca disputam o limite de 120 consultas/min do RD.
   const inicio = Date.now();
   // Antes de tudo, a carga única dos contatos do RD no espelho (100 por consulta): enquanto ela não
   // termina, a importação gastaria uma consulta por cliente nova. Termina em poucas rodadas e não volta.
-  const tarefa = carregarContatosDoEspelho(env, { orcamentoMs: ORCAMENTO_IMPORTACAO_MS }).catch(() => ({ executada: false, concluida: true, lidos: 0 })).then(async (carga) => {
+  const log = requestLogger(request).child({ actorType: "system", provider: "rd_station", action: "crm.continuacao" });
+  const tarefa = carregarContatosDoEspelho(env, { orcamentoMs: ORCAMENTO_IMPORTACAO_MS }).catch(() => {
+    // Não inventar "concluída" após erro. Continuar importação/contagens
+    // quando possível, mas registrar incidente com código fixo sem dados de clientes.
+    log.error("Falha na carga inicial de contatos do RD", { eventCode: "RD_CONTATOS_ESPELHO_CARGA_FALHOU", statusCode: 503 });
+    return { executada: false, concluida: false, lidos: 0, motivo: "falha_na_carga" };
+  }).then(async (carga) => {
     if (carga.executada && !carga.concluida) return { carga };
     return importacaoAgendadaSeDevida(env, { somenteContinuacao: true, orcamentoMs: ORCAMENTO_IMPORTACAO_MS }).then(async (crm) => {
       let restante = LIMITE_EXECUCAO_MS - (Date.now() - inicio);
       const contagens = restante < 20_000
         ? { executada: false, motivo: "sem_tempo_nesta_rodada" }
-        : await avancarContagens(env, { orcamentoMs: Math.min(40_000, restante) }).catch(() => ({ executada: false, motivo: "falha" }));
+        : await avancarContagens(env, { orcamentoMs: Math.min(40_000, restante) }).catch(() => {
+          log.error("Falha na varredura de contagens do RD", { eventCode: "RD_CONTAGENS_VARREDURA_FALHOU", statusCode: 503 });
+          return { executada: false, motivo: "falha" };
+        });
       // Por último, no tempo que sobra: fonte e campanha de todas as negociações (espelho do RD) e das vendas.
       restante = LIMITE_EXECUCAO_MS - (Date.now() - inicio);
       const origem = restante < 30_000
@@ -444,6 +490,22 @@ async function cronContinuacaoCrm(request: Request, env: Env, ctx?: BackgroundCo
     return json({ crm: { agendada: true, processamento: "segundo_plano" } });
   }
   try { return json(await tarefa); } catch { return json({ crm: { erro: "Falha na continuação da importação do CRM." } }); }
+}
+
+/**
+ * Fila do webhook do RD (migration_125/126): chamada pelo gatilho quando um evento entra na fila e
+ * 1x/dia pelo pg_cron para as retentativas adiadas, sempre só quando há job devido.
+ * Responde na hora e consome a fila em segundo plano com orçamento curto. Sem contexto de segundo
+ * plano (servidor local), roda a mesma rodada curta na requisição: limitada pelo orçamento, nunca 300 s.
+ */
+async function cronFilaWebhooksRd(request: Request, env: Env, ctx?: BackgroundContext) {
+  if (!(await rotinaAgendadaAutorizada(request, env))) return json({ erro: "Não autorizado." }, 401);
+  const opcoes = { orcamentoMs: ORCAMENTO_AGENDADO_MS, origem: "agendada" as const, requestId: getRequestId(request) };
+  if (typeof ctx?.waitUntil === "function") {
+    const agendada = agendarProcessamentoFila(env, ctx, opcoes);
+    return json({ fila: { agendada, processamento: "segundo_plano", ...(agendada ? {} : { motivo: "rodada_em_andamento" }) } }, 202);
+  }
+  try { return json({ fila: await drenarFilaRd(env, opcoes) }); } catch { return json({ fila: { erro: "Falha ao processar a fila do webhook do RD." } }); }
 }
 
 /** Padrão de integrações: registro + configuração por função + uso de hoje (sem segredos). */
@@ -500,7 +562,7 @@ export async function integrationsApi(request: Request, env: Env, ctx?: Backgrou
   const pendencias = await pendenciasApi(request, env, {
     negociacao: (e, db, id, ator) => reprocessarNegociacao(e, db, id, ator),
     execucao: async (e, ator) => {
-      const r = await importarCrm(e, { origem: "manual", ator });
+      const r = await importarCrm(e, { origem: "manual", ator }, { orcamentoMs: ORCAMENTO_RODADA_MS });
       return r.ok ? { ok: true } : { ok: false, erro: "erro" in r && r.erro ? r.erro : "A execução não foi concluída." };
     },
   });
@@ -521,6 +583,7 @@ export async function integrationsApi(request: Request, env: Env, ctx?: Backgrou
   if (path === "/api/admin/integrations/estado" && request.method === "POST") return alterarEstadoIntegracao(request, env);
   if (path === "/api/cron/integracoes" && (request.method === "GET" || request.method === "POST")) return cronIntegracoes(request, env, ctx);
   if (path === "/api/cron/integracoes/crm" && request.method === "POST") return cronContinuacaoCrm(request, env, ctx);
+  if (path === "/api/cron/integracoes/rd-webhooks" && (request.method === "GET" || request.method === "POST")) return cronFilaWebhooksRd(request, env, ctx);
   const contaAzulVinculos = await contaAzulVinculosApi(request, env);
   if (contaAzulVinculos) return contaAzulVinculos;
   const contaAzul = await contaAzulApi(request, env);

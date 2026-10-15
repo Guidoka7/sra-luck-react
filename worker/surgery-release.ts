@@ -17,7 +17,15 @@ export const PRAZO_PADRAO_LIBERACAO_CIRURGICA_DIAS_UTEIS = 5;
 
 export function dataSaoPaulo(valor: string | Date | null | undefined): string | null {
   if (!valor) return null;
-  if (typeof valor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(valor)) return valor;
+  if (typeof valor === "string") {
+    // Não aceitar que Date normalize 30/02 para março: prazos de liberação
+    // precisam se basear em uma data civil existente.
+    const prefixoIso = /^\d{4}-\d{2}-\d{2}/.exec(valor)?.[0];
+    if (prefixoIso) {
+      try { parseDataIso(prefixoIso); } catch { return null; }
+      if (valor.length === 10) return valor;
+    }
+  }
   const data = valor instanceof Date ? valor : new Date(valor);
   if (Number.isNaN(data.getTime())) return null;
   const partes = new Intl.DateTimeFormat("en-US", {
@@ -55,7 +63,10 @@ function parseDataIso(dataIso: string): Date {
   const match = dataIso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!match) throw new Error("DATA_INVALIDA");
   const data = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-  if (Number.isNaN(data.getTime())) throw new Error("DATA_INVALIDA");
+  if (Number.isNaN(data.getTime()) ||
+    data.getUTCFullYear() !== Number(match[1]) ||
+    data.getUTCMonth() !== Number(match[2]) - 1 ||
+    data.getUTCDate() !== Number(match[3])) throw new Error("DATA_INVALIDA");
   return data;
 }
 
@@ -65,6 +76,7 @@ function formatarDataIso(data: Date): string {
 
 export function adicionarDiasCorridos(dataIso: string, dias: number): string {
   const data = parseDataIso(dataIso);
+  if (!Number.isSafeInteger(dias)) throw new Error("DIAS_INVALIDOS");
   data.setUTCDate(data.getUTCDate() + Math.max(0, dias));
   return formatarDataIso(data);
 }
@@ -77,6 +89,7 @@ export function ehDiaUtil(dataIso: string): boolean {
 
 export function adicionarDiasUteis(dataIso: string, dias: number): string {
   const data = parseDataIso(dataIso);
+  if (!Number.isSafeInteger(dias)) throw new Error("DIAS_INVALIDOS");
   let adicionados = 0;
   while (adicionados < Math.max(0, dias)) {
     data.setUTCDate(data.getUTCDate() + 1);

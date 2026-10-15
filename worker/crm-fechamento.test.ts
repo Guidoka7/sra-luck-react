@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filtroRdql, importarCrm, passaNoFiltro, segmentosDaImportacao } from "./crm-importacao";
+import { assinaturaCrm, filtroRdql, importarCrm, passaNoFiltro, segmentosDaImportacao } from "./crm-importacao";
 import { segmentosSemImportadas } from "./crm-fechamento";
 import { bancoFalso } from "./banco-falso.testutil";
 import { PADRAO_CRM, validarConfigCrm, type ConfigCrm } from "./integracoes-registro";
@@ -85,7 +85,7 @@ describe("buscar somente negociações faltantes", () => {
   it("retoma a página e os filtros salvos sem reiniciar quando o índice local cresce", async () => {
     const segmentos = [`pipeline_id:${pipelineId} created_at:<\"2026-02-01 00:00:00\" -id:(${rdId(1)})`, `pipeline_id:${pipelineId} created_at:>=\"2026-02-01 00:00:00\" -id:(${rdId(2)})`];
     const cursor = { passada: "passada-salva", iniciadaEm: "2026-10-15T12:00:00Z", concluidaEm: null,
-      assinatura: `data-fechamento-faltantes-v2:pipeline_id:${pipelineId}`, segmentos, indice: 1, desde: "2026-03-01 00:00:00", pagina: 3, tentativas: 0, lidas: 77, execucoes: 2 };
+      assinatura: assinaturaCrm(config), segmentos, indice: 1, desde: "2026-03-01 00:00:00", pagina: 3, tentativas: 0, lidas: 77, execucoes: 2 };
     const { db } = bancoFalso({ integracao_catalogos: [{ provedor: "rd_station", chave: "crm_importacao_progresso", dados: cursor }],
       novas_vendas: [{ id: "venda", rd_station_id: rdId(3), status: "aguardando_cadastro", criado_rd: criadoEm(0) }] });
     const chamadas: unknown[] = [];

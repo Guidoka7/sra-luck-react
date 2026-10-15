@@ -104,7 +104,7 @@ async function serveApi(request, response) {
   const webRequest = new Request(`${origin}${incomingUrl.pathname}${incomingUrl.search}`, {
     method: request.method, headers, body, ...(body ? { duplex: "half" } : {}),
   });
-  const result = await handler(webRequest, {
+  const result = await handler.fetch(webRequest, {
     waitUntil(promise) {
       void Promise.resolve(promise).catch(() => console.error("Background task failed"));
     },

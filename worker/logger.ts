@@ -40,6 +40,9 @@ const NATIVE_CONSOLE = {
 let consoleSanitizerInstalled = false;
 
 function sanitizeString(value: string): string {
+  // Um UUID inteiro (requestId, jobId, transaction_uuid) nunca é dado pessoal; sem esta exceção, a
+  // regra de telefone apagava sequências de 8 dígitos dentro dele e quebrava a correlação dos logs.
+  if (UUID_RE.test(value)) return value;
   return value
     .replace(/([?&](?:token|access_token|refresh_token|secret|key|code)=)[^&\s]+/gi, "$1[SECRET_REDACTED]")
     .replace(BEARER_RE, "[SECRET_REDACTED]")
@@ -165,6 +168,15 @@ export function createLogger(base: LogContext = {}): Logger {
     error: (message, context) => write("error", message, context),
     fatal: (message, context) => write("fatal", message, context),
   };
+}
+
+/**
+ * A requisição reconstruída pelo Worker (corpo já lido em protectRequest) mantém o requestId da
+ * original: os logs das rotas e o resumo http.request ficam com o mesmo identificador.
+ */
+export function herdarRequestId(original: Request, reconstruida: Request): Request {
+  REQUEST_IDS.set(reconstruida, getRequestId(original));
+  return reconstruida;
 }
 
 export function requestLogger(request: Request, requestId = getRequestId(request)): Logger {

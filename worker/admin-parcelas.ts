@@ -47,7 +47,7 @@ async function listarPlano(db: ReturnType<typeof createServiceSupabaseClient>, c
       .order("numero_parcela", { ascending: true }),
     db
       .from("clientes")
-      .select("id,nome_completo,valor_contrato,custo_total,taxa_administrativa_percentual,quantidade_parcelas,ativo,status_financeiro,updated_at")
+      .select("id,nome_completo,valor_contrato,custo_total,taxa_administrativa_percentual,quantidade_parcelas,valor_total_plano,ativo,status_financeiro,updated_at")
       .eq("id", clienteId)
       .maybeSingle(),
   ]);
@@ -98,9 +98,36 @@ async function salvarPlanoDoDrawer(
   const db = createServiceSupabaseClient(env);
   const body = await lerBody(request);
   const quantidade = inteiro(body.quantidadeParcelas ?? body.totalParcelas ?? body.quantidade);
+  const informouNovoParcelamento = Object.prototype.hasOwnProperty.call(body,"novoParcelamento");
+  // Clientes de versões anteriores ainda enviam "novoParcelamento". Esse campo
+  // somava parcelas pagas à nova quantidade e gerou contratos incorretos.
+  // Não aceitar mais esse payload nem recorrer à RPC v2 com a soma.
+  if (informouNovoParcelamento) {
+    return json({ erro: "Este formato antigo de parcelamento foi bloqueado para proteger seus pagamentos. Atualize a página. Nenhuma parcela foi alterada." }, 409);
+  }
+  const solicitouRenegociacao = Object.prototype.hasOwnProperty.call(body, "renegociarParaParcelas");
+  const renegociarParaParcelas = solicitouRenegociacao ? inteiro(body.renegociarParaParcelas) : null;
+  if (solicitouRenegociacao && (!renegociarParaParcelas || renegociarParaParcelas < 1 || renegociarParaParcelas > 240)) {
+    return json({ erro: "O novo contrato deve ter de 1 a 240 parcelas." }, 400);
+  }
   if (!quantidade || quantidade < 1 || quantidade > 240) {
     return json({ erro: "Informe uma quantidade de parcelas entre 1 e 240." }, 400);
   }
+  if (body.planoManual === true) {
+    const qtd=renegociarParaParcelas??quantidade;
+    const faixas=body.faixasParcelas??[{quantidade:qtd,valor:numeroPositivo(body.valorParcela)}];
+    if (!Array.isArray(faixas)) return json({erro:"Informe as faixas de parcelas."},400);
+    const parametros={p_cliente_id:clienteId,p_quantidade:qtd,p_carta:numeroPositivo(body.valorContrato),p_vencimento:String(body.primeiroVencimento??"").trim()||null,p_faixas:faixas,p_total_referencia:numeroPositivo(body.valorTotalPlano)};
+    if (parametros.p_vencimento&&!dataValida(parametros.p_vencimento)) return json({erro:"Próximo vencimento inválido."},400);
+    const {data,error}=body.previa===true
+      ?await db.rpc("previa_reparcelamento_manual",parametros)
+      :await db.rpc("salvar_reparcelamento_manual",{...parametros,p_idempotencia:body.idempotencia,p_assinatura:body.assinatura,p_usuario:usuario});
+    if(error)return json({erro:String(error.message??"Não foi possível atualizar o plano.").replace(/^P0001:\s*/i,"")},409);
+    if(body.previa===true)return json({previa:data});
+    await avisarCliente(db,clienteId,{tipo:"parcelamento_atualizado",quantidadeParcelas:data.quantidade});
+    return json({boletos:data.boletos,plano:{quantidadeParcelas:data.quantidade,valorTotal:data.totalPlano},renegociacao:data});
+  }
+  if(solicitouRenegociacao||Object.prototype.hasOwnProperty.call(body,"faixasParcelas")) return json({erro:"Atualize a página e informe o valor do novo parcelamento. O cálculo automático antigo foi desativado."},409);
 
   const taxaBruta = body.taxaPercentual ?? body.taxaAdministrativaPercentual;
   const taxa = taxaBruta === undefined || taxaBruta === null || taxaBruta === "" ? null : Number(taxaBruta);
@@ -120,7 +147,7 @@ async function salvarPlanoDoDrawer(
   }
 
   const [{ data: existentes, error: erroExistentes }, { data: clienteAtual, error: erroCliente }] = await Promise.all([
-    db.from("boletos").select("id").eq("cliente_id", clienteId).limit(1),
+    db.from("boletos").select("id,numero_parcela,total_parcelas,status").eq("cliente_id", clienteId).limit(241),
     db.from("clientes").select("id,valor_contrato").eq("id", clienteId).maybeSingle(),
   ]);
   if (erroExistentes) return json({ erro: publicError(erroExistentes) }, 500);
@@ -128,27 +155,57 @@ async function salvarPlanoDoDrawer(
   if (!clienteAtual) return json({ erro: "Cliente não encontrada." }, 404);
 
   const jaTinhaPlano = Boolean(existentes?.length);
+  const totalAnterior = Number(existentes?.[0]?.total_parcelas ?? existentes?.length ?? quantidade);
+  const pagasOuConferencia = (existentes ?? []).filter(p => p.status === "pago" || p.status === "pendente_confirmacao").length;
+  const {data:cicloAtual,error:erroCiclo}=await db.from("financeiro_ciclos").select("carta,taxa,quantidade").eq("cliente_id",clienteId).eq("estado","ativo").maybeSingle();
+  if(erroCiclo)return json({erro:"Não foi possível conferir o ciclo financeiro."},503);
+  if(cicloAtual){
+    const {data:primeira}=await db.from("boletos").select("valor").eq("cliente_id",clienteId).order("numero_parcela").limit(1).maybeSingle();
+    if(quantidade!==Number(cicloAtual.quantidade)||(valorContrato!==null&&Math.abs(valorContrato-Number(cicloAtual.carta))>.009)||(taxa!==null&&Math.abs(taxa-Number(cicloAtual.taxa))>.009)||(valorParcela!==null&&Math.abs(valorParcela-Number(primeira?.valor))>.009))return json({erro:"Para alterar valores de um contrato renegociado, selecione o novo parcelamento e confirme a prévia do saldo."},409);
+    if(!primeiroVencimento){const plano=await listarPlano(db,clienteId);return plano.resposta??json({boletos:plano.boletos,plano:{quantidadeParcelas:quantidade}});}
+    const {data,error}=await db.rpc("reagendar_ciclo_financeiro",{p_cliente_id:clienteId,p_vencimento:primeiroVencimento,p_usuario:usuario});
+    if(error)return json({erro:String(error.message??"Não foi possível reagendar.")},409);
+    return json(data);
+  }
+  if (jaTinhaPlano && quantidade !== totalAnterior && pagasOuConferencia > 0) {
+    return json({ erro: "Alterar a quantidade com parcelas pagas exige criar uma nova versão do contrato. Nenhuma parcela foi alterada." }, 409);
+  }
   const cartaEfetiva = valorContrato ?? numeroPositivo(clienteAtual.valor_contrato);
   if (!cartaEfetiva) return json({ erro: "Informe a carta de crédito antes de criar o financeiro." }, 400);
   if (!jaTinhaPlano && !primeiroVencimento) {
     return json({ erro: "Informe o 1º vencimento para gerar o financeiro." }, 400);
   }
 
-  if (valorContrato !== null && Math.abs(Number(clienteAtual.valor_contrato ?? 0) - valorContrato) > 0.009) {
+  const reagendar = jaTinhaPlano && primeiroVencimento !== null;
+  const usarV2 = reagendar;
+  if (reagendar && body.recalcularAbertas === false) {
+    return json({ erro: "Ao mudar a data, recalcule as parcelas em aberto." }, 400);
+  }
+  // Reagendamento: v2 obrigatória, nunca voltar para a RPC que soma meses
+  // a partir da parcela #1 paga. Carta e parcelas são transacionais na v2.
+  if (!usarV2 && valorContrato !== null && Math.abs(Number(clienteAtual.valor_contrato ?? 0) - valorContrato) > 0.009) {
     const { error: erroCarta } = await db.from("clientes").update({ valor_contrato: valorContrato }).eq("id", clienteId);
     if (erroCarta) return json({ erro: publicError(erroCarta) }, 500);
   }
-
-  const { data, error } = await db.rpc("salvar_plano_financeiro_cliente", {
+  const parametros = {
     p_cliente_id: clienteId,
     p_quantidade: quantidade,
     p_valor_parcela: valorParcela,
     p_primeiro_vencimento: primeiroVencimento,
     p_taxa_percentual: taxa,
     p_recalcular_abertas: body.recalcularAbertas !== false,
-  });
+  };
+  const { data, error } = usarV2
+    ? await db.rpc("salvar_plano_financeiro_cliente_v2", {
+        ...parametros, p_valor_contrato: valorContrato,
+        p_parcelas_em_aberto: null,
+      })
+    : await db.rpc("salvar_plano_financeiro_cliente", parametros);
 
   if (error) {
+    if (usarV2 && (error.code === "PGRST202" || /salvar_plano_financeiro_cliente_v2/i.test(String(error.message ?? "")))) {
+      return json({ erro: "Reagendamento não habilitado: migração financeira pendente. Nenhuma parcela foi alterada." }, 409);
+    }
     const mensagem = String(error.message || "Não foi possível salvar o plano financeiro.")
       .replace(/^P0001:\s*/i, "")
       .replace(/^ERROR:\s*/i, "");
@@ -157,6 +214,8 @@ async function salvarPlanoDoDrawer(
   }
 
   const boletos = (data ?? []).map((boleto: any) => ({ ...boleto, valor: Number(boleto.valor) }));
+  const totalFinal = Number(boletos[0]?.total_parcelas ?? quantidade);
+  const protegidasFinais = boletos.filter((p: any) => p.status === "pago" || p.status === "pendente_confirmacao").length;
   await db.from("logs_alteracoes").insert({
     usuario,
     acao: jaTinhaPlano || modo === "ajustar" ? "ajustou_plano_financeiro" : "criou_plano_financeiro",
@@ -164,20 +223,24 @@ async function salvarPlanoDoDrawer(
     entidade_id: clienteId,
     detalhes: {
       carta_credito: cartaEfetiva,
-      quantidade_parcelas: quantidade,
+      quantidade_parcelas: totalFinal,
+      quantidade_anterior: totalAnterior,
+      parcelas_preservadas: protegidasFinais,
+      renegociacao_versionada: false,
       valor_parcela: valorParcela,
       primeiro_vencimento: primeiroVencimento,
+      aplicacao_data: reagendar ? 'primeira_em_aberto' : 'primeira_do_plano',
       taxa_percentual: taxa,
       preservou_parcelas_pagas: true,
     },
   });
-  await avisarCliente(db, clienteId, { tipo: "parcelamento_atualizado", quantidadeParcelas: quantidade });
+  await avisarCliente(db, clienteId, { tipo: "parcelamento_atualizado", quantidadeParcelas: totalFinal });
 
   return json({
     sucesso: true,
     boletos,
     parcelas: boletos,
-    plano: { valorContrato: cartaEfetiva, quantidadeParcelas: quantidade, valorParcela, primeiroVencimento, taxaPercentual: taxa },
+    plano: { valorContrato: cartaEfetiva, quantidadeParcelas: totalFinal, parcelasPreservadas: protegidasFinais, valorParcela, primeiroVencimento, taxaPercentual: taxa },
   });
 }
 
@@ -216,12 +279,19 @@ export async function adminParcelas(request: Request, env: Env): Promise<Respons
       .eq("entidade_id", clienteId)
       .in("acao", [
         "editou_parcela", "reabriu_parcela", "excluiu_parcela", "suspendeu_parcelas", "gerou_parcelas",
-        "alterou_quantidade_parcelas", "registrou_observacao", "criou_plano_financeiro", "ajustou_plano_financeiro",
+        "alterou_quantidade_parcelas", "renegociou_plano_financeiro", "reagendou_ciclo_financeiro", "configurou_faixas_flex", "registrou_observacao", "criou_plano_financeiro", "ajustou_plano_financeiro",
       ])
       .order("created_at", { ascending: false })
       .limit(100);
 
-    return json({ cliente: plano.cliente, boletos: plano.boletos, parcelas: plano.boletos, historico: historico ?? [] });
+    const [arquivo,ciclo,original]=await Promise.all([
+      db.from("boletos_historico").select("*").eq("cliente_id",clienteId).order("created_at",{ascending:false}).limit(5000),
+      db.from("financeiro_ciclos").select("id,versao,credito_anterior,total_bruto,saldo,quantidade,resultado").eq("cliente_id",clienteId).eq("estado","ativo").maybeSingle(),
+      db.rpc("financeiro_plano_original",{p_cliente_id:clienteId})
+    ]);
+    if(arquivo.error||ciclo.error)return json({erro:"Não foi possível carregar o histórico financeiro."},503);
+    if(original.error)return json({erro:"Não foi possível carregar o plano original."},503);
+    return json({ planoOriginal:original.data??null,boletosHistoricos:arquivo.data??[],ciclo:ciclo.data??null,cliente: plano.cliente, boletos: plano.boletos, parcelas: plano.boletos, historico: historico ?? [] });
   }
 
   // O drawer de Clientes usa /boletos como rota de criação/ajuste do plano.

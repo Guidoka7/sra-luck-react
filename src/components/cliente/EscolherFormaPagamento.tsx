@@ -171,10 +171,10 @@ export function EscolherFormaPagamento({ datas, onSelecionada, snapshot = null, 
                 role="dialog"
                 aria-modal="true"
                 aria-label="Forma de pagamento do saldo restante"
-                initial={{ y: "100%" }}
-                animate={{ y: 0 }}
-                exit={{ y: "100%" }}
-                transition={{ type: "spring", stiffness: 420, damping: 40 }}
+                initial={{ y: 42, opacity: 0.97 }}
+                animate={{ y: 0, opacity: 1 }}
+                exit={{ y: 26, opacity: 0 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                 className="max-h-[92dvh] w-full max-w-[430px] overflow-y-auto overscroll-contain rounded-t-[26px] bg-white px-5 pb-[calc(max(env(safe-area-inset-bottom),0px)+18px)] pt-3 shadow-[0_-18px_50px_rgba(46,36,34,.18)] sm:rounded-[26px]"
               >
                 <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E3D7D3]" />

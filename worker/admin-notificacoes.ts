@@ -2,7 +2,8 @@ import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { getCookie, verificarTokenAdmin } from "./session";
-import { enviarWebPushParaCliente, type WebPushResultado } from "./web-push-sender";
+import { type WebPushResultado } from "./web-push-sender";
+import { enviarPushParaClienteTodosCanais } from "./push-multicanal";
 import { adicionarDiasCivil, hojeSaoPaulo, intervaloDiaOperacionalUtc } from "../src/lib/dataCivil";
 import { DEV_CONSOLE_SYNTHETIC_COLABORADOR_ID } from "./dev-console-auth";
 import { rotinaAutorizada } from "./frase-do-dia";
@@ -256,7 +257,7 @@ export async function registrarNotificacao(env: Env, db: Db, input: {
 
   let push: WebPushResultado;
   try {
-    push = await enviarWebPushParaCliente(env, db, input.clienteId, {
+    push = await enviarPushParaClienteTodosCanais(env, db, input.clienteId, {
       title: input.titulo,
       body: input.mensagem,
       url: input.url ?? "/agenda",
@@ -436,7 +437,7 @@ async function executarAtrasos(env: Env, db: Db, forcar = false) {
 }
 
 function contextoCentral(env: Env, db: Db, ator: string): Contexto {
-  return { env, db, ator, enviar: registrarNotificacao, reenviarPush: enviarWebPushParaCliente };
+  return { env, db, ator, enviar: registrarNotificacao, reenviarPush: enviarPushParaClienteTodosCanais };
 }
 
 export async function executarAutomacaoNotificacoes(env: Env, acao: AcaoAutomacao) {
@@ -499,7 +500,7 @@ export async function adminNotificacoes(request: Request, env: Env): Promise<Res
     }
     const match = path.match(/^\/api\/admin\/boletos\/([^/]+)\/comprovante$/); const id = decodeURIComponent(match![1]);
     const db = createServiceSupabaseClient(env);
-    const { data: boleto, error: boletoError } = await db.from("boletos").select("comprovante_url").eq("id", id).maybeSingle();
+    const { data: boleto, error: boletoError } = await db.from("boletos_todos").select("comprovante_url").eq("id", id).maybeSingle();
     if (boletoError) return json({ erro: "Não foi possível localizar o comprovante." }, 500);
     if (!boleto?.comprovante_url) return json({ erro: "Comprovante não encontrado." }, 404);
     const { data, error } = await db.storage.from("boletos-clientes").createSignedUrl(boleto.comprovante_url, 300);

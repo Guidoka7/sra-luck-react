@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { lerCacheCliente, limparCacheCliente } from "@/lib/clienteAgenda";
 import { MARK_SRC } from "@/assets/brand";
+import { isCapacitorNativeApp } from "@/lib/pwaInstall";
+import { clientSettingsDestination } from "@/lib/clientSettingsNavigation";
 
 interface SessionGateProps {
   audience: "admin" | "cliente" | "equipe";
@@ -11,7 +13,9 @@ function previewPermitido(): boolean {
   const host = window.location.hostname.toLowerCase();
   // Preview sem autenticação fica restrito ao ambiente local de desenvolvimento.
   // Domínios públicos (inclusive *.vercel.app) nunca podem ignorar a validação de sessão.
-  return host === "localhost" || host === "127.0.0.1";
+  // O Android Capacitor utiliza https://localhost para assets locais.
+  // Nunca permitir o bypass de preview nesse runtime.
+  return !isCapacitorNativeApp() && (host === "localhost" || host === "127.0.0.1");
 }
 
 export function SessionGate({ audience, children }: SessionGateProps) {
@@ -46,7 +50,7 @@ export function SessionGate({ audience, children }: SessionGateProps) {
     if (state !== "denied") return;
     if (audience === "cliente") limparCacheCliente();
     const login = audience === "admin" ? "/admin/login" : audience === "equipe" ? "/equipe/login" : "/login";
-    window.location.replace(login);
+    window.location.replace(audience === "cliente" ? clientSettingsDestination("/login", window.location.search) : login);
   }, [audience, state]);
 
   if (state === "ok") {

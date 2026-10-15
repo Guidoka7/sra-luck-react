@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="pt-BR" data-sra-pwa-tools>
+<head>
+ <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="referrer" content="no-referrer"><title>Controles PWA · Sra. Luck</title>
+ <link rel="manifest" href="/simulador-iphone.webmanifest">
+ <link rel="stylesheet" href="/pwa-diagnostico.css">
+</head>
+<body><main>
+ <a href="/agenda">Voltar ao aplicativo</a><h1>Controles do PWA</h1>
+ <p>As informações abaixo pertencem a este navegador e à origem do aplicativo.</p>
+ <p id="status" role="status" aria-live="polite">Consultando…</p>
+ <section id="version"><h2>Versão publicada</h2><p id="version-state"></p><button id="refresh">Consultar novamente</button></section>
+ <section id="worker"><h2>Service Worker e cache</h2><p id="worker-state"></p><p id="cache-state"></p><button id="update" disabled>Buscar atualização do aplicativo</button><button id="clear" disabled>Limpar cache do PWA</button><p>A limpeza remove apenas o cache de arquivos do PWA neste navegador. A próxima abertura precisa de conexão.</p></section>
+ <section id="install"><h2>Instalar no dispositivo</h2><p id="install-state"></p><button id="install-button" disabled>Instalar aplicativo</button></section>
+ <section id="push"><h2>Permissões Web Push</h2><p id="push-state"></p><a href="/agenda?configuracoes=app">Abrir instalação e ativação de notificações</a><p>A ativação usa a sessão da cliente e registra a assinatura no servidor pelo fluxo do aplicativo. Se a permissão estiver bloqueada, altere-a nas configurações do navegador.</p></section>
+ <section id="session"><h2>Sessão e expiração web</h2><p id="session-state"></p><a href="/agenda">Abrir aplicativo / entrar novamente</a></section>
+</main><script src="/pwa-diagnostico.js" defer></script></body></html>

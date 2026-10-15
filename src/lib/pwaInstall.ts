@@ -1,5 +1,21 @@
 /** Fonte única de verdade para o estado de instalação do PWA da cliente. */
 
+/** Container nativo não é uma instalação PWA: não mostrar convite browser no Capacitor. */
+export function isCapacitorNativeApp(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const nativeWindow = window as Window & {
+      // Definido pela Activity Android apenas na origem HTTPS oficial durante QA.
+      __sraLuckNativeApp?: boolean;
+      Capacitor?: { isNativePlatform?: () => boolean };
+    };
+    return nativeWindow.__sraLuckNativeApp === true ||
+      nativeWindow.Capacitor?.isNativePlatform?.() === true;
+  } catch {
+    return false;
+  }
+}
+
 export const PWA_INSTALLED_KEY = "sra-luck-pwa-installed-v2";
 export const PWA_DISMISS_KEY = "sra-luck-pwa-install-dismissed-date-v3";
 export const PWA_PUSH_AFTER_INSTALL_KEY = "sra-luck-push-after-install";

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { filtrarPorParcelasFaltantes } from "./JornadaBoard";
 import { ETAPAS, bloqueios, contarAcaoEquipe, faseLevantamento, faseLiberacao, prazoLevantamento, situacao } from "./jornada";
 import type { VisaoGeralResponse } from "./types";
 import type { CartaoCliente } from "./types";
@@ -129,5 +130,28 @@ describe("bloqueios da operação", () => {
   });
   it("sem dados de disponibilidade não inventa alerta", () => {
     expect(bloqueios({ hoje: HOJE, filas, disponibilidade: null })).toEqual([]);
+  });
+});
+
+describe("filtros compactos da primeira etapa", () => {
+  it("permite somente elegíveis, faltam 1, 2, 3 parcelas e todos", () => {
+    const casos: Array<[string, number, boolean]> = [
+      ["elegiveis", 0, true], ["elegiveis", 1, false],
+      ["1", 1, true], ["1", 2, false],
+      ["2", 2, true], ["2", 3, false],
+      ["3", 3, true], ["3", 4, false],
+      ["todas", 0, true], ["todas", 9, true],
+    ];
+    for (const [filtro, faltantes, esperado] of casos) {
+      expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: faltantes }), filtro as "elegiveis" | "1" | "2" | "3" | "todas")).toBe(esperado);
+    }
+  });
+  it("mantém 4 ou mais parcelas somente em Todos, sem ocultar clientes", () => {
+    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: 6 }), "todas")).toBe(true);
+    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: 6 }), "3")).toBe(false);
+  });
+  it("não inclui contagens inválidas no filtro padrão de 1 parcela", () => {
+    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: Number.NaN }), "1")).toBe(false);
+    expect(filtrarPorParcelasFaltantes(cartao({ parcelasFaltantes: -1 }), "1")).toBe(false);
   });
 });
