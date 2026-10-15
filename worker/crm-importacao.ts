@@ -13,6 +13,7 @@
  * - RD continua somente leitura (só GET em /crm/v2).
  */
 import { configDaFuncao, CAMPOS_CRM, type CampoCrm, type ConfigCrm, type ConfigCrmFunil } from "./integracoes-registro";
+import { filtroPorFechamento, segmentosPorFechamento, segmentosSemImportadas } from "./crm-fechamento";
 import {
   arrayValue, contatoParaCache, dataRdql, idsContatoDaNegociacao, lerContatosRd, lerDealsDosContatos, listarDealsTodosFunis, listarSeguro, listarTudo, mapById, normalizarDealRd, numberValue, objectValue, paginaDeals, rdGet,
   registrarEvento, snapshotUpdatePreservandoLocal, stringValue, TAMANHO_PAGINA_RD, type RdDealSnapshot,
@@ -84,6 +85,7 @@ function partesFiltro(config: ConfigCrm, funil?: ConfigCrmFunil) {
 
 /** Sem seleção explícita não há importação. Ambas inclui apenas negociações encerradas. */
 export function filtrosRdql(config: ConfigCrm): string[] {
+  if (config.status === "data_fechamento") return segmentosPorFechamento(config.todosFunis, funisConfigurados(config));
   if (config.todosFunis) return [partesFiltro(config)];
   const funis = funisConfigurados(config);
   return funis.map((f) => partesFiltro(config, f));
@@ -115,6 +117,7 @@ const ROTULO_FILTRO: Record<string, string> = { "deal_field:owner_id": "respons�
 
 /** Webhook e reprocessamentos passam pelo mesmo filtro da importação. */
 export function passaNoFiltro(s: RdDealSnapshot, config: ConfigCrm): string | null {
+  if (config.status === "data_fechamento") return filtroPorFechamento(s.raw, s.rdPipelineId, config.todosFunis, funisConfigurados(config));
   if (s.rdStatus !== "won" && s.rdStatus !== "lost") return "Negociação não encerrada (lead em andamento ou status ausente).";
   if (config.status !== "qualquer" && config.status !== "ambas" && s.rdStatus !== config.status) return `Status ${s.rdStatus} diferente do configurado (${config.status}).`;
   const funis = funisConfigurados(config);
@@ -316,7 +319,7 @@ const COLUNAS_VENDA = `id,rd_station_id,cliente_id,status,contato_cache:rd_snaps
  * a cada etapa e a cada evento do webhook travou o banco com 10 mil+ vendas (30/09/2026): os dados
  * guardados são lidos só das vendas que a etapa/evento vai processar (completarCaches).
  */
-const COLUNAS_INDICE = `id,rd_station_id,cliente_id,status,rd_updated_at,${COLUNAS_PREENCHIDAS.map(([, c]) => c).join(",")}`;
+const COLUNAS_INDICE = `id,rd_station_id,cliente_id,status,rd_updated_at,criado_rd:rd_snapshot->>created_at,${COLUNAS_PREENCHIDAS.map(([, c]) => c).join(",")}`;
 
 /** Contato e origem guardados (rd_snapshot) só das vendas informadas, em lotes. */
 export async function completarCaches(db: Db, indice: IndiceDedupe, idsVenda: string[]) {
@@ -750,7 +753,7 @@ export function segmentosDaImportacao(config: ConfigCrm): string[] {
 
 /** Alterar etapas, filtros ou preenchimento exige conferir novamente a seleção inteira. */
 export function assinaturaCrm(config: ConfigCrm): string {
-  return JSON.stringify({ politica: "encerradas-v2", segmentos: segmentosDaImportacao(config), funis: funisConfigurados(config), mapeamento: config.mapeamento, deduplicarPor: config.deduplicarPor });
+  return JSON.stringify({ politica: config.status === "data_fechamento" ? "data-fechamento-faltantes-v2" : "encerradas-v2", segmentos: segmentosDaImportacao(config), funis: funisConfigurados(config), mapeamento: config.mapeamento, deduplicarPor: config.deduplicarPor });
 }
 
 /** Estado real do cursor, sem dados de cliente e sem percentual inventado.
@@ -861,13 +864,19 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
     const agoraIso = new Date().toISOString();
     const assinatura = assinaturaCrm(config);
     const mesmaSelecao = anterior?.assinatura === assinatura;
+    // Plano de exclusões congelado até o fim da passagem: preserva a paginação.
+    const retomar = Boolean(anterior && !anterior.concluidaEm && mesmaSelecao);
+    const segmentosFaltantes = config.status === "data_fechamento" && !retomar
+      ? segmentosSemImportadas(segmentos, [...indice.vendaPorRd].map(([id, venda]) => ({
+          id, criadoEm: indice.vendaPorId?.get(venda.id)?.linha.criado_rd,
+        }))) : segmentos;
     // Marco no INÍCIO da passada protege mudanças ocorridas durante a leitura. Sobreposição
     // curta cobre precisão de segundos e atraso do RD sem reler o histórico inteiro.
     const incremental = Boolean(mesmaSelecao && anterior?.concluidaEm && !anterior.erros);
     const marcoAnterior = incremental ? dataRdql(new Date(Date.parse(anterior!.iniciadaEm) - 120_000).toISOString()) : null;
     const progresso: ProgressoImportacao = anterior && !anterior.concluidaEm && mesmaSelecao
       ? anterior
-      : { passada: importacaoId, iniciadaEm: agoraIso, concluidaEm: null, assinatura, segmentos, indice: 0, desde: marcoAnterior, marcoAnterior, modo: incremental ? "incremental" : "inicial", campoData: incremental ? "updated_at" : "created_at", pagina: 1, tentativas: 0, lidas: 0, execucoes: 0, erros: 0 };
+      : { passada: importacaoId, iniciadaEm: agoraIso, concluidaEm: null, assinatura, segmentos: segmentosFaltantes, indice: 0, desde: marcoAnterior, marcoAnterior, modo: incremental ? "incremental" : "inicial", campoData: incremental ? "updated_at" : "created_at", pagina: 1, tentativas: 0, lidas: 0, execucoes: 0, erros: 0 };
     progresso.execucoes++;
     const usuarios = mapById(r.usuarios), campanhas = mapById(r.campanhas), fontesRef = mapById(r.fontes);
     const nomesFunis = new Map((r.funis ?? []).map((f) => [stringValue(f.id), stringValue(f.name)] as [string, string]).filter(([id, nome]) => id && nome));
@@ -876,6 +885,7 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
     const vistas = new Set<string>(progresso.noLimite ?? []);
     const jaVistas = vistas.size;
     let adiadas = 0;
+    let jaImportadasSemLeitura = 0;
     // Itens gravados DURANTE a execução: se a função for interrompida no meio, o que já foi
     // feito continua visível (antes, 914 vendas ficaram sem nenhum item — docs/DIAGNOSTICO-RD).
     let gravados = 0;
@@ -894,6 +904,12 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
         const id = stringValue(d.id) || `__sem_id_${vistas.size}_${anonimo++}`;
         if (vistas.has(id)) return false;
         vistas.add(id);
+        // Defesa para corrida com webhook e resposta RD fora da exclusão: sem
+        // normalizar, buscar contato/cache, atualizar snapshot ou gravar item.
+        if (config.status === "data_fechamento" && indice.vendaPorRd.has(id)) {
+          jaImportadasSemLeitura++;
+          return false;
+        }
         const s = normalizarDealRd(d);
         const fora = s ? passaNoFiltro(s, config) : null;
         if (fora) {
@@ -940,7 +956,7 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
       // Falha na consulta não trava a importação: a origem guardada antes é mantida.
       const idsContatos = [...new Set(lidas.map((d) => idsContatoDaNegociacao(d)[0]).filter(Boolean))] as string[];
       let porContato: Map<string, Json[]> | null = new Map();
-      if (fontes.dealsDosContatos && idsContatos.length) {
+      if (config.status !== "data_fechamento" && fontes.dealsDosContatos && idsContatos.length) {
         try { porContato = agruparPorContato(await fontes.dealsDosContatos(idsContatos)); } catch { porContato = null; }
       }
       // Origem já resolvida no espelho (com os outros cadastros da mesma pessoa, crm-origem-geral).
@@ -1057,7 +1073,7 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
       // Quantas negociações a passada tem no total (catálogo exato), para a tela mostrar "X de Y".
       total: await totalDaPassada(db, config).catch(() => null),
     };
-    const resumo = { ...totais(itens, vistas.size - jaVistas), jaImportadasSemGravacao: itens.filter(i=>i.motivo==="Já importada, RD inalterado: nenhuma gravação no banco.").length, adiadas, somenteLeitura: true, passada, origens };
+    const resumo = { ...totais(itens, vistas.size - jaVistas), jaImportadasSemGravacao: itens.filter(i=>i.motivo==="Já importada, RD inalterado: nenhuma gravação no banco.").length, jaImportadasSemLeitura, adiadas, somenteLeitura: true, passada, origens };
     // Concluir UMA rodada não significa terminar todos os funis. Não usar
     // status "concluida" até que a última etapa do último funil seja lida.
     const status = resumo.erros || !concluida ? "parcial" : "concluida";
@@ -1474,3 +1490,4 @@ export async function revisarEmLote(db: Db, acao: AcaoRevisaoLote, ids: string[]
   }
   return resultado;
 }
+
