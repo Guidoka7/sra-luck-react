@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { configPostHog, propriedadesPostHog, requisicaoPostHog, telaPostHog } from "./posthog";
+import { ambientePostHog, configPostHog, propriedadesPostHog, requisicaoPostHog, telaPostHog } from "./posthog";
 
 describe("PostHog com coleta restrita", () => {
+  it("classifica os domínios publicados da Juntoapp como produção e previews como homologação", () => {
+    for (const host of ["sra-luck-react-tan.vercel.app", "sra-luck-react-juntoapp.vercel.app", "sra-luck-react-git-main-juntoapp.vercel.app"]) expect(ambientePostHog(host)).toBe("producao");
+    expect(ambientePostHog("sra-luck-react-preview-juntoapp.vercel.app")).toBe("homologacao");
+    expect(ambientePostHog("localhost")).toBe("homologacao");
+  });
   it("remove dados pessoais e propriedades automáticas antes do envio", () => {
     const props = propriedadesPostHog("sra_luck_tela_aberta", {
       tela: "admin_clientes", cpf: "12345678901", email: "cliente@example.com",
