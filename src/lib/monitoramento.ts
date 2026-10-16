@@ -1,3 +1,5 @@
+import { registrarEventoPostHog, registrarTelaPostHog, requisicaoPostHog } from "./posthog";
+
 type NivelLog = "info" | "warn" | "error" | "fatal";
 
 type EventoErro = {
@@ -142,6 +144,12 @@ export function registrarErro(evento: EventoErro) {
   if (assinatura === ultimo && agora - ultimoEm < 5000) return;
   ultimo = assinatura;
   ultimoEm = agora;
+  // Apenas classificação técnica. Mensagem, stack, URL e detalhes ficam no monitoramento interno.
+  if ((evento.nivel || "error") !== "info") registrarEventoPostHog("sra_luck_falha_tecnica", {
+    codigo: evento.codigo,
+    nivel: evento.nivel || "error",
+    status_http: evento.status_http,
+  });
   const payload = JSON.stringify(sanitizar({
     ...evento,
     mensagem,
@@ -181,6 +189,7 @@ export function registrarAcesso(tela: string) {
   if (chave === ultimoAcesso && agora - ultimoAcessoEm < 5000) return;
   ultimoAcesso = chave;
   ultimoAcessoEm = agora;
+  registrarTelaPostHog(tela);
   let deviceKey: string | null = null;
   try { deviceKey = localStorage.getItem(DEVICE_KEY); } catch { /* armazenamento indisponível */ }
   const standalone = window.matchMedia?.("(display-mode: standalone)").matches
@@ -238,7 +247,7 @@ export function instalarMonitoramentoGlobal() {
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const metodo = init?.method || (input instanceof Request ? input.method : "GET");
-    if (url.includes(ENDPOINT) || url.includes(ACESSO_ENDPOINT)) return fetchOriginal!(input, init);
+    if (url.includes(ENDPOINT) || url.includes(ACESSO_ENDPOINT) || requisicaoPostHog(url)) return fetchOriginal!(input, init);
     const inicio = Date.now();
     try {
       const response = await fetchOriginal!(input, init);
