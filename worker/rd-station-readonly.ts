@@ -7,9 +7,8 @@ import { atualizarCatalogoCrm } from "./crm-catalogo";
 import { configDaFuncao, type ConfigCrm } from "./integracoes-registro";
 import { listarNegociacoesDoFunil } from "./crm-origem-geral";
 import { consultaPorFechamento } from "./crm-fechamento";
-import { funisConfigurados } from "./crm-importacao";
 import { reconciliarPagina } from "./crm-reconciliacao";
-import { descartarRevisao, descreverProgressoFunis, importarCrm, importarMesmoAssim, itensDaImportacao, lerProgresso, listarImportacoes, opcoesCrm, ORCAMENTO_RODADA_MS, revisarEmLote, usarPerfilDaDuplicata, type AcaoRevisaoLote } from "./crm-importacao";
+import { descartarRevisao, descreverProgressoFunis, funisConfigurados, importarCrm, importarMesmoAssim, itensDaImportacao, lerProgresso, listarImportacoes, opcoesCrm, ORCAMENTO_RODADA_MS, revisarEmLote, usarPerfilDaDuplicata, type AcaoRevisaoLote } from "./crm-importacao";
 import { createLogger, requestLogger } from "./logger";
 import { receberEventoWebhookRd } from "./rd-webhook-fila";
 
@@ -968,7 +967,7 @@ async function rotasCrm(request: Request, env: Env, adminId: string, path: strin
       const ids = [...new Set(deals.map((d) => stringValue(d.id)).filter((s) => /^[A-Za-z0-9_-]{1,80}$/.test(s)))];
       if (!ids.length) return json(reconciliarPagina(funil, pagina, deals, [], []));
       const [buscaVendas, buscaRevisoes] = await Promise.all([
-        db.from("novas_vendas").select("rd_station_id,tipo_agendamento_crm,rd_updated_at,rd_excluido_em").in("rd_station_id", ids).limit(1000),
+        db.from("novas_vendas").select("rd_station_id,cliente_id,status,tipo_agendamento_crm,rd_updated_at,rd_excluido_em").in("rd_station_id", ids).limit(1000),
         db.from("integracao_importacao_itens").select("external_id,resultado,revisado_em")
           .in("external_id", ids).in("resultado", ["duplicada", "cliente_existente", "importada_apos_revisao"]).limit(1000),
       ]);
