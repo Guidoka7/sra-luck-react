@@ -13,7 +13,7 @@
  * - RD continua somente leitura (só GET em /crm/v2).
  */
 import { configDaFuncao, CAMPOS_CRM, type CampoCrm, type ConfigCrm, type ConfigCrmFunil } from "./integracoes-registro";
-import { consultaPorFechamento, filtroPorFechamento, segmentosPorFechamento } from "./crm-fechamento";
+import { consultaPorFechamento, filtroPorFechamento, segmentosPorFechamento, funilRdProibido } from "./crm-fechamento";
 import { segmentosComplementares } from "./crm-cobertura";
 import {
   arrayValue, contatoParaCache, dataRdql, idsContatoDaNegociacao, lerContatosRd, lerDealsDosContatos, listarDealsTodosFunis, listarSeguro, listarTudo, mapById, normalizarDealRd, numberValue, objectValue, paginaDeals, rdGet,
@@ -118,6 +118,7 @@ const ROTULO_FILTRO: Record<string, string> = { "deal_field:owner_id": "respons�
 
 /** Webhook e reprocessamentos passam pelo mesmo filtro da importação. */
 export function passaNoFiltro(s: RdDealSnapshot, config: ConfigCrm): string | null {
+  if (funilRdProibido(s.rdPipelineId)) return "Funil excluído da sincronização por regra administrativa.";
   if (config.status === "data_fechamento") return filtroPorFechamento(s.raw, s.rdPipelineId, config.todosFunis, funisConfigurados(config));
   if (s.rdStatus !== "won" && s.rdStatus !== "lost") return "Negociação não encerrada (lead em andamento ou status ausente).";
   if (config.status !== "qualquer" && config.status !== "ambas" && s.rdStatus !== config.status) return `Status ${s.rdStatus} diferente do configurado (${config.status}).`;
@@ -1148,6 +1149,10 @@ export async function importarDoWebhook(env: Env, db: Db, dealEvento: Json, tran
   const idDeal = stringValue(dealEvento.id);
   const v2 = idDeal ? await (deps.lerDeal ?? ((i: string) => lerDealRd(env, i)))(idDeal) : null;
   const deal = v2 ?? dealDoWebhookV1(dealEvento);
+  // O webhook do funil excluído não pode ler contato, criar histórico de venda
+  // nem atualizar o espelho local de clientes.
+  const funilRd = stringValue(deal.pipeline_id) || stringValue(objectValue(deal.pipeline).id) || stringValue(objectValue(deal.deal_pipeline).id);
+  if (funilRdProibido(funilRd)) return null;
   // O evento traz só a negociação: o contato é lido pelo id, como na importação.
   const idContato = idsContatoDaNegociacao(deal)[0];
   const leitura: LeituraContatos = idContato ? await (deps.contatos ?? ((ids: string[]) => lerContatosRd(env, ids)))([idContato]) : { contatos: new Map<string, Json>(), falhas: new Set<string>() };
