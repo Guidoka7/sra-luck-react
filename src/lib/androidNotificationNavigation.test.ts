@@ -19,6 +19,10 @@ describe("abertura autenticada da parcela via push", () => {
     expect(destinoFinanceiroPush(`?acao=pagar&parcelaId=${id}`, [])?.estado).toBe("not_found");
     expect(destinoFinanceiroPush(`?acao=excluir&parcelaId=${id}`, [])).toBeNull();
   });
+  it("não abre cobrança para parcela cancelada ou estado desconhecido", () => {
+    expect(destinoFinanceiroPush(`?acao=pagar&parcelaId=${id}`, [{ id, status: "cancelado" }]))
+      .toEqual({ estado: "not_paid", id });
+  });
   it("não mostra detalhes confirmados antes do financeiro validar", () => {
     expect(destinoFinanceiroPush(`?acao=detalhes&parcelaId=${id}`, [{ id, status: "nao_pago" }]))
       .toEqual({ estado: "not_paid", id });
