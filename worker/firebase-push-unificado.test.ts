@@ -32,6 +32,28 @@ describe('Firebase integrado ao Push existente',()=>{
   expect(sent[0].message.data).toMatchObject({notificationId:'notification-1',installmentId:'installment-1',action:'open',tag:'same-tag',destino:'parcelas',url:'/agenda?destino=parcelas'});
   expect(sent[0].message.android.notification.tag).toBe('same-tag');vi.unstubAllGlobals();
  });
+ it('APK compatível recebe data-only com CTAs de pagamento sem duplicar notificação',async()=>{
+  const a=await account();mocks.read.mockResolvedValue(JSON.stringify(a));
+  const sent:any[]=[];
+  vi.stubGlobal('fetch',vi.fn(async(url:any,init:any)=>{
+    if(String(url).includes('oauth2')) return new Response(JSON.stringify({access_token:'test-oauth-token',expires_in:3600}),{status:200});
+    sent.push(JSON.parse(init.body));return new Response('{}',{status:200});
+  }));
+  const db:any={from:()=>chain({data:[{id:'device',token:'test-device-token',device_key:'01234567-89ab-4def-8abc-0123456789ab-a2'}],error:null})};
+  const boletoId='01234567-89ab-4def-8abc-0123456789ab';
+  const r=await enviarFCMParaCliente(env,db,'client',{
+    title:'Sua parcela venceu',body:'Texto financeiro',tipo:'parcela_atrasada',destino:'pagamentos',installmentId:boletoId,
+  });
+  expect(r.enviadas).toBe(1);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].message.notification).toBeUndefined();
+  expect(sent[0].message.android.notification).toBeUndefined();
+  expect(sent[0].message.data).toMatchObject({title:'Sua parcela venceu',body:'Texto financeiro',tipo:'parcela_atrasada',installmentId:boletoId});
+  expect(JSON.parse(sent[0].message.data.buttons)).toEqual([
+    {id:'pay',label:'Pagar agora'}, {id:'installments',label:'Ver parcelas'},
+  ]);
+  vi.unstubAllGlobals();
+ });
  it('rotação da chave da mesma conta invalida o cache OAuth',async()=>{
   const a=await account(),b=await account();
   const fetchMock=vi.fn(async()=>new Response(JSON.stringify({access_token:'test',expires_in:3600}),{status:200}));vi.stubGlobal('fetch',fetchMock);
