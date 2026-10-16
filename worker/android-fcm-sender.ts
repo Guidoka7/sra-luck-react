@@ -10,6 +10,7 @@ import type { Env } from "./supabase";
 import { obterCredencial, obterCredencialParaValidacao } from "./integrations-credenciais";
 import { createServiceSupabaseClient } from "./supabase";
 import type { WebPushPayload, WebPushResultado } from "./web-push-sender";
+import { definirBotoesAndroid } from "./android-notification-actions";
 
 type Db = ReturnType<typeof createServiceSupabaseClient>;
 interface ContaServico {
@@ -119,7 +120,7 @@ export async function enviarFCMParaCliente(env: Env, db: Db, clienteId: string, 
   if (!conta) return resultado; // Web Push continua funcionando sem Firebase.
 
   const { data, error } = await db.from("android_push_tokens")
-    .select("id,token").eq("cliente_id", clienteId).limit(25);
+    .select("id,token,device_key").eq("cliente_id", clienteId).limit(25);
   if (error) {
     resultado.falhas++;
     resultado.erros.push("Falha ao consultar dispositivos Android.");
@@ -138,6 +139,22 @@ export async function enviarFCMParaCliente(env: Env, db: Db, clienteId: string, 
   }
 
   for (const dispositivo of data ?? []) {
+    // O sufixo -a2 é anunciado apenas por APKs capazes de renderizar ações.
+    // Tokens antigos continuam recebendo notification+data (legado), em vez de
+    // perderem avisos quando o backend for atualizado antes do aplicativo.
+    const acoesNativas = String(dispositivo.device_key ?? "").endsWith("-a2");
+    const dados = {
+      title: String(payload.title ?? "Sra. Luck").slice(0, 140),
+      body: String(payload.body ?? "").slice(0, 2000),
+      tipo: String(payload.tipo ?? "").slice(0, 80),
+      destino: String(payload.destino ?? "agenda").slice(0, 40),
+      notificationId: String(payload.notificationId ?? ""),
+      url: String(payload.url ?? "/agenda"),
+      installmentId: String(payload.installmentId ?? ""),
+      action: String(payload.action ?? ""),
+      tag: String(payload.tag ?? "sra-luck-notificacao"),
+      buttons: JSON.stringify(definirBotoesAndroid(payload.tipo, payload.destino, payload.installmentId)),
+    };
     try {
       const response = await fetch(
         `https://fcm.googleapis.com/v1/projects/${conta.project_id}/messages:send`,
@@ -152,22 +169,21 @@ export async function enviarFCMParaCliente(env: Env, db: Db, clienteId: string, 
           body: JSON.stringify({
             message: {
               token: dispositivo.token,
-              notification: {
-                title: payload.title,
-                body: payload.body,
-              },
-              data: {
-                destino: String(payload.destino ?? "agenda").slice(0, 40),
-                notificationId: String(payload.notificationId ?? ""),
-                url: String(payload.url ?? "/agenda"),
-                installmentId: String(payload.installmentId ?? ""),
-                action: String(payload.action ?? ""),
-                tag: String(payload.tag ?? "sra-luck-notificacao"),
-              },
+              // Data-only entrega em onMessageReceived tanto aberto quanto em
+              // segundo plano, onde o app gera os botões com NotificationCompat.
+              // O legado continua usando a notificação automática do Android.
+              ...(!acoesNativas ? { notification: { title: payload.title, body: payload.body } } : {}),
+              data: dados,
               android: {
                 priority: "HIGH",
                 ttl: "86400s",
-                notification: { channel_id: "sra_luck_avisos", visibility: "PRIVATE", tag: payload.tag || payload.notificationId || "sra-luck-notificacao" },
+                ...(!acoesNativas ? {
+                  notification: {
+                    channel_id: "sra_luck_avisos",
+                    visibility: "PRIVATE",
+                    tag: payload.tag || payload.notificationId || "sra-luck-notificacao",
+                  },
+                } : {}),
               },
             },
           }),
