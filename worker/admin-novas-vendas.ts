@@ -177,7 +177,7 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
         ...(digitos.length >= 3 ? [`cpf.ilike.%${digitos}%`, `telefone.ilike.%${digitos}%`] : []),
       ].join(","));
     }
-    if (desde && /^\d{4}-\d{2}-\d{2}/.test(desde)) query = query.gte("created_at", desde);
+    if (desde && /^\d{4}-\d{2}-\d{2}/.test(desde)) query = query.gte(plano.coluna === "data_venda" ? "data_venda" : "created_at", desde);
     // A ordenação precisa acontecer no banco antes do .range para não reorganizar
     // somente os 100 registros já carregados; id desempata datas iguais.
     query = query.order(plano.coluna, { ascending: plano.ascending, nullsFirst: false }).order("id", { ascending: true });
