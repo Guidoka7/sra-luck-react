@@ -83,7 +83,9 @@ export const configPostHog: Partial<PostHogConfig> = {
   before_send: (evento) => {
     if (!evento) return null;
     const properties = propriedadesPostHog(evento.event, evento.properties);
-    return properties ? { ...evento, properties } : null;
+    // O protocolo de ingestão exige o token público dentro de properties.
+    // Reaplica somente a chave configurada; nunca preserva tokens arbitrários.
+    return properties ? { ...evento, properties: { ...properties, token: import.meta.env.VITE_POSTHOG_KEY || PUBLIC_KEY } } : null;
   },
 };
 
