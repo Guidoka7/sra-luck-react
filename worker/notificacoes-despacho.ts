@@ -65,7 +65,7 @@ export async function despacharPushPendentes(env: Env, opcoes: { limite?: number
 }
 
 async function entregar(env: Env, db: Db, log: { id: string; cliente_id: string; notificacao_id: string | null; referencia_id: string | null }) {
-  const consultaAviso = await db.from("notificacoes_cliente").select("id,titulo,mensagem,destino").eq("id", log.notificacao_id ?? "").maybeSingle();
+  const consultaAviso = await db.from("notificacoes_cliente").select("id,titulo,mensagem,destino,tipo").eq("id", log.notificacao_id ?? "").maybeSingle();
   const aviso = avisoConsultado(consultaAviso);
   if (!aviso) {
     estadoPushConfirmado(await db.from("notificacao_logs").update({ push_status: "sem_notificacao" }).eq("id", log.id));
@@ -78,6 +78,7 @@ async function entregar(env: Env, db: Db, log: { id: string; cliente_id: string;
     tag: `notificacao-${aviso.id}`,
     notificationId: aviso.id,
     installmentId: log.referencia_id,
+    tipo: aviso.tipo,
     destino: aviso.destino ?? "agenda",
   });
   estadoPushConfirmado(await db.from("notificacao_logs").update({
