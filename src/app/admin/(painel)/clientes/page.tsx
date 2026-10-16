@@ -230,12 +230,12 @@ export default function ClientesPage() {
     if (termo && ![c.nome_completo, c.cpf, c.telefone, c.consultora, c.origem_venda, c.banco].filter(Boolean).join(" ").toLocaleLowerCase("pt-BR").includes(termo)) return false;
     if (banco !== "all" && c.banco !== banco) return false;
     if (status !== "all" && (c.status_contrato ?? "ativo") !== status) return false;
-    return noPeriodo(ordenacao.startsWith("fechamento_") ? c.data_fechamento_crm : c.created_at, periodo);
+    return noPeriodo(c.created_at, periodo);
   }), ordenacao, (c) => c.nome_completo ?? "", (c) => c.created_at, (c) => c.data_fechamento_crm), [baseClientes, termo, banco, status, periodo, ordenacao]);
   const vendasFiltradas = useMemo(() => ordenar(novas.filter((v) => {
     if (termo && ![v.nome_completo, v.cpf, v.telefone, v.vendedora_responsavel, v.origem_venda].filter(Boolean).join(" ").toLocaleLowerCase("pt-BR").includes(termo)) return false;
-    return noPeriodo(ordenacao.startsWith("fechamento_") ? v.data_venda : v.created_at, periodo);
-  }), ordenacao, (v) => v.nome_completo ?? "", (v) => v.created_at, (v) => v.data_venda, (v) => v.id), [novas, termo, periodo, ordenacao]);
+    return noPeriodo(v.created_at, periodo);
+  }), ordenacao, (v) => v.nome_completo ?? "", (v) => v.created_at, (v) => v.fechamento_crm, (v) => v.id), [novas, termo, periodo, ordenacao]);
 
   // Mesma ordem para vendas recebidas do RD e perfis que aguardam financeiro.
   // Perfis com vínculo ficam na primeira página, sem reaparecer em todas as páginas CRM.
@@ -244,7 +244,7 @@ export default function ClientesPage() {
     ...vendasFiltradas.map((venda) => ({ cliente: null as Cliente | null, venda })),
   ], ordenacao, (x) => x.cliente?.nome_completo ?? x.venda?.nome_completo ?? "",
   (x) => x.cliente?.created_at ?? x.venda?.created_at,
-  (x) => x.cliente?.data_fechamento_crm ?? x.venda?.data_venda,
+  (x) => x.cliente?.data_fechamento_crm ?? x.venda?.fechamento_crm,
   (x) => x.cliente?.id ?? x.venda?.id ?? ""), [paginaCrm, filtradas, vendasFiltradas, ordenacao]);
 
   const counts: Record<Funil, number | null> = {
@@ -369,7 +369,7 @@ export default function ClientesPage() {
                     <td>{v.vendedora_responsavel || <Dash />}</td>
                     <td>{v.origem_venda || <Dash />}</td>
                     <td>{formatarMoeda(Number(v.valor_contrato ?? 0))}</td>
-                    <td>{exibirFechamento(v.data_venda)}</td>
+                    <td>{exibirFechamento(v.fechamento_crm)}</td>
                     <td><span className={styles.statusPill}><span className={styles.statusDot} />Recebida do CRM</span></td>
                   </tr>
                 ) : null)}
