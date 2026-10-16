@@ -6,18 +6,18 @@ import { filtroPorFechamento } from "./crm-fechamento";
 
 type Json = Record<string, any>;
 export type VendaReconcil = {
-  rd_station_id: string; tipo_agendamento_crm?: string | null;
+  rd_station_id: string; cliente_id?: string | null; status?: string | null; tipo_agendamento_crm?: string | null;
   rd_updated_at?: string | null; rd_excluido_em?: string | null;
 };
 export type RevisaoReconcil = { external_id: string; resultado: string; revisado_em?: string | null };
-export type Categoria = "presente" | "ausente" | "pendente_revisao"
+export type Categoria = "presente" | "pendente_cadastro" | "ausente" | "pendente_revisao"
   | "excecao_humana" | "duplicado_local" | "divergencia_modalidade"
   | "snapshot_desatualizado" | "origem_inconsistente";
 export const LIMITE_RECONCILIACAO = 100;
 const RD_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const SLUG = "tipo-de-agendamento-presencial-ou-online";
 const SUGESTOES: Record<Categoria, string> = {
-  presente: "NENHUMA",
+  presente: "NENHUMA", pendente_cadastro: "ACOMPANHAR_CADASTRO_DA_CLIENTE",
   ausente: "CONFERIR_FALTA_COM_RESPONSAVEL",
   pendente_revisao: "SUBMETER_PARA_REVISAO_HUMANA",
   excecao_humana: "CONFIRMAR_DECISAO_HUMANA_ANTERIOR",
@@ -74,7 +74,7 @@ export function reconciliarPagina(
     historico.set(k, x);
   }
   const categorias: Record<Categoria, number> = {
-    presente: 0, ausente: 0, pendente_revisao: 0, excecao_humana: 0,
+    presente: 0, pendente_cadastro: 0, ausente: 0, pendente_revisao: 0, excecao_humana: 0,
     duplicado_local: 0, divergencia_modalidade: 0, snapshot_desatualizado: 0, origem_inconsistente: 0,
   };
   const vistos = new Set<string>();
@@ -98,7 +98,8 @@ export function reconciliarPagina(
         if (local.rd_excluido_em) { categoria = "snapshot_desatualizado"; codigo = "VENDA_MARCADA_EXCLUIDA"; }
         else if (modalRd && modalLocal !== modalRd) { categoria = "divergencia_modalidade"; codigo = "MODALIDADE_DIFERENTE_OU_AUSENTE"; }
         else if (dataNova(deal.updated_at, local.rd_updated_at)) { categoria = "snapshot_desatualizado"; codigo = "RD_ATUALIZADO_APOS_SNAPSHOT"; }
-        else { categoria = "presente"; codigo = "ID_ENCONTRADO"; }
+        else if (!local.cliente_id) { categoria = "pendente_cadastro"; codigo = "VENDA_ENCONTRADA_SEM_CLIENTE_VINCULADA"; }
+        else { categoria = "presente"; codigo = "VENDA_E_CLIENTE_VINCULADAS"; }
       } else if (revisao?.decidida) { categoria = "excecao_humana"; codigo = "DECISAO_HUMANA_ANTERIOR"; }
       else if (revisao?.pendente) { categoria = "pendente_revisao"; codigo = "AGUARDANDO_DECISAO_HUMANA"; }
       else { categoria = "ausente"; codigo = "SEM_VENDA_OU_REVISAO_LOCAL"; }
