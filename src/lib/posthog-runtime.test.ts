@@ -22,7 +22,7 @@ describe("runtime do PostHog", () => {
     await vi.waitFor(() => expect(sdk.init).not.toHaveBeenCalled());
   });
   it("inicializa uma vez, filtra os dados e evita telas duplicadas no StrictMode", async () => {
-    vi.stubGlobal("window", { location: { hostname: "sraluckapp.vercel.app" } });
+    vi.stubGlobal("window", { location: { hostname: "sra-luck-react-tan.vercel.app" } });
     vi.stubEnv("PROD", true);
     const { registrarTelaPostHog, registrarEventoPostHog } = await import("./posthog");
     registrarTelaPostHog("/admin/clientes/123?cpf=123");
@@ -39,7 +39,7 @@ describe("runtime do PostHog", () => {
     } }).properties).not.toHaveProperty("$current_url");
   });
   it("falhas do serviço não interrompem ações da aplicação", async () => {
-    vi.stubGlobal("window", { location: { hostname: "sraluckapp.vercel.app" } });
+    vi.stubGlobal("window", { location: { hostname: "sra-luck-react-tan.vercel.app" } });
     vi.stubEnv("PROD", true);
     sdk.capture.mockImplementationOnce(() => { throw new Error("offline"); });
     const { registrarEventoPostHog } = await import("./posthog");

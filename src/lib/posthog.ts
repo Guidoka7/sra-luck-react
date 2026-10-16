@@ -3,6 +3,11 @@ import type { PostHog, PostHogConfig } from "posthog-js/dist/module.no-external"
 // Chave de ingestão pública, nunca uma chave pessoal/de administração.
 const PUBLIC_KEY = "phc_DaDrnirXRzFQc3GymSkKHP9f72ZQnh2pzcV8okRHoL8j";
 const HOST = "https://us.i.posthog.com";
+const PRODUCTION_HOSTS = new Set((import.meta.env.VITE_POSTHOG_PRODUCTION_HOSTS || "sra-luck-react-tan.vercel.app,sra-luck-react-juntoapp.vercel.app,sra-luck-react-git-main-juntoapp.vercel.app").split(",").map((host: string) => host.trim().toLowerCase()).filter(Boolean));
+
+export function ambientePostHog(hostname: string) {
+  return PRODUCTION_HOSTS.has(hostname.toLowerCase()) ? "producao" : "homologacao";
+}
 const EVENTOS = ["sra_luck_tela_aberta", "sra_luck_login_resultado", "sra_luck_falha_tecnica"] as const;
 type Evento = typeof EVENTOS[number];
 const TELAS = new Set([
@@ -104,7 +109,7 @@ function obterCliente() {
 export function registrarEventoPostHog(evento: Evento, dados: Record<string, unknown> = {}) {
   const properties = propriedadesPostHog(evento, dados);
   if (!properties) return;
-  const ambiente = typeof window !== "undefined" && window.location.hostname === "sraluckapp.vercel.app" ? "producao" : "homologacao";
+  const ambiente = typeof window !== "undefined" ? ambientePostHog(window.location.hostname) : "homologacao";
   void obterCliente().then((sdk) => {
     try { sdk?.capture(evento, { ...properties, ambiente }); } catch { /* analytics não interrompe o app */ }
   }).catch(() => undefined);
