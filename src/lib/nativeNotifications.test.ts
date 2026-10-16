@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  nativeFcmQaAvailable,
+  requestNativeFcmQaToken,
   openNativeNotificationSettings,
   readNativeNotificationState,
   requestNativeNotificationPermission,
@@ -40,5 +42,58 @@ describe("native notification permissions bridge", () => {
   it("recusa eventos de status inválidos", () => {
     const event = { detail: { permission: "active" } } as unknown as Event;
     expect(readNativeNotificationState(event)).toBeNull();
+  });
+});
+
+describe("Android QA token access without a desktop", () => {
+  const trustedOrigin = "https://sra-luck-react-tan.vercel.app";
+  const makeWindow = (origin: string, isNative = true) => {
+    const win = new EventTarget() as EventTarget & {
+      location: { origin: string };
+      __sraLuckNativeApp: boolean;
+      SraLuckNative: { postMessage: ReturnType<typeof vi.fn> };
+    };
+    win.location = { origin };
+    win.__sraLuckNativeApp = isNative;
+    win.SraLuckNative = { postMessage: vi.fn() };
+    vi.stubGlobal("window", win);
+    return win;
+  };
+
+  it("não disponibiliza tokens ao PWA, nem em outra origem", async () => {
+    const pwa = makeWindow(trustedOrigin, false);
+    expect(nativeFcmQaAvailable()).toBe(false);
+    expect(await requestNativeFcmQaToken()).toBeNull();
+    expect(pwa.SraLuckNative.postMessage).not.toHaveBeenCalled();
+
+    const external = makeWindow("https://example.com", true);
+    expect(nativeFcmQaAvailable()).toBe(false);
+    expect(await requestNativeFcmQaToken()).toBeNull();
+    expect(external.SraLuckNative.postMessage).not.toHaveBeenCalled();
+  });
+
+  it("somente solicita token via ação nativa fixa e aceita token válido", async () => {
+    const win = makeWindow(trustedOrigin);
+    const promise = requestNativeFcmQaToken();
+    expect(win.SraLuckNative.postMessage).toHaveBeenCalledExactlyOnceWith("push:token");
+    const e = new Event("sra-luck-native-fcm-token");
+    Object.defineProperty(e, "detail", { value: { token: "qaToken_1234567890123456789012345678901234567890" } });
+    win.dispatchEvent(e);
+    expect(await promise).toBe("qaToken_1234567890123456789012345678901234567890");
+  });
+
+  it("descarta eventos malformados e limpa o listener após o prazo", async () => {
+    vi.useFakeTimers();
+    try {
+      const win = makeWindow(trustedOrigin);
+      const promise = requestNativeFcmQaToken(1000);
+      const e = new Event("sra-luck-native-fcm-token");
+      Object.defineProperty(e, "detail", { value: { token: "curto" } });
+      win.dispatchEvent(e);
+      await vi.advanceTimersByTimeAsync(1100);
+      expect(await promise).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
