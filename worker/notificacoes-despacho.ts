@@ -14,7 +14,7 @@
  *   - as rotinas diárias do Vercel Cron.
  */
 import { classificarStatusPush } from "./admin-notificacoes";
-import { enviarWebPushParaCliente } from "./web-push-sender";
+import { enviarPushParaClienteTodosCanais } from "./push-multicanal";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 
 type Db = ReturnType<typeof createServiceSupabaseClient>;
@@ -61,7 +61,7 @@ async function entregar(env: Env, db: Db, log: { id: string; cliente_id: string;
     await db.from("notificacao_logs").update({ push_status: "sem_notificacao" }).eq("id", log.id);
     return false;
   }
-  const push = await enviarWebPushParaCliente(env, db, log.cliente_id, {
+  const push = await enviarPushParaClienteTodosCanais(env, db, log.cliente_id, {
     title: String(aviso.titulo),
     body: String(aviso.mensagem),
     url: urlDoDestino(aviso.destino),

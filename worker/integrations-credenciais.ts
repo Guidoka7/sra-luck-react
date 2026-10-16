@@ -59,12 +59,13 @@ export const CATALOGO_PROVEDORES: Record<string, { nome: string; grupo: string; 
     ],
   },
   web_push: {
-    nome: "Web Push",
+    nome: "Notificações Push",
     grupo: "comunicacao",
     campos: [
       { chave: "vapid_public_key", label: "VAPID Public Key", obrigatorio: true, envVar: "WEB_PUSH_VAPID_PUBLIC_KEY" },
       { chave: "vapid_private_key", label: "VAPID Private Key", obrigatorio: true, envVar: "WEB_PUSH_VAPID_PRIVATE_KEY" },
       { chave: "vapid_subject", label: "Subject (mailto:)", obrigatorio: true, envVar: "WEB_PUSH_VAPID_SUBJECT" },
+      { chave: "fcm_service_account_json", label: "Firebase FCM · conta de serviço", obrigatorio: false, envVar: "FCM_SERVICE_ACCOUNT_JSON" },
     ],
   },
   gemini: {
