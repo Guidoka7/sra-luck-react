@@ -10,7 +10,7 @@ const deal = (n: number, dados: Record<string, unknown> = {}) => ({
   name: "NOME NAO DEVE SER DEVOLVIDO", email: "privado@example.com", ...dados,
 });
 const venda = (n: number, dados: Record<string, unknown> = {}) => ({
-  rd_station_id: rdId(n), tipo_agendamento_crm: "Presencial",
+  rd_station_id: rdId(n), cliente_id: "cliente-" + n, tipo_agendamento_crm: "Presencial",
   rd_updated_at: "2026-10-15T12:00:00Z", ...dados,
 });
 describe("reconciliação por IDs RD, sem efeitos de escrita", () => {
@@ -41,6 +41,11 @@ describe("reconciliação por IDs RD, sem efeitos de escrita", () => {
     ], []);
     expect(r.categorias.presente).toBe(1);
     expect(r.categorias.duplicado_local).toBe(1);
+  });
+  it("distingue venda importada de cliente cadastrada e vinculada", () => {
+    const r = reconciliarPagina(funil, 1, [deal(1), deal(2)], [venda(1, { cliente_id: null }), venda(2)], []);
+    expect(r.categorias.pendente_cadastro).toBe(1);
+    expect(r.categorias.presente).toBe(1);
   });
   it("detecta modalidade divergente e versão local anterior", () => {
     const r = reconciliarPagina(funil, 1, [deal(1), deal(2)], [
