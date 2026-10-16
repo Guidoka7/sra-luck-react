@@ -38,7 +38,7 @@
     "xlsx": "file:vendor/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.16.0",
+    "@cloudflare/vite-plugin": "^1.64.0",
     "@cloudflare/workers-types": "^5.20260910.1",
     "@types/node": "^20.14.0",
     "@types/react": "^18.3.3",
@@ -50,7 +50,7 @@
     "typescript": "^5.5.2",
     "vite": "^7.1.5",
     "vitest": "^2.1.9",
-    "wrangler": "^4.36.0",
+    "wrangler": "^4.151.0",
     "esbuild": "0.28.2"
   }
 }
