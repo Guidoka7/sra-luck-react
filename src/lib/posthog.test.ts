@@ -44,6 +44,21 @@ describe("PostHog com coleta restrita", () => {
       persistence: "memory", ip: false, respect_dnt: true,
     });
   });
+  it("mantém o token público exigido pela ingestão sem reintroduzir dados privados", () => {
+    const evento = configPostHog.before_send!({
+      event: "sra_luck_tela_aberta",
+      properties: {
+        token: "phx_nao_preservar",
+        distinct_id: "12345678-1234-1234-1234-123456789abc",
+        tela: "login", ambiente: "homologacao",
+        cpf: "12345678901", $current_url: "https://app?cpf=123",
+      },
+    } as never) as { properties: Record<string, unknown> };
+    expect(evento.properties.token).toMatch(/^phc_/);
+    expect(evento.properties).not.toHaveProperty("cpf");
+    expect(evento.properties).not.toHaveProperty("$current_url");
+    expect(evento.properties.distinct_id).toBe("12345678-1234-1234-1234-123456789abc");
+  });
   it("não deixa falha de ingestão gerar ciclo de erros no monitoramento", () => {
     expect(requisicaoPostHog("https://us.i.posthog.com/i/v0/e/")).toBe(true);
     expect(requisicaoPostHog("/api/cliente/agenda")).toBe(false);
