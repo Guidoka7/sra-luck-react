@@ -237,13 +237,22 @@ export default function ClientesPage() {
     return noPeriodo(ordenacao.startsWith("fechamento_") ? v.data_venda : v.created_at, periodo);
   }), ordenacao, (v) => v.nome_completo ?? "", (v) => v.created_at, (v) => v.data_venda), [novas, termo, periodo, ordenacao]);
 
+  // Mesma ordem para vendas recebidas do RD e perfis que aguardam financeiro.
+  // Perfis com vínculo ficam na primeira página, sem reaparecer em todas as páginas CRM.
+  const linhasAguardando = useMemo(() => ordenar([
+    ...(paginaCrm === 1 ? filtradas.map((cliente) => ({ cliente, venda: null as NovaVenda | null })) : []),
+    ...vendasFiltradas.map((venda) => ({ cliente: null as Cliente | null, venda })),
+  ], ordenacao, (x) => x.cliente?.nome_completo ?? x.venda?.nome_completo ?? "",
+  (x) => x.cliente?.created_at ?? x.venda?.created_at,
+  (x) => x.cliente?.data_fechamento_crm ?? x.venda?.data_venda), [paginaCrm, filtradas, vendasFiltradas, ordenacao]);
+
   const counts: Record<Funil, number | null> = {
     aguardando: totalCrmGeral != null && totaisClientes ? totalCrmGeral + totaisClientes.aguardandoCadastroFinanceiro : null,
     cadastradas: totaisClientes?.cadastradas ?? null,
     canceladas: totaisClientes?.canceladas ?? null,
   };
   const countAtual = counts[funil];
-  const total = ehAguardando ? vendasFiltradas.length + filtradas.length : filtradas.length;
+  const total = ehAguardando ? linhasAguardando.length : filtradas.length;
   const paginasCrm = Math.max(1, Math.ceil((totalNovasVendas ?? 0) / TAMANHO_PAGINA_CRM));
 
   function limparFiltros() { setBusca(""); setBanco("all"); setStatus("all"); setPeriodo("all"); }
@@ -341,23 +350,28 @@ export default function ClientesPage() {
         : total === 0 ? <div className={styles.emptyState}><Svg d={ICON.empty} /><strong>Nenhuma cliente encontrada.</strong><span>{ehAguardando ? "Nenhuma cliente recebida do CRM ou aguardando geração do financeiro." : "Ajuste a busca ou os filtros desta lista."}</span></div>
         : ehAguardando ? <div className={styles.tableWrap}>
             <table className={styles.table}>
-              <colgroup><col className={styles.clientCol} /><col className={styles.sellerCol} /><col className={styles.campaignCol} /><col className={styles.bankCol} /><col className={styles.statusCol} /></colgroup>
-              <thead><tr><th><span className={styles.thSort}>Cliente</span></th><th>Vendedora</th><th>Origem</th><th>Valor</th><th>Status</th></tr></thead>
+              <colgroup><col className={styles.clientCol} /><col className={styles.sellerCol} /><col className={styles.campaignCol} /><col className={styles.bankCol} /><col style={{ width: 110 }} /><col className={styles.statusCol} /></colgroup>
+              <thead><tr><th><span className={styles.thSort}>Cliente</span></th><th>Vendedora</th><th>Origem</th><th>Valor</th><th>Fechamento</th><th>Status</th></tr></thead>
               <tbody>
-                {filtradas.map((c) => <tr key={`cliente-${c.id}`} style={{ cursor: "pointer" }} onClick={() => abrir(c, "profile")}>
-                  <td><div className={styles.clientCell}><div className={styles.clientMeta}><div className={styles.clientName}>{c.nome_completo || "Sem nome"}</div><div className={styles.clientCpf}>{c.cpf ? formatarCpf(c.cpf) : "CPF não informado"}{detalheGeografico(c)}</div></div></div></td>
-                  <td>{c.consultora || <Dash />}</td>
-                  <td>{c.origem_venda || <Dash />}</td>
-                  <td>{formatarMoeda(Number(c.valor_contrato ?? 0))}</td>
-                  <td><span className={`${styles.statusPill} ${styles.statusSuspensa}`}><span className={styles.statusDot} />Falta gerar financeiro</span></td>
-                </tr>)}
-                {vendasFiltradas.map((v) => <tr key={`crm-${v.id}`} style={{ cursor: "pointer" }} onClick={() => abrirVenda(v)}>
-                  <td><div className={styles.clientCell}><div className={styles.clientMeta}><div className={styles.clientName}>{v.nome_completo || "Sem nome"}</div><div className={styles.clientCpf}>{v.cpf ? formatarCpf(v.cpf) : "CPF não informado"}{detalheGeografico(v)}</div></div></div></td>
-                  <td>{v.vendedora_responsavel || <Dash />}</td>
-                  <td>{v.origem_venda || <Dash />}</td>
-                  <td>{formatarMoeda(Number(v.valor_contrato ?? 0))}</td>
-                  <td><span className={styles.statusPill}><span className={styles.statusDot} />Recebida do CRM</span></td>
-                </tr>)}
+                {linhasAguardando.map(({ cliente: c, venda: v }) => c ? (
+                  <tr key={`cliente-${c.id}`} style={{ cursor: "pointer" }} onClick={() => abrir(c, "profile")}>
+                    <td><div className={styles.clientCell}><div className={styles.clientMeta}><div className={styles.clientName}>{c.nome_completo || "Sem nome"}</div><div className={styles.clientCpf}>{c.cpf ? formatarCpf(c.cpf) : "CPF não informado"}{detalheGeografico(c)}</div></div></div></td>
+                    <td>{c.consultora || <Dash />}</td>
+                    <td>{c.origem_venda || <Dash />}</td>
+                    <td>{formatarMoeda(Number(c.valor_contrato ?? 0))}</td>
+                    <td>{exibirFechamento(c.data_fechamento_crm)}</td>
+                    <td><span className={`${styles.statusPill} ${styles.statusSuspensa}`}><span className={styles.statusDot} />Falta gerar financeiro</span></td>
+                  </tr>
+                ) : v ? (
+                  <tr key={`crm-${v.id}`} style={{ cursor: "pointer" }} onClick={() => abrirVenda(v)}>
+                    <td><div className={styles.clientCell}><div className={styles.clientMeta}><div className={styles.clientName}>{v.nome_completo || "Sem nome"}</div><div className={styles.clientCpf}>{v.cpf ? formatarCpf(v.cpf) : "CPF não informado"}{detalheGeografico(v)}</div></div></div></td>
+                    <td>{v.vendedora_responsavel || <Dash />}</td>
+                    <td>{v.origem_venda || <Dash />}</td>
+                    <td>{formatarMoeda(Number(v.valor_contrato ?? 0))}</td>
+                    <td>{exibirFechamento(v.data_venda)}</td>
+                    <td><span className={styles.statusPill}><span className={styles.statusDot} />Recebida do CRM</span></td>
+                  </tr>
+                ) : null)}
               </tbody>
             </table>
             {paginasCrm > 1 && <div style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "flex-end", padding: "12px 16px" }}>
