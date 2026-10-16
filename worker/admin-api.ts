@@ -240,7 +240,7 @@ export async function adminApi(request: Request, env: Env): Promise<Response | n
       todasAsLinhas<any>((de,ate)=>supabase.from("boletos").select("cliente_id,status").order("cliente_id",{ascending:true}).range(de,ate)),
       todasAsLinhas<any>((de,ate)=>supabase.from("agendamentos").select("cliente_id,status,horario_termos,termos_assinados_em,datas(data)").in("status",["confirmado","realizado"]).order("cliente_id",{ascending:true}).range(de,ate)),
       todasAsLinhas<any>((de,ate)=>supabase.from("carnes").select("cliente_id,instituicao_financeira,data_geracao").order("data_geracao",{ascending:false}).range(de,ate)),
-      todasAsLinhas<any>((de,ate)=>supabase.from("novas_vendas").select("cliente_id,origem_venda").not("cliente_id","is",null).order("cliente_id",{ascending:true}).range(de,ate)),
+      todasAsLinhas<any>((de,ate)=>supabase.from("novas_vendas").select("cliente_id,origem_venda,data_venda").not("cliente_id","is",null).order("cliente_id",{ascending:true}).range(de,ate)),
     ]);
     for(const resultado of [clientesRes,boletosRes,agendamentosRes,carnesRes,vendasRes])if(resultado.error)return json({erro:publicError(resultado.error)},500);
     const data=clientesRes.data,boletos=boletosRes.data,agendamentos=agendamentosRes.data,carnesRows=carnesRes.data,vendasRows=vendasRes.data;
@@ -252,7 +252,14 @@ export async function adminApi(request: Request, env: Env): Promise<Response | n
     for(const cn of carnesRows){if(!bancoPorCliente.has(cn.cliente_id)&&cn.instituicao_financeira)bancoPorCliente.set(cn.cliente_id,cn.instituicao_financeira);}
     const origemPorCliente=new Map<string,string>();
     for(const v of vendasRows){if(v.cliente_id&&!origemPorCliente.has(v.cliente_id)&&v.origem_venda)origemPorCliente.set(v.cliente_id,v.origem_venda);}
-    const clientes=data.map((c:any)=>{const r=resumo.get(c.id),a=agenda.get(c.id);return {...c,porcentagem_pagamento:r?.total?Math.round(r.pagos/r.total*1000)/10:null,parcelas_pagas:r?.pagos??null,parcelas_total:r?.total??null,termos_assinados_em:a?.termosAssinadosEm??null,proximo_agendamento_data:a?.status==="confirmado"?a.data:null,proximo_agendamento_horario:a?.status==="confirmado"?a.horario:null,banco:c.banco??bancoPorCliente.get(c.id)??null,origem_venda:c.origem_venda??origemPorCliente.get(c.id)??null};});
+    // Conserva o primeiro fechamento RD associado, sem modificar registros.
+    const fechamentoPorCliente=new Map<string,string>();
+    for(const v of vendasRows){
+      if(!v.cliente_id||!v.data_venda)continue;
+      const fechado=String(v.data_venda), anterior=fechamentoPorCliente.get(v.cliente_id);
+      if(!anterior||Date.parse(fechado)<Date.parse(anterior))fechamentoPorCliente.set(v.cliente_id,fechado);
+    }
+    const clientes=data.map((c:any)=>{const r=resumo.get(c.id),a=agenda.get(c.id);return {...c,data_fechamento_crm:fechamentoPorCliente.get(c.id)??null,porcentagem_pagamento:r?.total?Math.round(r.pagos/r.total*1000)/10:null,parcelas_pagas:r?.pagos??null,parcelas_total:r?.total??null,termos_assinados_em:a?.termosAssinadosEm??null,proximo_agendamento_data:a?.status==="confirmado"?a.data:null,proximo_agendamento_horario:a?.status==="confirmado"?a.horario:null,banco:c.banco??bancoPorCliente.get(c.id)??null,origem_venda:c.origem_venda??origemPorCliente.get(c.id)??null};});
     const visiveis=clientes.filter((c:any)=>c.ativo!==false);
     const operacionais=visiveis.filter((c:any)=>c.status_contrato!=="cancelado");
     const totais={
