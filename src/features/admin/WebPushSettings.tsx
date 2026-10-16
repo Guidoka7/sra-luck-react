@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 type Diagnostico = {
+  firebase?: { configurado: boolean; validado: boolean; projeto: string | null; dispositivos: number | null; ultimaVerificacao: string | null; entregaComprovada: boolean };
   configurado: boolean;
   validado: boolean;
   detalhe: string;
@@ -70,6 +71,9 @@ export function WebPushSettings({ onChanged }: { onChanged?: () => void }) {
   const [subject, setSubject] = useState("");
   const [publicKey, setPublicKey] = useState("");
   const [privateKey, setPrivateKey] = useState("");
+  const [firebaseJson, setFirebaseJson] = useState("");
+  const [editarFirebase, setEditarFirebase] = useState(false);
+  const [firebaseBusy, setFirebaseBusy] = useState(false);
   const [manual, setManual] = useState(false);
   const [busy, setBusy] = useState<"gerar" | "salvar" | "testar" | "rotacionar" | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -141,10 +145,30 @@ export function WebPushSettings({ onChanged }: { onChanged?: () => void }) {
     }
   }
 
+  async function firebaseAction(salvar: boolean) {
+    setFirebaseBusy(true);setFeedback(null);
+    try {
+      const data=await requestJson<RespostaAcao>("/api/admin/integrations/web-push/vapid",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(salvar?{acao:"salvar_firebase",serviceAccountJson:firebaseJson}:{acao:"testar_firebase"})});
+      setStatus(data);setFirebaseJson("");setEditarFirebase(false);setFeedback({ok:true,text:data.detalhe});onChanged?.();
+    } catch(error) {setFeedback({ok:false,text:error instanceof Error?error.message:"Não foi possível configurar o Firebase."});}
+    finally {setFirebaseBusy(false);}
+  }
   const gerando = busy === "gerar";
   const salvando = busy === "salvar";
 
   return <div style={{ display: "flex", flexDirection: "column", gap: 11 }}>
+    <p style={{fontSize:11,color:"var(--soft)",lineHeight:1.6,margin:0}}>Web Push e Firebase Android usam os mesmos templates, variáveis, avisos da jornada, envios manuais, lotes e regras. A mensagem é registrada uma vez e encaminhada aos dispositivos de cada canal.</p>
+    <section style={{border:"1px solid var(--line)",borderRadius:10,padding:10,fontSize:11}} aria-label="Firebase Android integrado">
+      <strong>Firebase · Android</strong>
+      <p>{status?.firebase?.validado?"Autenticação validada":status?.firebase?.configurado?"Conta cadastrada; validação pendente":"Ainda não integrado ao envio do sistema"}</p>
+      <p>Projeto: {status?.firebase?.projeto||"Não informado"} · Dispositivos: {status?.firebase?.dispositivos??"Não disponível"}</p>
+      <p style={{color:"var(--soft)"}}>Validar a conta não comprova recebimento no aparelho. Os envios e o histórico ficam em Notificações.</p>
+      <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+        <button type="button" style={button} disabled={firebaseBusy||!status?.firebase?.configurado} onClick={()=>void firebaseAction(false)}>{firebaseBusy?"Validando…":"Revalidar Firebase"}</button>
+        <button type="button" style={button} onClick={()=>setEditarFirebase(v=>!v)}>{editarFirebase?"Fechar":"Atualizar conta de serviço"}</button>
+      </div>
+      {editarFirebase&&<div style={{marginTop:8}}><label htmlFor="firebaseServiceAccount">Conta de serviço Firebase (JSON)</label><textarea id="firebaseServiceAccount" rows={4} style={{...input,padding:8}} value={firebaseJson} onChange={e=>setFirebaseJson(e.target.value)} autoComplete="off" spellCheck={false}/><button type="button" style={button} disabled={firebaseBusy||!firebaseJson.trim()} onClick={()=>void firebaseAction(true)}>Salvar e validar Firebase</button><p style={{color:"var(--soft)"}}>A credencial é cifrada no mesmo cofre da integração Push e não volta para o navegador.</p></div>}
+    </section>
     <div style={{ border: "1px solid var(--line)", background: "var(--s1)", borderRadius: 10, padding: "9px 10px", fontSize: 10.5, lineHeight: 1.55 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
         <strong>Configuração VAPID</strong>

@@ -7,6 +7,7 @@
  * - Recusa SSRF: endpoints Google são constantes, project_id rigorosamente validado.
  */
 import type { Env } from "./supabase";
+import { obterCredencial, obterCredencialParaValidacao } from "./integrations-credenciais";
 import { createServiceSupabaseClient } from "./supabase";
 import type { WebPushPayload, WebPushResultado } from "./web-push-sender";
 
@@ -23,13 +24,13 @@ const BASE64URL = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 const codificar = (str: string) => BASE64URL(new TextEncoder().encode(str));
 
-let accessTokenCache: { project: string; email: string; accessToken: string; expiresAt: number } | null = null;
+let accessTokenCache: { project: string; email: string; fingerprint: string; accessToken: string; expiresAt: number } | null = null;
 
 export function fcmHabilitado(env: Env): boolean {
   return Boolean(contaServico(env));
 }
 
-function contaServico(env: Env): ContaServico | null {
+export function contaServico(env: Env): ContaServico | null {
   try {
     if (!env.FCM_SERVICE_ACCOUNT_JSON) return null;
     const obj = JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON) as Partial<ContaServico>;
@@ -48,9 +49,10 @@ function contaServico(env: Env): ContaServico | null {
 
 async function oauthToken(conta: ContaServico): Promise<string> {
   const agora = Date.now();
+  const fingerprint = await fingerprintFCM(conta);
   if (accessTokenCache &&
     accessTokenCache.project === conta.project_id &&
-    accessTokenCache.email === conta.client_email &&
+    accessTokenCache.email === conta.client_email && accessTokenCache.fingerprint === fingerprint &&
     accessTokenCache.expiresAt > agora + 300_000) return accessTokenCache.accessToken;
 
   const header = codificar(JSON.stringify({ alg: "RS256", typ: "JWT" }));
@@ -85,6 +87,7 @@ async function oauthToken(conta: ContaServico): Promise<string> {
   if (!payload.access_token || !Number.isFinite(payload.expires_in)) throw new Error("FCM OAuth incompleto");
   accessTokenCache = {
     project: conta.project_id,
+    fingerprint,
     email: conta.client_email,
     accessToken: payload.access_token,
     expiresAt: agora + Math.max(60, Math.min(payload.expires_in!, 3600)) * 1000,
@@ -111,7 +114,7 @@ export function erroTokenExpirado(status: number, body: unknown): boolean {
  * atual agregar canais sem mudar o modelo de logs.
  */
 export async function enviarFCMParaCliente(env: Env, db: Db, clienteId: string, payload: WebPushPayload): Promise<ResultadoFCM> {
-  const conta = contaServico(env);
+  const conta = await carregarContaFCM(env);
   const resultado = resultadoFCMVazio(Boolean(conta));
   if (!conta) return resultado; // Web Push continua funcionando sem Firebase.
 
@@ -150,18 +153,21 @@ export async function enviarFCMParaCliente(env: Env, db: Db, clienteId: string, 
             message: {
               token: dispositivo.token,
               notification: {
-                title: payload.title.slice(0, 140),
-                body: payload.body.slice(0, 400),
+                title: payload.title,
+                body: payload.body,
               },
               data: {
                 destino: String(payload.destino ?? "agenda").slice(0, 40),
                 notificationId: String(payload.notificationId ?? ""),
-                url: String(payload.url ?? "/agenda").slice(0, 180),
+                url: String(payload.url ?? "/agenda"),
+                installmentId: String(payload.installmentId ?? ""),
+                action: String(payload.action ?? ""),
+                tag: String(payload.tag ?? "sra-luck-notificacao"),
               },
               android: {
                 priority: "HIGH",
                 ttl: "86400s",
-                notification: { channel_id: "sra_luck_avisos", visibility: "PRIVATE" },
+                notification: { channel_id: "sra_luck_avisos", visibility: "PRIVATE", tag: payload.tag || payload.notificationId || "sra-luck-notificacao" },
               },
             },
           }),
@@ -186,3 +192,18 @@ export async function enviarFCMParaCliente(env: Env, db: Db, clienteId: string, 
   }
   return resultado;
 }
+
+
+/** A mesma credencial cifrada da integração web_push abastece o envio nativo. */
+export async function carregarContaFCM(env: Env, paraValidacao = false): Promise<ContaServico | null> {
+  const ler = paraValidacao ? obterCredencialParaValidacao : obterCredencial;
+  const raw = await ler(env, "web_push", "fcm_service_account_json");
+  return contaServico({ ...env, FCM_SERVICE_ACCOUNT_JSON: raw || undefined });
+}
+export async function fcmDisponivel(env: Env): Promise<boolean> { return Boolean(await carregarContaFCM(env)); }
+export async function fingerprintFCM(conta: ContaServico): Promise<string> {
+  const data = new TextEncoder().encode(JSON.stringify([conta.project_id, conta.client_email, conta.private_key]));
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+/** OAuth real, sem disparar mensagem nem criar outro template ou fila. */
+export async function validarContaFCM(conta: ContaServico): Promise<void> { await oauthToken(conta); }
