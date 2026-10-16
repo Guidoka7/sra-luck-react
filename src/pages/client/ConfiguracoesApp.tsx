@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SecaoAparencia } from "@/components/cliente/tema/ControlesTema";
 import { toast } from "sonner";
 import { isCapacitorNativeApp, isPwaInstalada } from "@/lib/pwaInstall";
 import {
+  nativeFcmQaAvailable,
+  requestNativeFcmQaToken,
   openNativeNotificationSettings,
   readNativeNotificationState,
   requestNativeNotificationPermission,
@@ -21,6 +23,10 @@ export function ConfiguracoesApp({ onVoltar }: { onVoltar: () => void }) {
   const [pushAtivo, setPushAtivo] = useState(false);
   const [nativeState, setNativeState] = useState<NativeNotificationState>({ permission: "checking", deliveryConfigured: false });
   const [checando, setChecando] = useState(true);
+  const [qaBusy, setQaBusy] = useState(false);
+  const [qaToken, setQaToken] = useState("");
+  const [qaManualCopy, setQaManualCopy] = useState(false);
+  const qaClearRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let ativo = true;
@@ -81,6 +87,7 @@ export function ConfiguracoesApp({ onVoltar }: { onVoltar: () => void }) {
 
     return () => {
       ativo = false;
+      if (qaClearRef.current) clearTimeout(qaClearRef.current);
       window.removeEventListener("sra-luck-native-notifications", aoEstadoNativo);
       window.removeEventListener("sra-luck-native-ready", aoAtualizar);
       window.removeEventListener("appinstalled", aoAtualizar);
@@ -90,6 +97,49 @@ export function ConfiguracoesApp({ onVoltar }: { onVoltar: () => void }) {
       document.removeEventListener("visibilitychange", aoAtualizar);
     };
   }, []);
+
+  async function buscarTokenFcmQa() {
+    if (!nativeFcmQaAvailable() || nativeState.permission !== "granted") {
+      toast.info("Abra o APK de homologação e permita as notificações do Android.");
+      return;
+    }
+    setQaBusy(true);
+    setQaToken("");
+    setQaManualCopy(false);
+    try {
+      const token = await requestNativeFcmQaToken();
+      if (!token) {
+        toast.error("O APK não retornou um token FCM. Confirme as permissões e se esta versão inclui Firebase.");
+        return;
+      }
+      setQaToken(token);
+      if (qaClearRef.current) clearTimeout(qaClearRef.current);
+      qaClearRef.current = setTimeout(() => {
+        setQaToken("");
+        setQaManualCopy(false);
+      }, 90000);
+      toast.success("Token FCM de teste obtido. Copie para o Dev Console.");
+    } catch {
+      toast.error("Não foi possível consultar o token nativo deste aparelho.");
+    } finally {
+      setQaBusy(false);
+    }
+  }
+
+  async function copiarTokenFcmQa() {
+    if (!qaToken) return;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("CLIPBOARD_UNAVAILABLE");
+      await navigator.clipboard.writeText(qaToken);
+      setQaToken("");
+      setQaManualCopy(false);
+      if (qaClearRef.current) clearTimeout(qaClearRef.current);
+      toast.success("Token FCM copiado. Cole no Dev Console para validar sem envio.");
+    } catch {
+      setQaManualCopy(true);
+      toast.info("A cópia automática foi bloqueada. Toque e segure o campo para copiar.");
+    }
+  }
 
   function instalarApp() {
     if (nativo || instalado) {
@@ -207,6 +257,49 @@ export function ConfiguracoesApp({ onVoltar }: { onVoltar: () => void }) {
           )}
           {nativo && nativeState.permission === "granted" && !nativeState.deliveryConfigured && (
             <p className="pt-2 text-[9.8px] font-light leading-[1.45] text-[#9A7771]">Este aparelho permite notificações. O recebimento de avisos será disponibilizado após a integração de envio nativo (FCM).</p>
+          )}
+          {nativo && nativeFcmQaAvailable() && (
+            <div className="mt-4 rounded-[12px] border border-[#E5D5CF] bg-[#FFFAF7] p-3">
+              <div className="text-[11.5px] font-semibold text-[#6B1F2E]">Homologação Firebase (QA)</div>
+              <p className="mt-1 text-[10px] leading-[1.5] text-[#8A7B77]">
+                Recupera o token FCM deste APK para o teste validate_only do Dev Console. Não envia notificações.
+              </p>
+              <button
+                type="button"
+                onClick={() => void buscarTokenFcmQa()}
+                disabled={qaBusy || nativeState.permission !== "granted"}
+                className="mt-3 w-full rounded-[10px] bg-[#6B1F2E] px-3 py-[11px] text-[11px] font-semibold text-white disabled:opacity-50"
+              >
+                {qaBusy ? "Consultando Firebase..." : "Obter token FCM deste aparelho"}
+              </button>
+              {qaToken && (
+                <div className="mt-3">
+                  <button
+                    type="button"
+                    onClick={() => void copiarTokenFcmQa()}
+                    className="w-full rounded-[10px] border border-[#CDA8A1] bg-white px-3 py-[10px] text-[11px] font-semibold text-[#6B1F2E]"
+                  >
+                    Copiar token FCM
+                  </button>
+                  {qaManualCopy && (
+                    <>
+                      <p className="mt-2 text-[10px] text-[#8A7B77]">Toque e segure para selecionar e copiar. O token desaparece desta tela após 90 segundos.</p>
+                      <textarea
+                        readOnly
+                        aria-label="Token FCM temporário para cópia manual"
+                        value={qaToken}
+                        onFocus={event => event.currentTarget.select()}
+                        rows={4}
+                        className="mt-2 w-full resize-none rounded-lg border border-[#D9C6C1] p-2 font-mono text-[10px]"
+                      />
+                    </>
+                  )}
+                </div>
+              )}
+              <p className="mt-2 text-[9.8px] leading-[1.45] text-[#9A7771]">
+                Apenas no APK de QA. O token é temporário e não é gravado pelo painel; não o compartilhe em conversas ou prints.
+              </p>
+            </div>
           )}
         </section>
       </div>
