@@ -48,6 +48,7 @@ public class MainActivity extends BridgeActivity {
     private static final String NOTIFICATION_CHANNEL_ID = "sra_luck_avisos";
     private static final String NATIVE_SETTINGS_ASSET = "sra-luck-native-settings.js";
     private String settingsScript = "";
+    private boolean pushNavigatorReady = false;
 
     private static final String GUARD_SCRIPT =
             "(function(){"
@@ -120,6 +121,7 @@ public class MainActivity extends BridgeActivity {
         }
         // Após instalar o WebMessageListener, aplicar o destino recebido quando
         // o aplicativo estava fechado. É uma rota interna, nunca URL do push.
+        pushNavigatorReady = true;
         webView.post(() -> abrirNotificacao(getIntent()));
     }
 
@@ -127,8 +129,9 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        // SINGLE_TOP: notificação tocada quando o app já está aberto.
-        abrirNotificacao(intent);
+        // Capacitor chama onNewIntent dentro de super.onCreate: só navegar
+        // aqui após o bootstrap, para não abrir a mesma ação duas vezes.
+        if (pushNavigatorReady) abrirNotificacao(intent);
     }
 
     private void abrirNotificacao(Intent intent) {
