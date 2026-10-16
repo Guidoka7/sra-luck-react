@@ -7,6 +7,7 @@ import { CATALOGO_PROVEDORES, credenciaisApi, integracaoDesativada, obterCredenc
 import { garantirWebhooksRd, rdStationReadonlyApi, testarConexaoRdParaAtivacao } from "./rd-station-readonly";
 import { validarConfiguracaoVapid, webPushConfigApi } from "./web-push-config";
 import { getRequestId, pseudonymizeActorId, requestLogger } from "./logger";
+import { carregarContaFCM, validarContaFCM, fingerprintFCM } from "./android-fcm-sender";
 import { testarGemini } from "./frase-do-dia";
 import { caRequest, contaAzulApi, contaAzulBloqueadaNoAmbiente, depsPadrao, ErroContaAzul, MENSAGEM_PREVIEW_BLOQUEADO, sincronizarContaAzul } from "./conta-azul";
 import { contaAzulVinculosApi } from "./conta-azul-vinculos";
@@ -231,11 +232,11 @@ async function credenciaisObrigatoriasAusentes(env: Env, provedor: string) {
   return ausentes;
 }
 
-async function testarProvedorReal(env: Env, provedor: string): Promise<ResultadoTesteIntegracao> {
+async function testarProvedorReal(env: Env, provedor: string, ator: string): Promise<ResultadoTesteIntegracao> {
   const inicio = Date.now();
   const finalizar = (parcial: Omit<ResultadoTesteIntegracao, "latenciaMs">): ResultadoTesteIntegracao => ({ ...parcial, latenciaMs: Date.now() - inicio });
   const ausentes = await credenciaisObrigatoriasAusentes(env, provedor);
-  if (ausentes.length) return finalizar({
+  if (ausentes.length && provedor !== "web_push") return finalizar({
     conectado: false,
     detalhe: `Credenciais obrigatórias ausentes: ${ausentes.join(", ")}.`,
     codigo: "CREDENCIAL_AUSENTE",
@@ -278,8 +279,17 @@ async function testarProvedorReal(env: Env, provedor: string): Promise<Resultado
       obterCredencialParaValidacao(env, "web_push", "vapid_public_key"),
       obterCredencialParaValidacao(env, "web_push", "vapid_private_key"),
     ]);
-    if (!subject || !publicKey || !privateKey) return finalizar({ conectado: false, detalhe: "As três credenciais VAPID precisam estar configuradas.", codigo: "CREDENCIAL_AUSENTE", tipoValidacao: "criptografica" });
-    const v = await validarConfiguracaoVapid({ subject, publicKey, privateKey });
+    const v = subject && publicKey && privateKey ? await validarConfiguracaoVapid({ subject, publicKey, privateKey }) : {valido:false,detalhe:"VAPID não configurado."};
+    const fcm=await carregarContaFCM(env,true);
+    if(fcm)try{
+      await validarContaFCM(fcm);
+      const audit=await createServiceSupabaseClient(env).from("logs_alteracoes").insert({usuario:ator,acao:"validou_firebase_push",entidade:"integracoes",entidade_id:"web_push",detalhes:{validado:true,projeto:fcm.project_id,fingerprint:await fingerprintFCM(fcm),enviouMensagem:false}});
+      if(audit.error)return finalizar({conectado:false,detalhe:"Não foi possível registrar a validação FCM.",codigo:"AUDITORIA_INDISPONIVEL",tipoValidacao:"api_real"});
+      return finalizar({conectado:true,detalhe:v.valido?"Web Push e Firebase autenticados para os mesmos templates e automações.":"Firebase autenticado. O canal Web Push ainda precisa de VAPID válido.",tipoValidacao:"api_real"});
+    }catch {
+      await createServiceSupabaseClient(env).from("logs_alteracoes").insert({usuario:ator,acao:"validou_firebase_push",entidade:"integracoes",entidade_id:"web_push",detalhes:{validado:false,projeto:fcm.project_id,fingerprint:await fingerprintFCM(fcm),enviouMensagem:false}});
+      if(!v.valido)return finalizar({conectado:false,detalhe:"Firebase sem autenticação e VAPID indisponível.",codigo:"CONFIGURACAO_INVALIDA",tipoValidacao:"api_real"}); }
+
     return finalizar(v.valido
       ? { conectado: true, detalhe: "Par VAPID validado criptograficamente: pública e privada pertencem ao mesmo par P-256.", tipoValidacao: "criptografica" }
       : { conectado: false, detalhe: v.detalhe, codigo: "CONFIGURACAO_INVALIDA", tipoValidacao: "criptografica" });
@@ -338,7 +348,7 @@ async function testarConexao(request: Request, env: Env) {
   if (!sameOrigin(request)) return json({ erro: "Requisição de origem não autorizada." }, 403);
   const body = await request.json().catch(() => ({})) as { provedor?: string };
   const provedor = String(body.provedor || "");
-  const resultado = await testarProvedorReal(env, provedor);
+  const resultado = await testarProvedorReal(env, provedor, authorization.colaboradorId);
   await registrarTesteIntegracao(env, authorization.colaboradorId, provedor, resultado);
   requestLogger(request).info("Teste real de integração concluído", { eventCode: "INTEGRATION_REAL_TEST_COMPLETED", provider: provedor, connected: resultado.conectado, latencyMs: resultado.latenciaMs, code: resultado.codigo });
   return json(resultado, resultado.conectado ? 200 : 422);
@@ -360,7 +370,7 @@ async function alterarEstadoIntegracao(request: Request, env: Env) {
     return json({ ok: true, provedor, ativo: false });
   }
 
-  const resultado = await testarProvedorReal(env, provedor);
+  const resultado = await testarProvedorReal(env, provedor, authorization.colaboradorId);
   await registrarTesteIntegracao(env, authorization.colaboradorId, provedor, resultado);
   if (!resultado.conectado) {
     await db.from("integracoes_estado").upsert({ provedor, ativo: false, atualizado_por: authorization.colaboradorId, atualizado_em: new Date().toISOString() }, { onConflict: "provedor" });

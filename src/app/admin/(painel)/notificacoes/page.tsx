@@ -97,7 +97,9 @@ export default function AdminNotificacoes() {
   const [eventosPadrao, setEventosPadrao] = useState<EventoAviso[]>([]);
   const [categorias, setCategorias] = useState<Record<string, string>>({});
 
+  const [canaisPush,setCanaisPush] = useState<{ pausado: boolean; configurado: boolean; web: { dispositivos: number | null }; firebase: { dispositivos: number | null } } | null>(null);
   function aplicarDados(data: any) {
+    setCanaisPush(data?.pushChannels??null);
     setConfig({ ...emptyConfig, ...(data?.config ?? {}) });
     setTemplates(Array.isArray(data?.templates) ? data.templates : []);
     setPadroes(Array.isArray(data?.padroes) ? data.padroes : []);
@@ -237,10 +239,11 @@ export default function AdminNotificacoes() {
   return <div style={{ display: "flex", flexDirection: "column", gap: 12 }} className="zip-animate-fade-in">
     {feedback && <div role="status" style={{ borderRadius: 9, border: `1px solid ${feedback.type === "ok" ? "var(--okbg)" : "var(--badbg)"}`, background: feedback.type === "ok" ? "var(--okbg)" : "var(--badbg)", color: feedback.type === "ok" ? "var(--ok)" : "var(--bad)", padding: "8px 12px", fontSize: 11 }}>{feedback.text}</div>}
 
+    <p style={{fontSize:11,color:"var(--soft)",margin:0}}>Todos os templates e eventos abaixo valem para Web Push e Firebase Android, com a mesma régua, aprovação e histórico.</p>
     {/* Barra de controle: canal, números do dia, automação e execução */}
     <div style={{ ...cartao, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))" }}>
       {[
-        ["Canal Web Push", webPushConfigurado ? "Configurado" : "Não configurado", webPushConfigurado ? "var(--ok)" : "var(--gold)", `${dispositivos} dispositivo(s)`],
+        ["Push · Web e Firebase", canaisPush?.pausado ? "Pausado" : canaisPush?.configurado || webPushConfigurado ? "Configurado" : "Não configurado", canaisPush?.configurado || webPushConfigurado ? "var(--ok)" : "var(--gold)", canaisPush ? `${canaisPush.web?.dispositivos??"—"} Web · ${canaisPush.firebase?.dispositivos??"—"} Android` : `${dispositivos} dispositivo(s) Web`],
         ["Vencendo em 2 dias", String(aVencer), "var(--ink)", "parcelas D-2 a D0"],
         ["Em atraso", String(atrasadas), atrasadas ? "var(--bad)" : "var(--ok)", "parcelas não pagas"],
         ["Régua", `${ativos}/${templates.length}`, "var(--ink)", "dias com aviso ligado"],

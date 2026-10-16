@@ -2,6 +2,8 @@ import { buscarColaboradorAdminAtivo, temPermissaoAdmin, PERMISSOES_ADMIN } from
 import { obterCredencial, salvarCredencialInterna } from "./integrations-credenciais";
 import { getCookie, verificarTokenAdmin } from "./session";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { carregarContaFCM, contaServico, fingerprintFCM, validarContaFCM } from "./android-fcm-sender";
+import { statusFirebasePush } from "./push-settings";
 
 type VapidConfiguracao = {
   subject: string;
@@ -189,6 +191,8 @@ async function diagnosticoSeguro(env: Env) {
     privateKeyConfigurada: Boolean(config.privateKey),
     assinaturas,
     ultimaVerificacao: verificacao?.created_at ?? null,
+    firebase: await statusFirebasePush(env),
+    templatesCompartilhados: true,
   };
 }
 
@@ -250,13 +254,36 @@ export async function webPushConfigApi(request: Request, env: Env): Promise<Resp
   if (request.method !== "POST") return json({ erro: "Método não suportado." }, 405);
   if (!sameOrigin(request)) return json({ erro: "Requisição de origem não autorizada." }, 403);
 
-  const body = await request.json().catch(() => ({})) as {
-    acao?: "gerar" | "salvar" | "testar";
+  const rawBody = await request.text();
+  if (new TextEncoder().encode(rawBody).byteLength > 32768) return json({erro:"Configuração muito grande."},413);
+  let parsed: unknown;try{parsed=JSON.parse(rawBody)}catch{return json({erro:"Configuração inválida."},400)}
+  const body = parsed as {
+    acao?: "gerar" | "salvar" | "testar" | "salvar_firebase" | "testar_firebase";
+    serviceAccountJson?: string;
     subject?: string;
     publicKey?: string;
     privateKey?: string;
     confirmarRotacao?: boolean;
   };
+
+  if (!body || typeof body !== "object" || Array.isArray(body)) return json({erro:"Configuração inválida."},400);
+  if (body.acao === "salvar_firebase" || body.acao === "testar_firebase") {
+    const conta = body.acao === "salvar_firebase"
+      ? contaServico({ ...env, FCM_SERVICE_ACCOUNT_JSON: typeof body.serviceAccountJson === "string" ? body.serviceAccountJson : undefined })
+      : await carregarContaFCM(env, true);
+    if (!conta) return json({erro:"Informe uma conta de serviço Firebase válida.",codigo:"FCM_CREDENTIAL_REQUIRED"},422);
+    try {
+      await validarContaFCM(conta);
+      const db=createServiceSupabaseClient(env);
+      if (body.acao === "salvar_firebase") await salvarCredencialInterna(env,"web_push","fcm_service_account_json",JSON.stringify(conta),colaboradorId);
+      const audit=await db.from("logs_alteracoes").insert({usuario:colaboradorId,acao:"validou_firebase_push",entidade:"integracoes",entidade_id:"web_push",detalhes:{validado:true,projeto:conta.project_id,fingerprint:await fingerprintFCM(conta),enviouMensagem:false}});
+      if(audit.error) return json({erro:"Credencial validada, mas o registro da validação não foi confirmado. Atualize o painel.",codigo:"FCM_AUDIT_UNCONFIRMED"},503);
+      return json({ok:true,...await diagnosticoSeguro(env),detalhe:"Firebase autenticado e integrado aos mesmos templates, regras, fila e histórico do Web Push. Nenhuma mensagem foi enviada."});
+    } catch {
+      try { await createServiceSupabaseClient(env).from("logs_alteracoes").insert({usuario:colaboradorId,acao:"validou_firebase_push",entidade:"integracoes",entidade_id:"web_push",detalhes:{validado:false,projeto:conta.project_id,fingerprint:await fingerprintFCM(conta),enviouMensagem:false}}); } catch { /* Não expor mensagens do Google ou credenciais. */ }
+      return json({erro:"Não foi possível validar ou salvar o Firebase. Verifique a conta de serviço e as permissões FCM.",codigo:"FCM_CONFIG_FAILED"},422);
+    }
+  }
 
   if (body.acao === "testar") {
     const diagnostico = await diagnosticoSeguro(env);

@@ -4,6 +4,7 @@ import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from
 import { getCookie, verificarTokenAdmin } from "./session";
 import { type WebPushResultado } from "./web-push-sender";
 import { enviarPushParaClienteTodosCanais } from "./push-multicanal";
+import { statusCanaisPush } from "./push-settings";
 import { adicionarDiasCivil, hojeSaoPaulo, intervaloDiaOperacionalUtc } from "../src/lib/dataCivil";
 import { DEV_CONSOLE_SYNTHETIC_COLABORADOR_ID } from "./dev-console-auth";
 import { rotinaAutorizada } from "./frase-do-dia";
@@ -546,6 +547,7 @@ export async function adminNotificacoes(request: Request, env: Env): Promise<Res
         config: { atraso_habilitado: raw.atraso_habilitado !== "false", frequencia_atraso_horas: Number(raw.frequencia_atraso_horas ?? 24), max_tentativas: Number(raw.max_tentativas ?? 3), atraso_recorrente_intervalo_dias: Number(raw.atraso_recorrente_intervalo_dias ?? 1) },
         templates: templates.data ?? [], padroes: TEMPLATES_PADRAO, variaveis: VARIAVEIS_TEMPLATE, diaRecorrente: DIA_RECORRENTE, logs: logs.data ?? [], clientes: clientes.data ?? [], atrasadas: atrasadas.count ?? 0, aVencer: aVencer.count ?? 0,
         pushSubscriptions: subscriptions.count ?? 0,
+        pushChannels: await statusCanaisPush(env),
         // Avisos da jornada (migration_093). Ausente = estrutura ainda não aplicada neste ambiente.
         eventos: eventos.error ? null : eventos.data ?? [], eventosPadrao: EVENTOS_PADRAO, categoriasEventos: NOMES_CATEGORIA,
       });

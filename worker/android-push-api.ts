@@ -5,7 +5,7 @@
  */
 import { getCookie, verificarTokenSessao } from "./session";
 import { createServiceSupabaseClient, type Env } from "./supabase";
-import { fcmHabilitado } from "./android-fcm-sender";
+import { fcmDisponivel } from "./android-fcm-sender";
 
 const DEVICE_KEY_RE = /^[a-f0-9]{8}-[a-f0-9-]{16,120}$/i;
 const TOKEN_RE = /^[A-Za-z0-9_:.-]{32,4096}$/;
@@ -55,7 +55,7 @@ export async function androidPushApi(request: Request, env: Env): Promise<Respon
     const { data, error } = await db.from("android_push_tokens")
       .select("id").eq("cliente_id", session.clienteId).eq("device_key", deviceKey).limit(1);
     if (error) return response({ erro: "Não foi possível consultar o dispositivo." }, 503);
-    return response({ registered: Boolean(data?.length), deliveryConfigured: Boolean(data?.length) && fcmHabilitado(env) });
+    return response({ registered: Boolean(data?.length), deliveryConfigured: Boolean(data?.length) && await fcmDisponivel(env) });
   }
 
   if (url.pathname === `${PATH_PREFIX}register` && request.method === "POST") {
@@ -92,7 +92,7 @@ export async function androidPushApi(request: Request, env: Env): Promise<Respon
     const { error: cleanupError } = await db.from("android_push_tokens")
       .delete().eq("cliente_id", session.clienteId).eq("device_key", deviceKey).neq("token", token);
     if (cleanupError) return response({ erro: "Dispositivo registrado, mas limpeza pendente." }, 503);
-    return response({ registered: true, deliveryConfigured: fcmHabilitado(env) });
+    return response({ registered: true, deliveryConfigured: await fcmDisponivel(env) });
   }
 
   if (url.pathname === `${PATH_PREFIX}unregister` && request.method === "POST") {
@@ -106,3 +106,4 @@ export async function androidPushApi(request: Request, env: Env): Promise<Respon
   }
   return response({ erro: "Método não permitido." }, 405);
 }
+
