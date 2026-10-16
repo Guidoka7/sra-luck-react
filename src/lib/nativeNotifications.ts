@@ -20,7 +20,7 @@ function nativeBridge(): AndroidMessageBridge | null {
   return typeof bridge?.postMessage === "function" ? bridge : null;
 }
 
-function sendNativeNotificationAction(action: "notifications:status" | "notifications:request" | "notifications:settings"): boolean {
+function sendNativeNotificationAction(action: "notifications:status" | "notifications:request" | "notifications:settings" | "push:token"): boolean {
   const bridge = nativeBridge();
   if (!bridge) return false;
   try {
