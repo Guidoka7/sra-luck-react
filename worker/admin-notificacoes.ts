@@ -265,6 +265,7 @@ export async function registrarNotificacao(env: Env, db: Db, input: {
       tag: input.tag ?? `notificacao-${notificacao.id}`,
       notificationId: notificacao.id,
       installmentId: input.referenciaId ?? null,
+      tipo: input.tipo,
       action: input.action ?? null,
       destino: input.destino ?? "agenda",
     });
