@@ -75,7 +75,8 @@ describe("Android QA token access without a desktop", () => {
   it("somente solicita token via ação nativa fixa e aceita token válido", async () => {
     const win = makeWindow(trustedOrigin);
     const promise = requestNativeFcmQaToken();
-    expect(win.SraLuckNative.postMessage).toHaveBeenCalledExactlyOnceWith("push:token");
+    expect(win.SraLuckNative.postMessage).toHaveBeenCalledTimes(1);
+    expect(win.SraLuckNative.postMessage).toHaveBeenCalledWith("push:token");
     const e = new Event("sra-luck-native-fcm-token");
     Object.defineProperty(e, "detail", { value: { token: "qaToken_1234567890123456789012345678901234567890" } });
     win.dispatchEvent(e);
