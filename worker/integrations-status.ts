@@ -1,3 +1,4 @@
+import { statusFirebasePush } from "./push-settings";
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { estadosIntegracoes, obterCredencialParaValidacao } from "./integrations-credenciais";
 import { getCookie, verificarTokenAdmin } from "./session";
@@ -15,6 +16,8 @@ type EstadoIntegracao = "pronto_para_configurar" | "credenciais_presentes" | "pl
 type EstadoValidacao = "nao_configurada" | "credenciais_salvas" | "aguardando_validacao" | "conectada" | "erro_autenticacao" | "erro_configuracao" | "indisponivel" | "planejada";
 
 type StatusIntegracao = {
+  firebase?: Awaited<ReturnType<typeof statusFirebasePush>>;
+  templatesCompartilhados?: boolean;
   id: string;
   nome: string;
   grupo: "comunicacao" | "pagamentos" | "crm" | "bancos";
@@ -144,6 +147,7 @@ export async function integrationsStatusApi(request: Request, env: Env): Promise
     obterCredencialParaValidacao(env, "rd_station", "refresh_token"),
   ]);
 
+  const firebasePush = await statusFirebasePush(env);
   const pushCredenciais = Boolean(pushPublicKey && pushPrivateKey && pushSubject);
   const pushValidacao = pushCredenciais
     ? await validarConfiguracaoVapid({ subject: pushSubject!, publicKey: pushPublicKey!, privateKey: pushPrivateKey! })
@@ -208,9 +212,10 @@ export async function integrationsStatusApi(request: Request, env: Env): Promise
 
   const integracoes: StatusIntegracao[] = [
     {
-      id: "web_push", nome: "Web Push", grupo: "comunicacao", estado: estadoBase(pushTable, pushCredenciais),
-      credenciaisConfiguradas: pushCredenciais, persistenciaPronta: pushTable, conexaoLiveVerificada: estadoAtivo("web_push").ativo && pushValidacao.valido,
-      detalhes: pushValidacao.valido
+      id: "web_push", nome: "Notificações Push", grupo: "comunicacao", estado: estadoBase(pushTable || firebasePush.dispositivosDisponiveis, pushCredenciais || firebasePush.configurado),
+      credenciaisConfiguradas: pushCredenciais || firebasePush.configurado, persistenciaPronta: pushTable || firebasePush.dispositivosDisponiveis, conexaoLiveVerificada: estadoAtivo("web_push").ativo && (pushValidacao.valido || firebasePush.validado),
+      firebase: firebasePush, templatesCompartilhados: true,
+      detalhes: firebasePush.configurado ? `Firebase ${firebasePush.validado ? "autenticado" : "aguardando validação"}; Web Push ${pushValidacao.valido ? "validado" : "sem VAPID válido"}. Ambos usam os mesmos templates, eventos e automações.` : pushValidacao.valido
         ? "Configuração VAPID validada criptograficamente pelo sistema. O envio usa as chaves salvas no painel."
         : pushCredenciais
           ? `Credenciais VAPID presentes, mas inválidas: ${pushValidacao.detalhe}`
@@ -218,9 +223,9 @@ export async function integrationsStatusApi(request: Request, env: Env): Promise
       eventosRegistrados: pushCount,
       ultimaVerificacao: testePush?.created_at ?? null,
       ...estadoAtivo("web_push"),
-      estadoValidacao: estadoValidacaoDe({ credenciais: pushCredenciais, ...estadoAtivo("web_push"), teste: testes.get("web_push") }).estado,
-      codigoValidacao: estadoValidacaoDe({ credenciais: pushCredenciais, ...estadoAtivo("web_push"), teste: testes.get("web_push") }).codigo,
-      latenciaMs: estadoValidacaoDe({ credenciais: pushCredenciais, ...estadoAtivo("web_push"), teste: testes.get("web_push") }).latencia,
+      estadoValidacao: estadoValidacaoDe({ credenciais: pushCredenciais || firebasePush.configurado, ...estadoAtivo("web_push"), teste: testes.get("web_push") }).estado,
+      codigoValidacao: estadoValidacaoDe({ credenciais: pushCredenciais || firebasePush.configurado, ...estadoAtivo("web_push"), teste: testes.get("web_push") }).codigo,
+      latenciaMs: estadoValidacaoDe({ credenciais: pushCredenciais || firebasePush.configurado, ...estadoAtivo("web_push"), teste: testes.get("web_push") }).latencia,
     },
     {
       id: "mercado_pago", nome: "Mercado Pago", grupo: "pagamentos", estado: estadoBase(paymentTable && eventTable, mpCredenciais),

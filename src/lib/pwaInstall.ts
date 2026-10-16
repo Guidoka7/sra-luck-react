@@ -1,3 +1,12 @@
+/** O APK existente expõe o container apenas na origem oficial. */
+export function isCapacitorNativeApp(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const nativeWindow = window as Window & { __sraLuckNativeApp?: boolean; Capacitor?: { isNativePlatform?: () => boolean } };
+    return nativeWindow.__sraLuckNativeApp === true || nativeWindow.Capacitor?.isNativePlatform?.() === true;
+  } catch { return false; }
+}
+
 /** Fonte única de verdade para o estado de instalação do PWA da cliente. */
 
 export const PWA_INSTALLED_KEY = "sra-luck-pwa-installed-v2";

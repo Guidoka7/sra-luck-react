@@ -178,18 +178,18 @@ export const REGISTRO_INTEGRACOES: Integracao[] = [
   },
   {
     id: "web_push",
-    nome: "Web Push",
+    nome: "Notificações Push",
     grupo: "comunicacao",
     documentacao: "https://datatracker.ietf.org/doc/html/rfc8292",
-    autenticacao: "Par de chaves VAPID + subject.",
+    autenticacao: "Web Push: VAPID + subject. Android: conta de serviço Firebase FCM, no mesmo cofre.",
     funcoes: [
-      { id: "enviar_notificacao", nome: "Enviar notificação ao aparelho", descricao: "Entrega as notificações do app às clientes inscritas.", direcao: "saida", origem: "notificacoes_cliente", destino: "Serviço de push do navegador", situacao: "disponivel" },
+      { id: "enviar_notificacao", nome: "Enviar notificação ao aparelho", descricao: "Entrega as notificações do app às clientes inscritas.", direcao: "saida", origem: "notificacoes_cliente", destino: "Web Push do navegador e Firebase FCM do Android", situacao: "disponivel" },
     ],
     webhooks: [],
     sincronizacao: [{ modo: "sob_demanda", descricao: "Um envio por notificação.", situacao: "disponivel" }],
     mapeamento: [],
     limites: ["Aceito pelo serviço de push não significa lido pela cliente."],
-    regras: [],
+    regras: ["Templates, variáveis, régua, eventos, aprovação e histórico únicos para Web Push e Firebase.", "Cada aviso é registrado uma vez; os canais recebem o mesmo conteúdo."],
   },
 ];
 

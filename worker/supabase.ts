@@ -22,6 +22,8 @@ export interface Env {
   WEB_PUSH_VAPID_PUBLIC_KEY?: string;
   WEB_PUSH_VAPID_PRIVATE_KEY?: string;
   WEB_PUSH_VAPID_SUBJECT?: string;
+  /** Credencial FCM privada; também pode ser salva no cofre web_push. */
+  FCM_SERVICE_ACCOUNT_JSON?: string;
 
   // Integrações — manter exclusivamente como secrets/vars do Worker.
   RD_WEBHOOK_SECRET?: string;

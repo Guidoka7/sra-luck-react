@@ -41,7 +41,7 @@ describe("Web Push administrativo", () => {
   it("persiste notificação in-app, log e resultado real do push", () => {
     expect(source).toContain('from("notificacoes_cliente").insert');
     expect(source).toContain('from("notificacao_logs").insert');
-    expect(source).toContain("enviarWebPushParaCliente(env, db");
+    expect(source).toContain("enviarPushParaClienteTodosCanais(env, db");
     expect(source).toContain("push_enviadas: push.enviadas");
     expect(source).toContain("push_status: pushStatus");
   });
