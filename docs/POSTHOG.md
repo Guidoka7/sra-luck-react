@@ -26,11 +26,14 @@ Geolocalização por IP é desativada nos eventos; o serviço necessariamente re
 a conexão de rede. Do Not Track é respeitado.
 
 Ativo apenas em builds PROD do Vite (inclui previews). Os eventos têm ambiente
-producao para sraluckapp.vercel.app e homologacao para os outros hosts.
-Se mudar o domínio oficial, atualizar essa classificação.
+producao para os domínios publicados da Juntoapp: sra-luck-react-tan.vercel.app,
+sra-luck-react-juntoapp.vercel.app e sra-luck-react-git-main-juntoapp.vercel.app.
+Os demais hosts são homologacao. VITE_POSTHOG_PRODUCTION_HOSTS permite substituir
+a lista por domínios exatos separados por vírgula, após novo build/deploy.
 
 Variáveis opcionais:
 
+- VITE_POSTHOG_PRODUCTION_HOSTS: substitui a lista de domínios de produção.
 - VITE_POSTHOG_ENABLED=false: desativa a integração após novo build/deploy.
 - VITE_POSTHOG_KEY: substitui a chave pública.
 - VITE_POSTHOG_HOST: substitui https://us.i.posthog.com.
