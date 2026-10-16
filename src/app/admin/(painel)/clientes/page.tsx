@@ -24,7 +24,7 @@ import { useAcessoTotalAdmin } from "@/lib/adminAccess";
 
 type Funil = "aguardando" | "cadastradas" | "canceladas";
 type ViewMode = "list" | "grid";
-type SortMode = "recent" | "old" | "az" | "za";
+type SortMode = "fechamento_asc" | "fechamento_desc" | "recent" | "old" | "az" | "za";
 type PeriodMode = "all" | "today" | "7" | "30";
 type TotaisClientes = { aguardandoCadastroFinanceiro: number; cadastradas: number; canceladas: number };
 
@@ -73,6 +73,7 @@ function detalheGeografico(v: {cidade_origem?: string | null; uf_origem?: string
   return info.length ? " · " + info.join(" · ") : "";
 }
 function tempo(v: string | null | undefined) { const t = v ? new Date(v).getTime() : 0; return Number.isFinite(t) ? t : 0; }
+function exibirFechamento(data: string | null | undefined) { const t = tempo(data); return t ? new Date(t).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "Não informada"; }
 const TAMANHO_PAGINA_CRM = 100;
 /** Início do período (horário local) para o filtro no servidor; "all" = sem filtro. */
 function periodoDesde(periodo: PeriodMode): string | null {
@@ -92,8 +93,16 @@ function noPeriodo(criadoEm: string | null | undefined, periodo: PeriodMode) {
   const dias = Math.floor((new Date(agora.getFullYear(), agora.getMonth(), agora.getDate()).getTime() - new Date(criado.getFullYear(), criado.getMonth(), criado.getDate()).getTime()) / 86_400_000);
   return periodo === "today" ? dias === 0 : dias >= 0 && dias <= Number(periodo);
 }
-function ordenar<T>(lista: T[], modo: SortMode, nome: (x: T) => string, criado: (x: T) => string | null | undefined) {
+function ordenar<T>(lista: T[], modo: SortMode, nome: (x: T) => string, criado: (x: T) => string | null | undefined, fechado: (x: T) => string | null | undefined) {
   return [...lista].sort((a, b) => {
+    if (modo === "fechamento_asc" || modo === "fechamento_desc") {
+      const da = tempo(fechado(a)), db = tempo(fechado(b));
+      // Registros sem data de fechamento comprovada ficam por último.
+      if (!da) return db ? 1 : nome(a).localeCompare(nome(b), "pt-BR");
+      if (!db) return -1;
+      const diff = modo === "fechamento_asc" ? da - db : db - da;
+      return diff || nome(a).localeCompare(nome(b), "pt-BR");
+    }
     if (modo === "recent") return tempo(criado(b)) - tempo(criado(a));
     if (modo === "old") return tempo(criado(a)) - tempo(criado(b));
     const cmp = nome(a).localeCompare(nome(b), "pt-BR", { sensitivity: "base" });
@@ -133,7 +142,7 @@ export default function ClientesPage() {
   const [banco, setBanco] = useState("all");
   const [status, setStatus] = useState<StatusContratoCliente | "all">("all");
   const [periodo, setPeriodo] = useState<PeriodMode>("all");
-  const [ordenacao, setOrdenacao] = useState<SortMode>("recent");
+  const [ordenacao, setOrdenacao] = useState<SortMode>("fechamento_asc");
   const [view, setView] = useState<ViewMode>("list");
   const [menuId, setMenuId] = useState<string | null>(null);
   const [drawer, setDrawer] = useState<{ id: string | null; cliente: Cliente | null; venda: NovaVenda | null; aba: AbaDrawer } | null>(null);
@@ -221,12 +230,12 @@ export default function ClientesPage() {
     if (termo && ![c.nome_completo, c.cpf, c.telefone, c.consultora, c.origem_venda, c.banco].filter(Boolean).join(" ").toLocaleLowerCase("pt-BR").includes(termo)) return false;
     if (banco !== "all" && c.banco !== banco) return false;
     if (status !== "all" && (c.status_contrato ?? "ativo") !== status) return false;
-    return noPeriodo(c.created_at, periodo);
-  }), ordenacao, (c) => c.nome_completo ?? "", (c) => c.created_at), [baseClientes, termo, banco, status, periodo, ordenacao]);
+    return noPeriodo(ordenacao.startsWith("fechamento_") ? c.data_fechamento_crm : c.created_at, periodo);
+  }), ordenacao, (c) => c.nome_completo ?? "", (c) => c.created_at, (c) => c.data_fechamento_crm), [baseClientes, termo, banco, status, periodo, ordenacao]);
   const vendasFiltradas = useMemo(() => ordenar(novas.filter((v) => {
     if (termo && ![v.nome_completo, v.cpf, v.telefone, v.vendedora_responsavel, v.origem_venda].filter(Boolean).join(" ").toLocaleLowerCase("pt-BR").includes(termo)) return false;
-    return noPeriodo(v.created_at, periodo);
-  }), ordenacao, (v) => v.nome_completo ?? "", (v) => v.created_at), [novas, termo, periodo, ordenacao]);
+    return noPeriodo(ordenacao.startsWith("fechamento_") ? v.data_venda : v.created_at, periodo);
+  }), ordenacao, (v) => v.nome_completo ?? "", (v) => v.created_at, (v) => v.data_venda), [novas, termo, periodo, ordenacao]);
 
   const counts: Record<Funil, number | null> = {
     aguardando: totalCrmGeral != null && totaisClientes ? totalCrmGeral + totaisClientes.aguardandoCadastroFinanceiro : null,
@@ -317,7 +326,7 @@ export default function ClientesPage() {
           <span className={styles.orderLabel}>Ordenar por</span>
           <label className={styles.smallSelect}>
             <select value={ordenacao} onChange={(e) => setOrdenacao(e.target.value as SortMode)} aria-label="Ordenar clientes">
-              <option value="recent">Mais recentes</option><option value="old">Mais antigos</option><option value="az">Nome A-Z</option><option value="za">Nome Z-A</option>
+              <option value="fechamento_asc">Fechamento: antigos primeiro</option><option value="fechamento_desc">Fechamento: recentes primeiro</option><option value="recent">Cadastro: mais recentes</option><option value="old">Cadastro: mais antigos</option><option value="az">Nome A-Z</option><option value="za">Nome Z-A</option>
             </select>
             <Svg d={ICON.chevron} />
           </label>
