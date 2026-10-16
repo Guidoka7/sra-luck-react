@@ -167,7 +167,7 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
     const busca = (url.searchParams.get("busca") ?? "").trim().replace(/[%_,()*\\]/g, " ").replace(/\s+/g, " ").slice(0, 80);
     const desde = url.searchParams.get("desde");
     let query = db.from("novas_vendas")
-      .select("id,rd_station_id,cliente_id,nome_completo,cpf,telefone,email,data_venda,vendedora_responsavel,valor_contrato,quantidade_parcelas,valor_parcela,taxa_administrativa,tipo_venda,banco_local,origem_venda,campanha_local,status,created_at,updated_at,vendedora_id", { count: "exact" })
+      .select("id,rd_station_id,cliente_id,nome_completo,cpf,telefone,email,data_venda,fechamento_crm:rd_snapshot->>closed_at,vendedora_responsavel,valor_contrato,quantidade_parcelas,valor_parcela,taxa_administrativa,tipo_venda,banco_local,origem_venda,campanha_local,status,created_at,updated_at,vendedora_id", { count: "exact" })
       .eq("status", "aguardando_cadastro").is("cliente_id", null);
     if (busca) {
       const termo = `%${busca}%`;
@@ -177,7 +177,7 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
         ...(digitos.length >= 3 ? [`cpf.ilike.%${digitos}%`, `telefone.ilike.%${digitos}%`] : []),
       ].join(","));
     }
-    if (desde && /^\d{4}-\d{2}-\d{2}/.test(desde)) query = query.gte(plano.coluna === "data_venda" ? "data_venda" : "created_at", desde);
+    if (desde && /^\d{4}-\d{2}-\d{2}/.test(desde)) query = query.gte("created_at", desde);
     // A ordenação precisa acontecer no banco antes do .range para não reorganizar
     // somente os 100 registros já carregados; id desempata datas iguais.
     query = query.order(plano.coluna, { ascending: plano.ascending, nullsFirst: false }).order("id", { ascending: true });
@@ -208,13 +208,13 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
     for (let pagina = 0; pagina < 100; pagina++) {
       const de = pagina * PAGE_SIZE;
       let query = db.from("novas_vendas")
-        .select("id,rd_station_id,cliente_id,nome_completo,cpf,telefone,email,data_venda,vendedora_responsavel,valor_contrato,quantidade_parcelas,valor_parcela,taxa_administrativa,tipo_venda,banco_local,origem_venda,status,created_at,updated_at,vendedora_id", { count: "exact" });
+        .select("id,rd_station_id,cliente_id,nome_completo,cpf,telefone,email,data_venda,fechamento_crm:rd_snapshot->>closed_at,vendedora_responsavel,valor_contrato,quantidade_parcelas,valor_parcela,taxa_administrativa,tipo_venda,banco_local,origem_venda,status,created_at,updated_at,vendedora_id", { count: "exact" });
       if (status) query = query.eq("status", status);
       if (status === "aguardando_cadastro") query = query.is("cliente_id", null);
       if (escopoAtual && funis.length) query = query.in("rd_pipeline_id", funis);
       if (escopoAtual && ultimaImportacao) query = query.gte("sincronizado_rd_em", ultimaImportacao);
       const { data, error, count } = await query
-        .order("data_venda", { ascending: true, nullsFirst: false })
+        .order("rd_snapshot->>closed_at", { ascending: true, nullsFirst: false })
         .order("id", { ascending: true })
         .range(de, de + PAGE_SIZE - 1);
       if (error) return json({ erro: publicError(error) }, 500);
