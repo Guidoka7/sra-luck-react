@@ -8,6 +8,7 @@ import { ThemeProvider } from "./components/ui/ThemeProvider";
 import { AppErrorBoundary } from "./components/ui/AppErrorBoundary";
 import { PwaRegister } from "./components/ui/PwaRegister";
 import { instalarMonitoramentoGlobal, registrarAcesso } from "./lib/monitoramento";
+import { registrarTelaPostHog } from "./lib/posthog";
 import { limparFlagsPwaAntigas } from "./lib/pwaInstall";
 import { carregarRegrasApp } from "./lib/regrasOperacionais";
 import { AdminAppearanceBootstrap } from "./features/admin/AdminModuleShell";
@@ -96,6 +97,10 @@ function App() {
     // Histórico de acesso do Admin: cada tela /admin aberta. O app da cliente
     // registra por aba em AgendaPage.
     if (path.startsWith("/admin")) registrarAcesso(path);
+  }, [path]);
+
+  useEffect(() => {
+    if (!path.startsWith("/admin")) registrarTelaPostHog(path);
   }, [path]);
 
   useEffect(() => {
