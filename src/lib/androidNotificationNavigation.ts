@@ -22,6 +22,8 @@ export function destinoFinanceiroPush(
   if (!boleto) return { estado: "not_found", id: null };
   if (boleto.status === "pago") return { estado: "paid", id };
   if (boleto.status === "pendente_confirmacao") return { estado: "review", id };
+  // Falha fechada: status cancelado/desconhecido nunca abre checkout ou upload.
+  if (boleto.status !== "nao_pago" && boleto.status !== "rejeitado") return { estado: "not_paid", id };
   if (acao === "detalhes") return { estado: "not_paid", id };
   return { estado: acao === "comprovante" ? "upload" : "payment", id };
 }
