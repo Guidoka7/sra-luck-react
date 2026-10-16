@@ -257,6 +257,10 @@ Não remover light/dark ou opções existentes durante refino.
 
 ### Integrações
 
+Analytics de produto: `src/lib/posthog.ts` (SDK lazy + filtro estrito, sem replay/perfis),
+integrado em `main.tsx`, `monitoramento.ts` e login da cliente. Configuração, eventos,
+limitações e rollback: `docs/POSTHOG.md`. Não substitui a auditoria interna/Guardian.
+
 Procurar:
 
 - `worker/integrations-core.ts`;
