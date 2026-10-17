@@ -6,7 +6,9 @@ import { createServiceSupabaseClient, type Env } from "./supabase";
 import { atualizarCatalogoCrm } from "./crm-catalogo";
 import { configDaFuncao, type ConfigCrm } from "./integracoes-registro";
 import { listarNegociacoesDoFunil } from "./crm-origem-geral";
-import { descartarRevisao, descreverProgressoFunis, importarCrm, importarMesmoAssim, itensDaImportacao, lerProgresso, listarImportacoes, opcoesCrm, ORCAMENTO_RODADA_MS, revisarEmLote, usarPerfilDaDuplicata, type AcaoRevisaoLote } from "./crm-importacao";
+import { consultaPorFechamento } from "./crm-fechamento";
+import { reconciliarPagina } from "./crm-reconciliacao";
+import { descartarRevisao, descreverProgressoFunis, funisConfigurados, importarCrm, importarMesmoAssim, itensDaImportacao, lerProgresso, listarImportacoes, opcoesCrm, ORCAMENTO_RODADA_MS, revisarEmLote, usarPerfilDaDuplicata, type AcaoRevisaoLote } from "./crm-importacao";
 import { createLogger, requestLogger } from "./logger";
 import { receberEventoWebhookRd } from "./rd-webhook-fila";
 
@@ -945,6 +947,39 @@ async function rotasCrm(request: Request, env: Env, adminId: string, path: strin
       await db.from("logs_alteracoes").insert({ usuario: `admin:${adminId}`, acao: "atualizou_catalogo_rd_station", entidade: "integracoes", entidade_id: "rd_station", detalhes: { funis: r.funis.length, duracaoMs: r.catalogo.duracaoMs, escritaNoRd: false } });
       return json(r);
     } catch (error) { return json(erroOpcoesRd(error), 502); }
+  }
+  // Conciliação de UMA página e um funil explícito. Nenhuma escrita no RD ou Sra. Luck.
+  // A fonte é exclusivamente GET /crm/v2/deals; contatos não são consultados.
+  if (path.endsWith("/reconciliacao") && request.method === "GET") {
+    const funil = stringValue(url.searchParams.get("funil"));
+    const paginaBruta = stringValue(url.searchParams.get("pagina") || "1");
+    const pagina = Number(paginaBruta);
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(funil) || !/^[1-9][0-9]{0,2}$/.test(paginaBruta) || pagina > 100)
+      return json({ codigo: "RECONCILIACAO_PARAMETROS_INVALIDOS" }, 400);
+    try {
+      const config = await configDaFuncao<ConfigCrm>(env, "rd_station", "importacao", { db });
+      // Não alargar silenciosamente para todos os funis ou mudar o filtro da importação.
+      if (config.status !== "data_fechamento" || config.todosFunis === true ||
+          !funisConfigurados(config).some((f) => f.pipelineId === funil))
+        return json({ codigo: "RECONCILIACAO_SELECAO_INCOMPATIVEL" }, 409);
+      const deals = await paginaDeals(env, consultaPorFechamento("pipeline_id:" + funil), null, pagina);
+      // Página vazia continua válida, desde que o RD confirme a resposta sem erro.
+      const ids = [...new Set(deals.map((d) => stringValue(d.id)).filter((s) => /^[A-Za-z0-9_-]{1,80}$/.test(s)))];
+      if (!ids.length) return json(reconciliarPagina(funil, pagina, deals, [], []));
+      const [buscaVendas, buscaRevisoes] = await Promise.all([
+        db.from("novas_vendas").select("rd_station_id,cliente_id,status,tipo_agendamento_crm,rd_updated_at,rd_excluido_em").in("rd_station_id", ids).limit(1000),
+        db.from("integracao_importacao_itens").select("external_id,resultado,revisado_em")
+          .in("external_id", ids).in("resultado", ["duplicada", "cliente_existente", "importada_apos_revisao"]).limit(1000),
+      ]);
+      if (buscaVendas.error || buscaRevisoes.error || (buscaVendas.data?.length ?? 0) >= 1000 ||
+          (buscaRevisoes.data?.length ?? 0) >= 1000)
+        return json({ codigo: "RECONCILIACAO_EVIDENCIAS_INCOMPLETAS" }, 503);
+      return json(reconciliarPagina(funil, pagina, deals, buscaVendas.data ?? [], buscaRevisoes.data ?? []));
+    } catch (error) {
+      const code = error instanceof Error && /^RD_[A-Z0-9_]+$/.test(error.message)
+        ? error.message : "RECONCILIACAO_CONSULTA_FALHOU";
+      return json({ codigo: code, paridade_global_comprovada: false }, 503);
+    }
   }
   if (path.endsWith("/importacoes/progresso") && request.method === "GET") {
     try{
