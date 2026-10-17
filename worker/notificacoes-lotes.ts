@@ -596,7 +596,7 @@ async function enviarItem(ctx: Contexto, item: ItemLinha, config: ConfigCentral,
     let notificacaoId = item.notificacao_id;
     if (reprocesso && notificacaoId && ctx.reenviarPush) {
       // A notificação no app já existe: só tenta o push de novo (sem duplicar no app).
-      const r = await ctx.reenviarPush(ctx.env, ctx.db, item.cliente_id, { title: titulo, body: item.mensagem!, url: `/agenda?abrirComprovante=${encodeURIComponent(primeira.boletoId)}`, tag: `lote-${item.lote_id}-${item.cliente_id}`, notificationId: notificacaoId, installmentId: primeira.boletoId, action: "upload_receipt", destino: "pagamentos" });
+      const r = await ctx.reenviarPush(ctx.env, ctx.db, item.cliente_id, { title: titulo, body: item.mensagem!, url: `/agenda?abrirComprovante=${encodeURIComponent(primeira.boletoId)}`, tag: `lote-${item.lote_id}-${item.cliente_id}`, notificationId: notificacaoId, installmentId: primeira.boletoId, tipo: atrasada ? "parcela_atrasada" : "parcela_vencer", action: "upload_receipt", destino: "pagamentos" });
       pushStatus = !r.configurado ? "nao_configurado" : r.enviadas > 0 ? (r.falhas > 0 ? "parcial" : "enviada") : r.falhas > 0 ? "falhou" : "sem_dispositivo";
     } else {
       const enviar = ctx.enviar;

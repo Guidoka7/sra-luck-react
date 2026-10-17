@@ -29,6 +29,8 @@ export interface WebPushPayload {
   notificationId?: string | null;
   installmentId?: string | null;
   action?: string | null;
+  /** Tipo salvo na notificação: permite escolher botões Android sem analisar texto editável. */
+  tipo?: string | null;
   /** Aba do app a abrir ao tocar (agenda, pagamentos, clube, jornada...). */
   destino?: string | null;
 }

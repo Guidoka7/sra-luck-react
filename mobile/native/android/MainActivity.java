@@ -48,6 +48,7 @@ public class MainActivity extends BridgeActivity {
     private static final String NOTIFICATION_CHANNEL_ID = "sra_luck_avisos";
     private static final String NATIVE_SETTINGS_ASSET = "sra-luck-native-settings.js";
     private String settingsScript = "";
+    private boolean pushNavigatorReady = false;
 
     private static final String GUARD_SCRIPT =
             "(function(){"
@@ -118,6 +119,63 @@ public class MainActivity extends BridgeActivity {
                 }
             });
         }
+        // Após instalar o WebMessageListener, aplicar o destino recebido quando
+        // o aplicativo estava fechado. É uma rota interna, nunca URL do push.
+        pushNavigatorReady = true;
+        webView.post(() -> abrirNotificacao(getIntent()));
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        // Capacitor chama onNewIntent dentro de super.onCreate: só navegar
+        // aqui após o bootstrap, para não abrir a mesma ação duas vezes.
+        if (pushNavigatorReady) abrirNotificacao(intent);
+    }
+
+    private void abrirNotificacao(Intent intent) {
+        if (intent == null || !intent.hasExtra(SraLuckFirebaseMessagingService.EXTRA_ACTION)) return;
+        String acao = intent.getStringExtra(SraLuckFirebaseMessagingService.EXTRA_ACTION);
+        String destino = intent.getStringExtra(SraLuckFirebaseMessagingService.EXTRA_DESTINATION);
+        String parcelaId = intent.getStringExtra(SraLuckFirebaseMessagingService.EXTRA_INSTALLMENT);
+
+        // O ID só seleciona parcela depois que a API autenticada da cliente
+        // devolve a parcela. URLs externas e identificadores inválidos são ignorados.
+        boolean parcelaValida = parcelaId != null &&
+                parcelaId.matches("(?i)^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$");
+        String tela;
+        String detalhe = null;
+        if (acao == null) return;
+        switch (acao) {
+            case "pay": tela = "parcelas"; detalhe = parcelaValida ? "pagar" : null; break;
+            case "upload_receipt": tela = "parcelas"; detalhe = parcelaValida ? "comprovante" : null; break;
+            case "payment_detail": tela = "parcelas"; detalhe = parcelaValida ? "detalhes" : null; break;
+            case "installments": tela = "parcelas"; break;
+            case "schedule": tela = "agenda"; break;
+            case "journey": tela = "jornada"; break;
+            case "benefits": tela = "clube"; break;
+            case "open":
+                if ("parcelas".equals(destino) || "financeiro".equals(destino) || "pagamentos".equals(destino)) tela = "parcelas";
+                else if ("clube".equals(destino) || "premios".equals(destino)) tela = "clube";
+                else if ("jornada".equals(destino)) tela = "jornada";
+                else tela = "agenda";
+                break;
+            default: return;
+        }
+
+        Uri.Builder target = Uri.parse(QA_WEB_ORIGIN + "/agenda").buildUpon()
+                .appendQueryParameter("destino", tela);
+        if (detalhe != null) {
+            target.appendQueryParameter("parcelaId", parcelaId);
+            target.appendQueryParameter("acao", detalhe);
+        }
+        WebView view = bridge != null ? bridge.getWebView() : null;
+        if (view == null) return;
+        String endereco = target.build().toString();
+        view.post(() -> {
+            if (!isFinishing() && !isDestroyed()) view.loadUrl(endereco);
+        });
     }
 
     private void applyBrowserBoundary(WebView webView) {
@@ -250,7 +308,9 @@ public class MainActivity extends BridgeActivity {
         FirebaseMessaging.getInstance().getToken().addOnCompleteListener(this, task -> {
             if (!task.isSuccessful() || task.getResult() == null || task.getResult().isEmpty()) return;
             String token = task.getResult();
-            String deviceKey = SraLuckFirebaseMessagingService.installationId(this);
+            // Versão de protocolo: indica ao backend que este APK renderiza
+            // data-only com botões. O UUID base permanece estável na instalação.
+            String deviceKey = SraLuckFirebaseMessagingService.installationId(this) + "-a2";
             getSharedPreferences(SraLuckFirebaseMessagingService.PREFS, MODE_PRIVATE)
                     .edit().putString(SraLuckFirebaseMessagingService.KEY_TOKEN, token).apply();
             WebView currentView = bridge != null ? bridge.getWebView() : null;

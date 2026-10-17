@@ -92,3 +92,35 @@ entrega concluída.
   aceitação pela API, não prova de exibição.
 - **Aplicação publicada na Play Store:** testes com build assinado, sem
   `server.url` remoto, dados de teste e documentação de privacidade.
+
+
+## Ações Android nativas (protocolo `-a2`, branch de QA)
+
+As notificações continuam saindo do mesmo catálogo, aprovação, fila e banco. O backend
+seleciona até dois botões pelo `tipo` gravado: parcela vencida/a vencer → **Pagar agora**
+e **Ver parcelas**; comprovante rejeitado → **Enviar comprovante**; pagamento
+confirmado → **Ver pagamento**; agendamento, jornada e clube → as telas
+existentes correspondentes. Se não houver identificação de parcela válida, não
+oferecer pagamento direto.
+
+O APK compatível envia ao registro autenticado o `device_key` já existente com
+sufixo `-a2`. A instalação antiga continua usando o mesmo UUID; nenhuma nova
+tabela, credencial ou template é necessário. O Worker usa **FCM data-only** para
+essa versão, para que `FirebaseMessagingService.onMessageReceived` crie os CTAs
+também em segundo plano. Para tokens sem esse sufixo, preserva a notificação
+legada (`notification+data`). A chave FCM segue somente no backend.
+
+O `PendingIntent` usa exclusivamente ações em lista fechada; não aceita URL
+livre. A `MainActivity` abre uma rota interna `/agenda` e, quando necessário,
+passa o UUID da parcela. O React só exibe cobrança/comprovante após consultar a
+API com a sessão autenticada e validar que a parcela pertence à cliente. Se
+paga, em conferência ou em estado inesperado, não inicia novo pagamento.
+
+**Antes de publicação:** aprovar testes automatizados, gerar APK debug de QA,
+instalá-lo em um dispositivo autorizado, registrar novamente o token a2,
+enviar *um* aviso de teste e validar os botões com app aberto, em segundo plano
+e encerrado. Cobrir logout/troca de cliente, permissão negada, parcela paga,
+comprovante em análise, ausência de internet e versão antiga do APK. Não
+considerar HTTP 200 FCM prova de entrega física; confirmar pela exibição e toque
+no aparelho. Publicação de APK depende de nova compilação/instalação, não apenas
+do deploy React. Recursos iOS/PWA não são alterados nesta etapa.

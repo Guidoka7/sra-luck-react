@@ -7,6 +7,7 @@ import "@/styles/parcelas-lista.css";
 import { MarcaSraLuck } from "@/components/cliente/MarcaSraLuck";
 import { toast } from "sonner";
 import { calcularEncargosAtraso } from "@/lib/financeiro/encargos";
+import { destinoFinanceiroPush } from "@/lib/androidNotificationNavigation";
 
 export type PagamentoConfig = {
   pixChave: string | null;
@@ -119,6 +120,44 @@ export function ParcelasPrototype({ pagamento, onResumo }: { pagamento?: Pagamen
     const timer = window.setInterval(() => void carregar(), 30_000);
     return () => window.clearInterval(timer);
   }, [carregar]);
+
+  // O push abre primeiro a aba Financeiro. Somente depois de consultar os
+  // boletos pela sessão atual escolhemos a parcela e o modal correspondente.
+  // Isso impede usar o UUID do push para carregar dados de outra cliente.
+  useEffect(() => {
+    if (loading || erro || !dados?.boletos) return;
+    const destino = destinoFinanceiroPush(window.location.search, dados.boletos);
+    if (!destino) return;
+    const params = new URLSearchParams(window.location.search);
+    params.delete("acao");
+    params.delete("parcelaId");
+    const qs = params.toString();
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
+
+    if (!destino.id) {
+      toast.error("Não foi possível localizar essa parcela na sua conta.");
+      return;
+    }
+    const boleto = dados.boletos.find((b) => b.id === destino.id);
+    if (!boleto) return;
+    setSelecionada(boleto);
+    setDetalhePago(false);
+    setPaySheet(false);
+    setUpload(false);
+    setPagandoCartao(false);
+    if (destino.estado === "paid") {
+      setDetalhePago(true);
+    } else if (destino.estado === "review") {
+      toast.info("O comprovante dessa parcela já está em análise.");
+    } else if (destino.estado === "not_paid") {
+      toast.info("O pagamento ainda não foi confirmado. Confira suas parcelas.");
+    } else if (destino.estado === "payment") {
+      setPaySheet(true);
+    } else if (destino.estado === "upload") {
+      setArquivo(null);
+      setUpload(true);
+    }
+  }, [dados, loading, erro]);
 
   if (loading) return <div className="px-5 py-12 text-center text-[10.5px] font-light text-[#9A8A86]">Carregando parcelas...</div>;
   if (!dados || erro) {
