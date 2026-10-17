@@ -24,7 +24,7 @@ import { useAcessoTotalAdmin } from "@/lib/adminAccess";
 
 type Funil = "aguardando" | "cadastradas" | "canceladas";
 type ViewMode = "list" | "grid";
-type SortMode = "recent" | "old" | "az" | "za";
+type SortMode = "fechamento_asc" | "fechamento_desc" | "recent" | "old" | "az" | "za";
 type PeriodMode = "all" | "today" | "7" | "30";
 type TotaisClientes = { aguardandoCadastroFinanceiro: number; cadastradas: number; canceladas: number };
 
@@ -73,6 +73,7 @@ function detalheGeografico(v: {cidade_origem?: string | null; uf_origem?: string
   return info.length ? " · " + info.join(" · ") : "";
 }
 function tempo(v: string | null | undefined) { const t = v ? new Date(v).getTime() : 0; return Number.isFinite(t) ? t : 0; }
+function exibirFechamento(data: string | null | undefined) { const t = tempo(data); return t ? new Date(t).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "Não informada"; }
 const TAMANHO_PAGINA_CRM = 100;
 /** Início do período (horário local) para o filtro no servidor; "all" = sem filtro. */
 function periodoDesde(periodo: PeriodMode): string | null {
@@ -92,8 +93,16 @@ function noPeriodo(criadoEm: string | null | undefined, periodo: PeriodMode) {
   const dias = Math.floor((new Date(agora.getFullYear(), agora.getMonth(), agora.getDate()).getTime() - new Date(criado.getFullYear(), criado.getMonth(), criado.getDate()).getTime()) / 86_400_000);
   return periodo === "today" ? dias === 0 : dias >= 0 && dias <= Number(periodo);
 }
-function ordenar<T>(lista: T[], modo: SortMode, nome: (x: T) => string, criado: (x: T) => string | null | undefined) {
+function ordenar<T>(lista: T[], modo: SortMode, nome: (x: T) => string, criado: (x: T) => string | null | undefined, fechado: (x: T) => string | null | undefined, chave?: (x: T) => string) {
   return [...lista].sort((a, b) => {
+    if (modo === "fechamento_asc" || modo === "fechamento_desc") {
+      const da = tempo(fechado(a)), db = tempo(fechado(b));
+      // Registros sem data de fechamento comprovada ficam por último.
+      if (!da) return db ? 1 : (chave ? chave(a).localeCompare(chave(b)) : nome(a).localeCompare(nome(b), "pt-BR"));
+      if (!db) return -1;
+      const diff = modo === "fechamento_asc" ? da - db : db - da;
+      return diff || (chave ? chave(a).localeCompare(chave(b)) : nome(a).localeCompare(nome(b), "pt-BR"));
+    }
     if (modo === "recent") return tempo(criado(b)) - tempo(criado(a));
     if (modo === "old") return tempo(criado(a)) - tempo(criado(b));
     const cmp = nome(a).localeCompare(nome(b), "pt-BR", { sensitivity: "base" });
@@ -133,7 +142,7 @@ export default function ClientesPage() {
   const [banco, setBanco] = useState("all");
   const [status, setStatus] = useState<StatusContratoCliente | "all">("all");
   const [periodo, setPeriodo] = useState<PeriodMode>("all");
-  const [ordenacao, setOrdenacao] = useState<SortMode>("recent");
+  const [ordenacao, setOrdenacao] = useState<SortMode>("fechamento_asc");
   const [view, setView] = useState<ViewMode>("list");
   const [menuId, setMenuId] = useState<string | null>(null);
   const [drawer, setDrawer] = useState<{ id: string | null; cliente: Cliente | null; venda: NovaVenda | null; aba: AbaDrawer } | null>(null);
@@ -222,11 +231,21 @@ export default function ClientesPage() {
     if (banco !== "all" && c.banco !== banco) return false;
     if (status !== "all" && (c.status_contrato ?? "ativo") !== status) return false;
     return noPeriodo(c.created_at, periodo);
-  }), ordenacao, (c) => c.nome_completo ?? "", (c) => c.created_at), [baseClientes, termo, banco, status, periodo, ordenacao]);
+  }), ordenacao, (c) => c.nome_completo ?? "", (c) => c.created_at, (c) => c.data_fechamento_crm), [baseClientes, termo, banco, status, periodo, ordenacao]);
   const vendasFiltradas = useMemo(() => ordenar(novas.filter((v) => {
     if (termo && ![v.nome_completo, v.cpf, v.telefone, v.vendedora_responsavel, v.origem_venda].filter(Boolean).join(" ").toLocaleLowerCase("pt-BR").includes(termo)) return false;
     return noPeriodo(v.created_at, periodo);
-  }), ordenacao, (v) => v.nome_completo ?? "", (v) => v.created_at), [novas, termo, periodo, ordenacao]);
+  }), ordenacao, (v) => v.nome_completo ?? "", (v) => v.created_at, (v) => v.fechamento_crm, (v) => v.id), [novas, termo, periodo, ordenacao]);
+
+  // Mesma ordem para vendas recebidas do RD e perfis que aguardam financeiro.
+  // Perfis com vínculo ficam na primeira página, sem reaparecer em todas as páginas CRM.
+  const linhasAguardando = useMemo(() => ordenar([
+    ...(paginaCrm === 1 ? filtradas.map((cliente) => ({ cliente, venda: null as NovaVenda | null })) : []),
+    ...vendasFiltradas.map((venda) => ({ cliente: null as Cliente | null, venda })),
+  ], ordenacao, (x) => x.cliente?.nome_completo ?? x.venda?.nome_completo ?? "",
+  (x) => x.cliente?.created_at ?? x.venda?.created_at,
+  (x) => x.cliente?.data_fechamento_crm ?? x.venda?.fechamento_crm,
+  (x) => x.cliente?.id ?? x.venda?.id ?? ""), [paginaCrm, filtradas, vendasFiltradas, ordenacao]);
 
   const counts: Record<Funil, number | null> = {
     aguardando: totalCrmGeral != null && totaisClientes ? totalCrmGeral + totaisClientes.aguardandoCadastroFinanceiro : null,
@@ -234,7 +253,7 @@ export default function ClientesPage() {
     canceladas: totaisClientes?.canceladas ?? null,
   };
   const countAtual = counts[funil];
-  const total = ehAguardando ? vendasFiltradas.length + filtradas.length : filtradas.length;
+  const total = ehAguardando ? linhasAguardando.length : filtradas.length;
   const paginasCrm = Math.max(1, Math.ceil((totalNovasVendas ?? 0) / TAMANHO_PAGINA_CRM));
 
   function limparFiltros() { setBusca(""); setBanco("all"); setStatus("all"); setPeriodo("all"); }
@@ -317,7 +336,7 @@ export default function ClientesPage() {
           <span className={styles.orderLabel}>Ordenar por</span>
           <label className={styles.smallSelect}>
             <select value={ordenacao} onChange={(e) => setOrdenacao(e.target.value as SortMode)} aria-label="Ordenar clientes">
-              <option value="recent">Mais recentes</option><option value="old">Mais antigos</option><option value="az">Nome A-Z</option><option value="za">Nome Z-A</option>
+              <option value="fechamento_asc">Fechamento: antigos primeiro</option><option value="fechamento_desc">Fechamento: recentes primeiro</option><option value="recent">Cadastro: mais recentes</option><option value="old">Cadastro: mais antigos</option><option value="az">Nome A-Z</option><option value="za">Nome Z-A</option>
             </select>
             <Svg d={ICON.chevron} />
           </label>
@@ -332,23 +351,28 @@ export default function ClientesPage() {
         : total === 0 ? <div className={styles.emptyState}><Svg d={ICON.empty} /><strong>Nenhuma cliente encontrada.</strong><span>{ehAguardando ? "Nenhuma cliente recebida do CRM ou aguardando geração do financeiro." : "Ajuste a busca ou os filtros desta lista."}</span></div>
         : ehAguardando ? <div className={styles.tableWrap}>
             <table className={styles.table}>
-              <colgroup><col className={styles.clientCol} /><col className={styles.sellerCol} /><col className={styles.campaignCol} /><col className={styles.bankCol} /><col className={styles.statusCol} /></colgroup>
-              <thead><tr><th><span className={styles.thSort}>Cliente</span></th><th>Vendedora</th><th>Origem</th><th>Valor</th><th>Status</th></tr></thead>
+              <colgroup><col className={styles.clientCol} /><col className={styles.sellerCol} /><col className={styles.campaignCol} /><col className={styles.bankCol} /><col style={{ width: 110 }} /><col className={styles.statusCol} /></colgroup>
+              <thead><tr><th><span className={styles.thSort}>Cliente</span></th><th>Vendedora</th><th>Origem</th><th>Valor</th><th>Fechamento</th><th>Status</th></tr></thead>
               <tbody>
-                {filtradas.map((c) => <tr key={`cliente-${c.id}`} style={{ cursor: "pointer" }} onClick={() => abrir(c, "profile")}>
-                  <td><div className={styles.clientCell}><div className={styles.clientMeta}><div className={styles.clientName}>{c.nome_completo || "Sem nome"}</div><div className={styles.clientCpf}>{c.cpf ? formatarCpf(c.cpf) : "CPF não informado"}{detalheGeografico(c)}</div></div></div></td>
-                  <td>{c.consultora || <Dash />}</td>
-                  <td>{c.origem_venda || <Dash />}</td>
-                  <td>{formatarMoeda(Number(c.valor_contrato ?? 0))}</td>
-                  <td><span className={`${styles.statusPill} ${styles.statusSuspensa}`}><span className={styles.statusDot} />Falta gerar financeiro</span></td>
-                </tr>)}
-                {vendasFiltradas.map((v) => <tr key={`crm-${v.id}`} style={{ cursor: "pointer" }} onClick={() => abrirVenda(v)}>
-                  <td><div className={styles.clientCell}><div className={styles.clientMeta}><div className={styles.clientName}>{v.nome_completo || "Sem nome"}</div><div className={styles.clientCpf}>{v.cpf ? formatarCpf(v.cpf) : "CPF não informado"}{detalheGeografico(v)}</div></div></div></td>
-                  <td>{v.vendedora_responsavel || <Dash />}</td>
-                  <td>{v.origem_venda || <Dash />}</td>
-                  <td>{formatarMoeda(Number(v.valor_contrato ?? 0))}</td>
-                  <td><span className={styles.statusPill}><span className={styles.statusDot} />Recebida do CRM</span></td>
-                </tr>)}
+                {linhasAguardando.map(({ cliente: c, venda: v }) => c ? (
+                  <tr key={`cliente-${c.id}`} style={{ cursor: "pointer" }} onClick={() => abrir(c, "profile")}>
+                    <td><div className={styles.clientCell}><div className={styles.clientMeta}><div className={styles.clientName}>{c.nome_completo || "Sem nome"}</div><div className={styles.clientCpf}>{c.cpf ? formatarCpf(c.cpf) : "CPF não informado"}{detalheGeografico(c)}</div></div></div></td>
+                    <td>{c.consultora || <Dash />}</td>
+                    <td>{c.origem_venda || <Dash />}</td>
+                    <td>{formatarMoeda(Number(c.valor_contrato ?? 0))}</td>
+                    <td>{exibirFechamento(c.data_fechamento_crm)}</td>
+                    <td><span className={`${styles.statusPill} ${styles.statusSuspensa}`}><span className={styles.statusDot} />Falta gerar financeiro</span></td>
+                  </tr>
+                ) : v ? (
+                  <tr key={`crm-${v.id}`} style={{ cursor: "pointer" }} onClick={() => abrirVenda(v)}>
+                    <td><div className={styles.clientCell}><div className={styles.clientMeta}><div className={styles.clientName}>{v.nome_completo || "Sem nome"}</div><div className={styles.clientCpf}>{v.cpf ? formatarCpf(v.cpf) : "CPF não informado"}{detalheGeografico(v)}</div></div></div></td>
+                    <td>{v.vendedora_responsavel || <Dash />}</td>
+                    <td>{v.origem_venda || <Dash />}</td>
+                    <td>{formatarMoeda(Number(v.valor_contrato ?? 0))}</td>
+                    <td>{exibirFechamento(v.fechamento_crm)}</td>
+                    <td><span className={styles.statusPill}><span className={styles.statusDot} />Recebida do CRM</span></td>
+                  </tr>
+                ) : null)}
               </tbody>
             </table>
             {paginasCrm > 1 && <div style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "flex-end", padding: "12px 16px" }}>
@@ -361,14 +385,15 @@ export default function ClientesPage() {
           </div>
         : view === "list" ? <div className={styles.tableWrap}>
             <table className={styles.table}>
-              <colgroup><col className={styles.clientCol} /><col className={styles.sellerCol} /><col className={styles.campaignCol} /><col className={styles.bankCol} /><col className={styles.statusCol} /><col className={styles.actionsCol} /></colgroup>
-              <thead><tr><th><span className={styles.thSort}>Cliente</span></th><th>Vendedora</th><th>Campanha</th><th>Banco</th><th>Status</th><th className={styles.center}>Ações</th></tr></thead>
+              <colgroup><col className={styles.clientCol} /><col className={styles.sellerCol} /><col className={styles.campaignCol} /><col className={styles.bankCol} /><col className={styles.statusCol} /><col style={{ width: 112 }} /><col className={styles.actionsCol} /></colgroup>
+              <thead><tr><th><span className={styles.thSort}>Cliente</span></th><th>Vendedora</th><th>Campanha</th><th>Banco</th><th>Status</th><th>Fechamento</th><th className={styles.center}>Ações</th></tr></thead>
               <tbody>{filtradas.map((c) => <tr key={c.id} onClick={() => abrir(c, "profile")}>
                 <td><div className={styles.clientCell}><div className={styles.clientMeta}><div className={styles.clientName}>{c.nome_completo || "Sem nome"}</div><div className={styles.clientCpf}>{c.cpf ? formatarCpf(c.cpf) : "CPF não informado"}{detalheGeografico(c)}</div></div></div></td>
                 <td>{c.consultora || <Dash />}</td>
                 <td>{c.origem_venda || <Dash />}</td>
                 <td>{c.banco ? <span className={styles.bankPill}>{c.banco}</span> : <Dash />}</td>
                 <td><span className={`${styles.statusPill} ${statusClass(c.status_contrato)}`}><span className={styles.statusDot} />{STATUS_LABEL[c.status_contrato ?? "ativo"]}</span></td>
+                <td>{exibirFechamento(c.data_fechamento_crm)}</td>
                 <td className={styles.center}><RowMenu cliente={c} /></td>
               </tr>)}</tbody>
             </table>
@@ -381,6 +406,7 @@ export default function ClientesPage() {
               <div><div className={styles.gridLabel}>Status</div><div className={styles.gridValue}>{STATUS_LABEL[c.status_contrato ?? "ativo"]}</div></div>
               <div><div className={styles.gridLabel}>Vendedora</div><div className={styles.gridValue}>{c.consultora || "—"}</div></div>
               <div><div className={styles.gridLabel}>Campanha</div><div className={styles.gridValue}>{c.origem_venda || "—"}</div></div>
+              <div><div className={styles.gridLabel}>Fechamento</div><div className={styles.gridValue}>{exibirFechamento(c.data_fechamento_crm)}</div></div>
             </div>
           </article>)}</div>}
     </section>

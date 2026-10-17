@@ -1,4 +1,5 @@
 import { validarCamposVenda } from "../src/lib/opcoesVenda";
+import { planoOrdenacaoNovasVendas } from "./ordenacao-novas-vendas";
 import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
@@ -161,11 +162,12 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
     // (o filtro por "última execução" fazia a lista subir e descer a cada etapa da importação).
     const tamanho = Math.min(200, Math.max(10, Number(url.searchParams.get("tamanho")) || 100));
     const pagina = Math.max(1, Math.min(100_000, Math.floor(Number(url.searchParams.get("pagina")) || 1)));
-    const ordem = url.searchParams.get("ordem") ?? "recent";
+    const ordem = url.searchParams.get("ordem") ?? "fechamento_asc";
+    const plano = planoOrdenacaoNovasVendas(ordem);
     const busca = (url.searchParams.get("busca") ?? "").trim().replace(/[%_,()*\\]/g, " ").replace(/\s+/g, " ").slice(0, 80);
     const desde = url.searchParams.get("desde");
     let query = db.from("novas_vendas")
-      .select("id,rd_station_id,cliente_id,nome_completo,cpf,telefone,email,data_venda,vendedora_responsavel,valor_contrato,quantidade_parcelas,valor_parcela,taxa_administrativa,tipo_venda,banco_local,origem_venda,campanha_local,status,created_at,updated_at,vendedora_id", { count: "exact" })
+      .select("id,rd_station_id,cliente_id,nome_completo,cpf,telefone,email,data_venda,fechamento_crm:rd_snapshot->>closed_at,vendedora_responsavel,valor_contrato,quantidade_parcelas,valor_parcela,taxa_administrativa,tipo_venda,banco_local,origem_venda,campanha_local,status,created_at,updated_at,vendedora_id", { count: "exact" })
       .eq("status", "aguardando_cadastro").is("cliente_id", null);
     if (busca) {
       const termo = `%${busca}%`;
@@ -176,9 +178,9 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
       ].join(","));
     }
     if (desde && /^\d{4}-\d{2}-\d{2}/.test(desde)) query = query.gte("created_at", desde);
-    query = ordem === "az" || ordem === "za"
-      ? query.order("nome_completo", { ascending: ordem === "az" }).order("id", { ascending: true })
-      : query.order("created_at", { ascending: ordem === "old" }).order("id", { ascending: true });
+    // A ordenação precisa acontecer no banco antes do .range para não reorganizar
+    // somente os 100 registros já carregados; id desempata datas iguais.
+    query = query.order(plano.coluna, { ascending: plano.ascending, nullsFirst: false }).order("id", { ascending: true });
     const { data, error, count } = await query.range((pagina - 1) * tamanho, pagina * tamanho - 1);
     if (error) return json({ erro: publicError(error) }, 500);
     return json({ vendas: data ?? [], total: count ?? 0, pagina, tamanho });
@@ -206,13 +208,14 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
     for (let pagina = 0; pagina < 100; pagina++) {
       const de = pagina * PAGE_SIZE;
       let query = db.from("novas_vendas")
-        .select("id,rd_station_id,cliente_id,nome_completo,cpf,telefone,email,data_venda,vendedora_responsavel,valor_contrato,quantidade_parcelas,valor_parcela,taxa_administrativa,tipo_venda,banco_local,origem_venda,status,created_at,updated_at,vendedora_id", { count: "exact" });
+        .select("id,rd_station_id,cliente_id,nome_completo,cpf,telefone,email,data_venda,fechamento_crm:rd_snapshot->>closed_at,vendedora_responsavel,valor_contrato,quantidade_parcelas,valor_parcela,taxa_administrativa,tipo_venda,banco_local,origem_venda,status,created_at,updated_at,vendedora_id", { count: "exact" });
       if (status) query = query.eq("status", status);
       if (status === "aguardando_cadastro") query = query.is("cliente_id", null);
       if (escopoAtual && funis.length) query = query.in("rd_pipeline_id", funis);
       if (escopoAtual && ultimaImportacao) query = query.gte("sincronizado_rd_em", ultimaImportacao);
       const { data, error, count } = await query
-        .order("data_venda", { ascending: false })
+        .order("rd_snapshot->>closed_at", { ascending: true, nullsFirst: false })
+        .order("id", { ascending: true })
         .range(de, de + PAGE_SIZE - 1);
       if (error) return json({ erro: publicError(error) }, 500);
       const lote = (data ?? []) as Record<string, any>[];
