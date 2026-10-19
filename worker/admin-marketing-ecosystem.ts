@@ -1,3 +1,4 @@
+import { marketingPeriodRange, parseMarketingMonth } from "../src/lib/marketingPeriod";
 import { exigirAdmin, PERMISSOES_ADMIN } from "./admin-auth";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { UFS_BR, modalidadeComprovada } from "./cliente-geografia";
@@ -20,11 +21,11 @@ function anoValido(value: string | null): number | null {
 }
 export async function paginarMarketing<T>(
   db: Db, table: "clientes" | "novas_vendas", campos: string, year: number,
-  col: "created_at" | "data_venda", filter?: (q:any)=>any,
+  col: "created_at" | "data_venda", filter?: (q:any)=>any, mes:number|null=null,
 ): Promise<T[]> {
   const out:T[]=[];
   // Datas da empresa usam America/Sao_Paulo (UTC-03 a partir de 2020).
-  const inicio=`${year}-01-01T03:00:00Z`, fim=`${year+1}-01-01T03:00:00Z`;
+  const {inicio,fim}=marketingPeriodRange(year,mes);
   for(let page=0;page<MAX_PAGES;page++){
     const buscar=async(regiao:boolean)=>{
       let query=db.from(table).select(regiao?campos:semColunaRegiao(campos)).gte(col,inicio).lt(col,fim);
@@ -77,10 +78,10 @@ type VendaVinculada={cliente_id:string|null;rd_station_id:string|null};
  * Um cadastro com carta de crédito, isoladamente, não é venda concluída.
  * Sem FK ligada, devolve mapa vazio em vez de contar clientes arbitrárias.
  */
-export async function carregarClientesComVendaGanha(db:Db,ano:number){
+export async function carregarClientesComVendaGanha(db:Db,ano:number,mes:number|null=null){
  const vendas=await paginarMarketing<VendaVinculada>(db,"novas_vendas",
   "id,cliente_id,rd_station_id,data_venda",ano,"data_venda",
-  q=>q.eq("rd_status","won").not("cliente_id","is",null).not("rd_station_id","is",null));
+  q=>q.eq("rd_status","won").not("cliente_id","is",null).not("rd_station_id","is",null),mes);
  const ids=[...new Set(vendas.map(v=>v.cliente_id).filter((id):id is string=>typeof id==="string"&&id.length>0))];
  const clientes:ClienteMin[]=[];
  // Busca em blocos limitados; nenhuma coluna pessoal é selecionada.
@@ -124,6 +125,8 @@ export async function marketingEcossistemaApi(request:Request,env:Env):Promise<R
  if(gate)return gate;
  const ano=anoValido(u.searchParams.get("ano"));
  if(!ano)return json({erro:"Ano inválido (2020–2100)."},400);
+ const mesRaw=u.searchParams.get("mes"),mes=parseMarketingMonth(mesRaw);
+ if(mesRaw!==null&&mes===null)return json({erro:"Mês inválido (1–12)."},400);
  try{
   const db=createServiceSupabaseClient(env);
   if(path.endsWith("/vendas-mapa")){
@@ -133,26 +136,26 @@ export async function marketingEcossistemaApi(request:Request,env:Env):Promise<R
     // Cadastro é uma métrica independente de negócios ganhos: não misturar.
     const rows=await paginarMarketing<ClienteMin>(db,"clientes",
       "id,uf_origem,cidade_origem,regiao_origem,municipio_ibge,modalidade_venda,valor_contrato,status_contrato,ativo,created_at",
-      ano,"created_at");
+      ano,"created_at",undefined,mes);
     const resultado=agruparLocalizacao(rows,{somenteComCarta:false,incluirCancelados:true});
-    return json({pontos:resultado.pontos,ano,disponivel:resultado.pontos.length>0,
+    return json({pontos:resultado.pontos,ano,mes,disponivel:resultado.pontos.length>0,
       status:resultado.pontos.length?"parcial":"aguardando_localizacao",
       metrica:"clientes_cadastradas",origem:"clientes",tipoRegistro:"clientes",
       cobertura:{lidos:rows.length,...resultado.cobertura},
       aviso:"Clientes reais cadastradas, inclusive inativas; modalidade informada no Perfil. Não são vendas confirmadas nem contratos assinados."});
    }
-   const vinculadas=await carregarClientesComVendaGanha(db,ano);
+   const vinculadas=await carregarClientesComVendaGanha(db,ano,mes);
    const resultado=agruparLocalizacao(vinculadas.clientes);
-   return json({pontos:resultado.pontos,ano,disponivel:resultado.pontos.length>0,
+   return json({pontos:resultado.pontos,ano,mes,disponivel:resultado.pontos.length>0,
      status:resultado.pontos.length?"parcial":vinculadas.vendasVinculadas===0?"sem_vinculo_rd_cliente":"aguardando_localizacao",
      metrica:"clientes_com_negocio_ganho_rd_vinculado",origem:"novas_vendas_won+clientes",tipoRegistro:"contratos",
      cobertura:{vendasGanhasVinculadas:vinculadas.vendasVinculadas,
        clientesDistintas:vinculadas.clientesDistintas,...resultado.cobertura},
      aviso:"Somente clientes vinculadas a negócios ganhos no RD e com localidade declarada. Ganho no RD não comprova assinatura ou recebimento; sem coordenadas validadas não há pontos geográficos."});
   }
-  const rows=await paginarMarketing<NegocioMin>(db,"novas_vendas","id,rd_station_id,rd_status,origem_venda,campanha_local,tipo_venda,valor_contrato,data_venda",ano,"data_venda",q=>q.eq("rd_status","won"));
+  const rows=await paginarMarketing<NegocioMin>(db,"novas_vendas","id,rd_station_id,rd_status,origem_venda,campanha_local,tipo_venda,valor_contrato,data_venda",ano,"data_venda",q=>q.eq("rd_status","won"),mes);
   const resultado=agruparNegociosRd(rows);
-  return json({registros:resultado.registros,ano,disponivel:resultado.registros.length>0,
+  return json({registros:resultado.registros,ano,mes,disponivel:resultado.registros.length>0,
     status:resultado.registros.length?"parcial":"sem_negocios_ganhos",
     metrica:"negocios_ganhos_rd",origem:"novas_vendas",cobertura:{lidos:rows.length,...resultado.cobertura},
     aviso:"Negócios ganhos no RD: não confundir com contratos efetivamente assinados, clientes cadastradas ou receita recebida."});

@@ -370,3 +370,8 @@
 
 /* The state drawer lives in the body portal, outside animated/clipped map layers. */
 .mk.mk-v2.mk-geo-page.mk-state-portal{display:contents}
+
+/* Year and optional month share the same period filter. */
+.mk-geo-page .mk-geo-year{position:static;transform:none;left:auto;top:auto;flex-wrap:wrap;justify-content:center}
+.mk-geo-page .mk-geo-year .mk-geo-month{max-width:155px;border:1px solid #e8d4dc;border-radius:8px;background:#fff;color:#81506a;padding:7px 8px;font-size:12px;font-weight:700}
+@media(max-width:630px){.mk-geo-page .mk-geo-year .mk-geo-month{flex:1;max-width:none;min-width:120px}}

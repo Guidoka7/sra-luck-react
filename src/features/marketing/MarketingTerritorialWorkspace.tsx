@@ -1,3 +1,4 @@
+import { marketingPeriodLabel } from "../../lib/marketingPeriod";
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowUpRight, BarChart3, CalendarDays, DatabaseZap, FileText, MapPin, Search, SlidersHorizontal } from "lucide-react";
@@ -6,7 +7,7 @@ import type { SalesChannel, SalesMapPoint } from "./marketing-sales-map-data";
 
 const int = (n:number)=>n.toLocaleString("pt-BR");
 type Props = {
- layer:TerritorialLayer; ready:boolean; year:number; channel:SalesChannel;
+ layer:TerritorialLayer; ready:boolean; year:number; month?:number|null; channel:SalesChannel;
  uf:string|null; origin:string; points:SalesMapPoint[];
  onOrigin:(origin:string)=>void; onCity:(city:SalesMapPoint)=>void; onReport:()=>void;
 };
@@ -14,7 +15,7 @@ type Props = {
 /** A single analytical workspace replaces the row of repeated KPI cards.
  * Every datum has explicit provenance; unavailable providers never get mock values.
  */
-export function MarketingTerritorialWorkspace({layer,ready,year,channel,uf,origin,points,onOrigin,onCity,onReport}:Props){
+export function MarketingTerritorialWorkspace({layer,ready,year,month=null,channel,uf,origin,points,onOrigin,onCity,onReport}:Props){
  const reduce=useReducedMotion();
  const [tab,setTab]=useState<TerritorialView>("cidades");
  const [query,setQuery]=useState("");
@@ -39,7 +40,7 @@ export function MarketingTerritorialWorkspace({layer,ready,year,channel,uf,origi
       <div className="mk-ti-tabs" role="tablist" aria-label="Explorar análises da seleção">
         {([{value:"cidades",label:"Cidades",Icon:MapPin},{value:"evolucao",label:"Evolução",Icon:CalendarDays},{value:"origens",label:"Origens",Icon:SlidersHorizontal}] as const).map(item=><button key={item.value} role="tab" type="button" aria-selected={tab===item.value} onClick={()=>setTab(item.value)} className={tab===item.value?"active":""}><item.Icon size={15}/>{item.label}</button>)}
       </div>
-      <span className="mk-ti-scope">{clientes?"Clientes por ano de cadastro":"Contratos CRM por ano de venda"} · {year} · {channel}{origin&&" · "+origin}</span>
+      <span className="mk-ti-scope">{clientes?"Clientes por período de cadastro":"Contratos CRM por período de venda"} · {marketingPeriodLabel(year,month)} · {channel}{origin&&" · "+origin}</span>
      </div>
      <AnimatePresence mode="wait" initial={false}><motion.div key={tab} role="tabpanel" className="mk-ti-tab-content" initial={reduce?false:{opacity:0,y:7}} animate={{opacity:1,y:0}} exit={reduce?undefined:{opacity:0,y:-5}} transition={{duration:.19,ease:"easeOut"}}>
       {tab==="cidades"&&<div className="mk-ti-cities">

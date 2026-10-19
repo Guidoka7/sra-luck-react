@@ -1,3 +1,4 @@
+import { MARKETING_MONTHS, marketingPeriodLabel } from "../../lib/marketingPeriod";
 import { lockBodyScroll } from "../../lib/bodyScrollLock";
 import { Portal } from "../../components/ui/Portal";
 import { useEffect, useMemo, useState, useRef } from "react";
@@ -86,7 +87,7 @@ export default function MarketingMappingSales(){
  const panRef=useRef<{x:number;y:number;startX:number;startY:number}|null>(null);
  function changeZoom(direction:number){setZoom(v=>{const next=Math.min(3,Math.max(1,Math.round((v+direction)*100)/100));if(next===1)setPan({x:0,y:0});return next;});}
  function toggleFocus(){setFocus(v=>{if(v){setZoom(1);setPan({x:0,y:0});}return !v;});}
- const presentYear=Number(hojeSaoPaulo().slice(0,4));const [year,setYear]=useState(presentYear);const [modalUf,setModalUf]=useState<string|null>(null);
+ const presentYear=Number(hojeSaoPaulo().slice(0,4));const [year,setYear]=useState(presentYear);const [month,setMonth]=useState<number|null>(null);const [modalUf,setModalUf]=useState<string|null>(null);
  const [city,setCity]=useState<{municipioId:string;nome:string;uf:string}|null>(null);const [hovered,setHovered]=useState<string|null>(null);
  const [report,setReport]=useState(false);
  const [data,setData]=useState<SalesMapResponse>(EMPTY_SALES_MAP);const [state,setState]=useState<"loading"|"loaded"|"error">("loading");const [error,setError]=useState("");
@@ -101,12 +102,12 @@ export default function MarketingMappingSales(){
  },[]);
  useEffect(()=>{
   const controller=new AbortController();setState("loading");setError("");setData({...EMPTY_SALES_MAP,ano:year});
-  fetch("/api/admin/marketing/vendas-mapa?ano="+year+"&tipo="+(layer==="clientes"?"clientes":"contratos"),{credentials:"same-origin",cache:"no-store",signal:controller.signal})
-  .then(async response=>{const result:unknown=await response.json();if(!response.ok)throw new Error(typeof result==="object"&&result&&"erro" in result?String(result.erro):"Não foi possível carregar o mapa.");const normalized=adaptarMapaGeograficoReal(result,year);if(!normalized)throw new Error("A fonte geográfica ainda não fornece dados validados para o painel.");return normalized;})
+  fetch("/api/admin/marketing/vendas-mapa?ano="+year+(month===null?"":"&mes="+month)+"&tipo="+(layer==="clientes"?"clientes":"contratos"),{credentials:"same-origin",cache:"no-store",signal:controller.signal})
+  .then(async response=>{const result:unknown=await response.json();if(!response.ok)throw new Error(typeof result==="object"&&result&&"erro" in result?String(result.erro):"Não foi possível carregar o mapa.");if(month!==null&&(!result||typeof result!=="object"||!("mes" in result)||result.mes!==month))throw new Error("A fonte não confirmou o mês selecionado.");const normalized=adaptarMapaGeograficoReal(result,year);if(!normalized)throw new Error("A fonte geográfica ainda não fornece dados validados para o painel.");return normalized;})
   .then(result=>{if(!controller.signal.aborted){setData(result);setState("loaded");}})
   .catch(e=>{if(!controller.signal.aborted&&e?.name!=="AbortError"){setState("error");setError(e instanceof Error?e.message:"Falha ao consultar os indicadores.");}});
   return()=>controller.abort();
- },[rev,year,layer]);
+ },[rev,year,month,layer]);
  useEffect(()=>{if(!report)return;const onKey=(e:KeyboardEvent)=>{if(e.key==="Escape")setReport(false)};window.addEventListener("keydown",onKey);return()=>window.removeEventListener("keydown",onKey)},[report]);
  const ready=data.status==="pronto"&&state==="loaded";
  useEffect(()=>focus?lockBodyScroll():undefined,[focus]);
@@ -133,9 +134,11 @@ export default function MarketingMappingSales(){
  const stateName=uf?geometry.find(f=>f.properties.sigla===uf)?.properties.nome:undefined;
  const hoveredName=hovered?geometry.find(f=>f.properties.sigla===hovered)?.properties.nome:null;
  const isSelectedCity=city&&sales.some(p=>p.municipioId===city.municipioId);
+ const selectedPeriod=marketingPeriodLabel(year,month);
+ function changeMonth(next:number|null){setMonth(next);setUf(null);setCity(null);setModalUf(null);setReport(false);}
  function chooseUf(code:string){setUf(code);setCity(null);setModalUf(geographicLayer?code:null);}
  function chooseChannel(next:SalesChannel){setChannel(next);setCity(null);}
- function changeYear(next:number){if(next<2020||next>presentYear)return;setYear(next);setUf(null);setCity(null);setModalUf(null);}
+ function changeYear(next:number){if(next<2020||next>presentYear)return;setYear(next);setReport(false);setUf(null);setCity(null);setModalUf(null);}
  const selectCity=(point:Pick<SalesMapPoint,"municipioId"|"municipio"|"uf">)=>{setCity({municipioId:point.municipioId,nome:point.municipio,uf:point.uf});setUf(point.uf);setModalUf(point.uf);};
  const selectMunicipality=(next:CityWithSales)=>{setCity({municipioId:next.municipioId,nome:next.nome,uf:next.uf});setUf(next.uf);};
  const closeState=()=>setModalUf(null);
@@ -157,11 +160,12 @@ export default function MarketingMappingSales(){
       <span className="mk-geo-filters-label">MODALIDADE</span>
       {CHANNELS.map(opt=><button key={opt.value} type="button" disabled={!geographicLayer} className={`mk-geo-filter ${channel===opt.value?"active":""} ${opt.value}`} aria-pressed={channel===opt.value} onClick={()=>chooseChannel(opt.value)}>{channel===opt.value&&<Check size={13}/>} {opt.label}</button>)}
     </div>
-    <div className="mk-geo-year" role="group" aria-label="Filtrar contratos por ano de fechamento">
+    <div className="mk-geo-year" role="group" aria-label="Filtrar período de cadastro ou fechamento">
       <button type="button" onClick={()=>changeYear(year-1)} disabled={year<=2020} aria-label="Ano anterior"><ChevronLeft size={17}/></button>
       <label><CalendarDays size={15}/><span>{geographicLayer?periodName:"PERÍODO"}</span><select aria-label="Ano do período mapeado" value={year} onChange={e=>changeYear(Number(e.target.value))}>
        {Array.from({length:presentYear-2019},(_,i)=>presentYear-i).map(y=><option key={y} value={y}>{y}</option>)}
       </select></label>
+      <select className="mk-geo-month" aria-label="Mês do período mapeado" value={month??""} onChange={e=>changeMonth(e.target.value?Number(e.target.value):null)}><option value="">Ano inteiro</option>{MARKETING_MONTHS.map((name,i)=><option key={name} value={i+1}>{name}</option>)}</select>
       <button type="button" onClick={()=>changeYear(year+1)} disabled={year>=presentYear} aria-label="Próximo ano"><ChevronRight size={17}/></button>
      </div>
     <div className="mk-geo-command-right"><span className={`mk-geo-data-status ${geographicLayer&&ready?"has-data":""}`}><span/>{!geographicLayer?"Integração pendente":state==="loading"?"Consultando dados":state==="error"?"Consulta indisponível":ready?"Dados disponíveis":"Integração pendente"}</span></div>
@@ -172,8 +176,9 @@ export default function MarketingMappingSales(){
       <button type="button" className="mk-geo-focus-btn" onClick={toggleFocus} aria-label={focus?"Sair do modo foco do mapa":"Ampliar mapa em modo foco"} title={focus?"Reduzir mapa":"Modo foco"}>{focus?<Minimize2 size={15}/>:<Maximize2 size={15}/>}<span>{focus?"Sair do foco":"Modo foco"}</span></button>
       <span className="mk-geo-map-mapnote"><MousePointer2 size={13}/> Toque em qualquer estado</span>{uf&&<button type="button" onClick={()=>{setUf(null);setCity(null);setModalUf(null);}}><RotateCcw size={13}/> Ver Brasil</button>}</div></div>
       {focus&&<div className="mk-geo-focus-tools">
-       <span><b>MAPEAMENTO</b> · {geographicLayer?(clientesLayer?"Clientes cadastradas em":"Contratos fechados em"):layer==="leads"?"Leads captados em":"Investimento em"}</span>
+       <span><b>MAPEAMENTO</b> · {geographicLayer?(clientesLayer?"Clientes cadastradas em":"Contratos fechados em"):layer==="leads"?"Leads captados em":"Investimento em"} {selectedPeriod}</span>
        <select aria-label="Ano no modo foco" value={year} onChange={e=>changeYear(Number(e.target.value))}>{Array.from({length:presentYear-2019},(_,i)=>presentYear-i).map(y=><option key={y} value={y}>{y}</option>)}</select>
+       <select aria-label="Mês no modo foco" value={month??""} onChange={e=>changeMonth(e.target.value?Number(e.target.value):null)}><option value="">Ano inteiro</option>{MARKETING_MONTHS.map((name,i)=><option key={name} value={i+1}>{name}</option>)}</select>
        <div role="group" aria-label="Modalidade no modo foco">{CHANNELS.map(opt=><button key={opt.value} type="button" onClick={()=>chooseChannel(opt.value)} aria-pressed={channel===opt.value} className={channel===opt.value?"is-on":""}>{opt.label}</button>)}</div>
        <div className="mk-geo-focus-zoom" role="group" aria-label="Controle de aproximação do mapa"><button type="button" aria-label="Reduzir zoom" title="Afastar" disabled={zoom<=1} onClick={()=>changeZoom(-.25)}><ZoomOut size={15}/></button><span>{Math.round(zoom*100)}%</span><button type="button" aria-label="Aumentar zoom" title="Aproximar" disabled={zoom>=3} onClick={()=>changeZoom(.25)}><ZoomIn size={15}/></button><button type="button" title="Restaurar" aria-label="Restaurar ampliação" onClick={()=>{setZoom(1);setPan({x:0,y:0});}}><RotateCcw size={13}/></button></div>
       </div>}
@@ -194,7 +199,7 @@ export default function MarketingMappingSales(){
            const total=geographicLayer&&ready?(intensidade.porUf[code]??0):0;
            const ratio=intensidade.pico>0?Math.round(100*total/intensidade.pico):0;
            const label=geographicLayer&&ready
-            ?`${f.properties.nome}: ${cn(total)} ${registrosNome} no ano e modalidade selecionados; ${ratio}% do movimento do estado líder`
+            ?`${f.properties.nome}: ${cn(total)} ${registrosNome} no período e modalidade selecionados; ${ratio}% do movimento do estado líder`
             :`${f.properties.nome}: ${geographicLayer?"dados territoriais indisponíveis":"camada aguardando integração"}`;
            return <path key={code} d={f.path} style={{fill:corDoEstado(total,intensidade.pico)}} className={`mk-geo-state ${uf===code?"is-selected":""} ${hovered===code?"is-hovered":""} ${uf&&uf!==code?"is-muted":""}`} fillRule="evenodd" role="button" tabIndex={0} aria-label={label} aria-pressed={uf===code} onMouseEnter={()=>setHovered(code)} onMouseLeave={()=>setHovered(null)} onFocus={()=>setHovered(code)} onBlur={()=>setHovered(null)} onClick={()=>chooseUf(code)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();chooseUf(code);}}}>
             <title>{label} · Clique para explorar as cidades</title>
@@ -233,16 +238,16 @@ export default function MarketingMappingSales(){
     </motion.section>
     {geographicLayer?<PiePanel data={filteredData} channel={channel} onChannel={chooseChannel} selectedUf={uf} ready={ready} reduce={reduce} clientes={clientesLayer}/>:<section className="mk-geo-channel-card mk-ti-placeholder-side" aria-label="Situação da camada"><span className="mk-geo-caption">FONTE DE DADOS</span><h2>{layer==="leads"?"Leads e oportunidades":"Meta Ads e eficiência"}</h2><DatabaseZap size={30}/><p>{layer==="leads"?"Leads por cidade, fonte, campanha e etapa serão exibidos após validação das informações do CRM.":"Investimento, CPL e retorno por região dependem de custos oficiais do Meta Ads e atribuição conciliada às vendas."}</p><small>Sem dados validados · não são exibidas estimativas.</small></section>}
    </div>
-   <MarketingTerritorialWorkspace layer={layer} ready={ready} year={year} channel={channel}
+   <MarketingTerritorialWorkspace layer={layer} ready={ready} year={year} month={month} channel={channel}
     uf={uf} origin={origin} points={filteredPoints} onOrigin={value=>{setOrigin(value);setCity(null);setModalUf(null);}}
     onCity={selectCity} onReport={openReport}/>
    <p className="mk-geo-disclaimer"><CircleHelp size={14}/>{!geographicLayer?"Nesta camada, as métricas só serão habilitadas após a conexão e auditoria dos provedores de origem. A seleção geográfica preserva apenas a malha do Brasil.":"Mapa geográfico real, com estados navegáveis. O estado muda de cor conforme o volume, e os pontos indicam referências oficiais das localidades, incluindo regiões administrativas do DF. A camada Clientes usa ano de cadastro; a camada Contratos usa data real da negociação CRM. Não são somadas entre si e não incluem valores fictícios."}</p>
    <Portal><div className="mk mk-v2 mk-geo-page mk-state-portal">
     <AnimatePresence>{geographicLayer&&modalUf&&<MarketingStateModal key={modalUf} uf={modalUf}
         estado={geometry.find(x=>x.properties.sigla===modalUf)?.properties.nome??modalUf}
-        ano={year} canal={channel} pontos={filteredData.pontos} semCidade={semCidade.find(p=>p.uf===modalUf)} pronto={ready} clientes={clientesLayer} selectedId={city?.municipioId??null}
+        ano={year} mes={month} canal={channel} pontos={filteredData.pontos} semCidade={semCidade.find(p=>p.uf===modalUf)} pronto={ready} clientes={clientesLayer} selectedId={city?.municipioId??null}
         onSelectCity={selectMunicipality} onOpenReport={openReport} onClose={closeState}/>}</AnimatePresence>
    </div></Portal>
-   <AnimatePresence>{report&&<MarketingClientsReport key="report" ano={year} canal={channel} uf={uf} origem={origin} clientes={clientesLayer} onClose={()=>setReport(false)}/>}</AnimatePresence>
+   <AnimatePresence>{report&&<MarketingClientsReport key="report" ano={year} mes={month} canal={channel} uf={uf} origem={origin} clientes={clientesLayer} onClose={()=>setReport(false)}/>}</AnimatePresence>
  </div></main>;
 }
