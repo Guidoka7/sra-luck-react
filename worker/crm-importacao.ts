@@ -43,6 +43,7 @@ export type Correspondencia = {
   tipo: "cliente" | "venda"; id: string; nome: string | null; por: ("cpf" | "telefone" | "email")[];
   /** Quantos dados a venda pendente tem preenchidos (para indicar o perfil mais completo na revisão). */
   completude?: number;
+  rdStatus?: string | null;
 };
 
 export type ValoresVenda = {
@@ -314,13 +315,13 @@ async function todasAsLinhas<T>(consulta: (de: number, ate: number) => PromiseLi
   return linhas;
 }
 
-const COLUNAS_VENDA = `id,rd_station_id,cliente_id,status,contato_cache:rd_snapshot->_sra_contato,origem_cache:rd_snapshot->_sra_origem,${COLUNAS_PREENCHIDAS.map(([, c]) => c).join(",")}`;
+const COLUNAS_VENDA = `id,rd_station_id,cliente_id,status,rd_status,contato_cache:rd_snapshot->_sra_contato,origem_cache:rd_snapshot->_sra_origem,${COLUNAS_PREENCHIDAS.map(([, c]) => c).join(",")}`;
 /**
  * Índice leve: só colunas simples. Ler rd_snapshot (contato e origem guardados) de TODAS as vendas
  * a cada etapa e a cada evento do webhook travou o banco com 10 mil+ vendas (30/09/2026): os dados
  * guardados são lidos só das vendas que a etapa/evento vai processar (completarCaches).
  */
-const COLUNAS_INDICE = `id,rd_station_id,cliente_id,status,rd_updated_at,rd_status,rd_pipeline_id,rd_stage_id,${COLUNAS_PREENCHIDAS.map(([, c]) => c).join(",")}`;
+const COLUNAS_INDICE = `id,rd_station_id,cliente_id,status,updated_at,rd_updated_at,rd_status,rd_pipeline_id,rd_stage_id,${COLUNAS_PREENCHIDAS.map(([, c]) => c).join(",")}`;
 
 /** Contato e origem guardados (rd_snapshot) só das vendas informadas, em lotes. */
 export async function completarCaches(db: Db, indice: IndiceDedupe, idsVenda: string[]) {
@@ -555,6 +556,32 @@ export async function processarNegociacao(db: Db, entrada: {
 
   const telefones = chavesTelefone(valores, contato);
   const correspondencias = procurarDuplicidade(indice, valores, config, s.rdStationId, telefones);
+  // Um vendido elegível pode substituir apenas um pré-cadastro perdido, sem cliente
+  // e sem CPF conflitante. Nunca troca registros financeiros nem contorna o filtro de funis.
+  if (s.rdStatus === "won" && correspondencias.length === 1 && correspondencias[0].tipo === "venda") {
+    const alvo = indice.vendaPorId?.get(correspondencias[0].id);
+    const cpfAlvo = chaveCpf(alvo?.linha.cpf), cpfNovo = chaveCpf(valores.cpf);
+    if (alvo && pendenteDeCadastro(alvo) && alvo.linha.rd_status === "lost" && !(cpfAlvo && cpfNovo && cpfAlvo !== cpfNovo)) {
+      const anterior = String(alvo.linha.rd_station_id);
+      const patch = { ...snapshotUpdatePreservandoLocal(snapshotSelecionado),
+        ...patchLocal(alvo, valores, indice.editadasNoAdmin?.get(alvo.id), false),
+        rd_station_id: s.rdStationId, data_venda: s.dataVenda };
+      let atualizacao = db.from("novas_vendas").update(patch)
+        .eq("id", alvo.id).eq("rd_station_id", anterior).eq("rd_status", "lost").eq("status", "aguardando_cadastro").is("cliente_id", null);
+      if (alvo.linha.updated_at) atualizacao = atualizacao.eq("updated_at", alvo.linha.updated_at);
+      const { data: atualizada, error } = await atualizacao.select("id").maybeSingle();
+      if (error || !atualizada) return { ...base, resultado: "erro", motivo: "O pré-cadastro mudou durante a escolha do vendido. Reavalie na próxima leitura." };
+      for (const mapa of [indice.porCpf, indice.porTelefone, indice.porEmail]) {
+        for (const [chave, registros] of mapa) mapa.set(chave, registros.filter(r => !(r.tipo === "venda" && r.id === alvo.id)));
+      }
+      indice.vendaPorRd.delete(anterior);
+      const linha = { ...alvo.linha, ...patch };
+      indexarVenda(indice, linha);
+      await db.from("logs_alteracoes").insert({ usuario: "sistema:preferencia_vendido", acao: "priorizou_negociacao_vendida", entidade: "novas_vendas", entidade_id: alvo.id,
+        detalhes: { anteriorRdId: anterior, rdStationId: s.rdStationId, criterio: "vendido_antes_de_perdido", importacaoId, escritaNoRd: false } });
+      return { ...base, resultado: "atualizada", nova_venda_id: alvo.id, motivo: "Dados atualizados: negócio vendido elegível priorizado sobre o perdido; vínculo e edições locais preservados." };
+    }
+  }
   if (correspondencias.length && await duplicidadeJaDecidida(db, s.rdStationId)) {
     // "É a mesma pessoa" já foi decidido: não volta para a revisão a cada execução.
     return { ...base, correspondencias, resultado: "ignorada", motivo: "Duplicidade já decidida na revisão: mesma pessoa. Nada foi criado." };
@@ -568,12 +595,16 @@ export async function processarNegociacao(db: Db, entrada: {
     const minha = completude(valores, camposSelecionados);
     const comPontos = correspondencias.map((c) => {
       const venda = indice.vendaPorId?.get(c.id);
-      return venda ? { ...c, completude: completudeDaLinha(venda.linha) } : c;
+      return venda ? { ...c, completude: completudeDaLinha(venda.linha), rdStatus: venda.linha.rd_status ?? null } : c;
     });
     const melhorExistente = Math.max(0, ...comPontos.map((c) => c.completude ?? 0));
     return {
       ...base, dados: { ...base.dados, completude: minha }, correspondencias: comPontos, resultado: "duplicada",
-      motivo: minha > melhorExistente
+      motivo: s.rdStatus !== "won" && comPontos.some(c => c.rdStatus === "won")
+        ? "Negócio vendido já é a referência. O perdido não deve substituir seu perfil."
+        : s.rdStatus === "won" && comPontos.some(c => c.rdStatus === "lost")
+        ? "Negócio vendido tem preferência; identidade ambígua ou cadastro já vinculado exige revisão."
+        : minha > melhorExistente
         ? `Mesmo telefone de venda já pendente. Esta negociação é a mais completa (${minha} dados contra ${melhorExistente}): escolha o perfil na revisão.`
         : `Mesmo telefone de venda já pendente (a existente é a mais completa: ${melhorExistente} dados contra ${minha}). Escolha o perfil na revisão.`,
     };
@@ -988,7 +1019,12 @@ export async function importarCrm(env: Env, opcoes: { origem: Exclude<Origem, "w
         const contato = sn.rdContactId ? refs.contatos.get(sn.rdContactId) : undefined;
         pontos.set(d, completude(aplicarMapeamento(sn, d, contato, config), extrairCamposSelecionados(sn, d, contato, config)));
       }
-      const deals = lidas.slice().sort((a, b) => (pontos.get(b) ?? 0) - (pontos.get(a) ?? 0));
+      const deals = lidas.slice().sort((a, b) => {
+        const existenteA = indice.vendaPorRd.has(stringValue(a.id)), existenteB = indice.vendaPorRd.has(stringValue(b.id));
+        if (existenteA !== existenteB) return existenteA ? -1 : 1;
+        const vendido = Number(b.status === "won") - Number(a.status === "won");
+        return vendido || (pontos.get(b) ?? 0) - (pontos.get(a) ?? 0);
+      });
       let completa = true;
       for (const deal of deals) {
         const snapshot = normalizarDealRd(deal, refs);
@@ -1376,6 +1412,8 @@ export async function usarPerfilDaDuplicata(db: Db, itemId: string, ator: string
   const v = venda as Json | null;
   if (!v || v.cliente_id || v.status !== "aguardando_cadastro") return { ok: false as const, status: 409, erro: "A venda já foi cadastrada ou não existe mais; use \"Importar mesmo assim\"." };
   const d = objectValue(it.dados);
+  if (v.rd_status === "won" && d.rdStatus !== "won") return { ok: false as const, status: 409, erro: "Um perfil perdido não pode substituir a negociação vendida." };
+  if (d.rdStatus === "won" && v.rd_status === "lost") return { ok: false as const, status: 409, erro: "Reprocesse o negócio vendido para atualizar o vínculo com a origem, preservando o cadastro local." };
   const patch: Json = {}, antes: Json = {};
   for (const [campo, coluna] of COLUNAS_PREENCHIDAS) {
     const novo = d[campo];
@@ -1487,7 +1525,14 @@ export async function revisarEmLote(db: Db, acao: AcaoRevisaoLote, ids: string[]
       const it = objectValue(item);
       const minha = Number(objectValue(it.dados).completude);
       const venda = arrayValue(it.correspondencias).map(objectValue).find((c) => c.tipo === "venda");
-      if (it.resultado === "duplicada" && venda && Number.isFinite(minha) && minha > Number(venda.completude ?? Infinity)) efetiva = "usar-perfil";
+      if (it.resultado === "duplicada" && venda) {
+        const { data: atual } = await db.from("novas_vendas").select("rd_status").eq("id", venda.id).maybeSingle();
+        const statusAtual = (atual as Json | null)?.rd_status ?? venda.rdStatus;
+        const statusNovo = objectValue(it.dados).rdStatus;
+        if (!(statusAtual === "won" && statusNovo !== "won") && Number.isFinite(minha) && minha > Number(venda.completude ?? Infinity)) efetiva = "usar-perfil";
+        // Vendido sobre perdido precisa revalidar e atualizar o vínculo; não misturar perfis.
+        if (statusNovo === "won" && statusAtual === "lost") efetiva = "usar-perfil";
+      }
     }
     const r = efetiva === "importar" ? await importarMesmoAssim(db, id, ator, env)
       : efetiva === "usar-perfil" ? await usarPerfilDaDuplicata(db, id, ator)

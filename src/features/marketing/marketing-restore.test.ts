@@ -29,7 +29,7 @@ describe("regressão: painel Marketing original preservado",()=>{
   expect(api).toContain('tipo==="clientes"');
   expect(api).toContain('metrica:"clientes_cadastradas"');
   expect(api).toContain('metrica:"clientes_com_negocio_ganho_rd_vinculado"');
-  expect(api).toContain('carregarClientesComVendaGanha(db,ano)');
+  expect(api).toContain('carregarClientesComVendaGanha(db,ano,mes)');
  });
 });
 describe("adaptador de mapa: sem inventar cidades ou coordenadas",()=>{

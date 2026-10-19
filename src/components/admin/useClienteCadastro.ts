@@ -23,6 +23,14 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   const [nome, setNome] = useState(cliente?.nome_completo ?? preCadastro?.nome_completo ?? "");
   const [cpf, setCpf] = useState(cliente ? formatarCpf(cliente.cpf) : preCadastro?.cpf ? formatarCpf(preCadastro.cpf) : "");
   const [nascimento, setNascimento] = useState(cliente?.data_nascimento ?? "");
+  const fechamentoInicial = cliente?.data_fechamento_contrato ?? preCadastro?.data_fechamento_contrato ?? "";
+  const origemDataFechamento = cliente?.origem_data_fechamento ?? preCadastro?.origem_data_fechamento ?? null;
+  const [dataFechamento,setDataFechamento]=useState(fechamentoInicial);
+  const [dataFechamentoSalva,setDataFechamentoSalva]=useState(cliente?.data_fechamento_contrato??"");
+  useEffect(() => {
+    setDataFechamento(fechamentoInicial);
+    setDataFechamentoSalva(cliente?.data_fechamento_contrato ?? "");
+  }, [cliente?.id, cliente?.data_fechamento_contrato, preCadastro?.id, fechamentoInicial]);
   const [telefone, setTelefone] = useState(cliente?.telefone ?? preCadastro?.telefone ?? "");
   const [email, setEmail] = useState(cliente?.email ?? preCadastro?.email ?? "");
   const [procedimento, setProcedimento] = useState(cliente?.procedimento ?? "");
@@ -153,6 +161,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
       if (ufOrigem === "DF" && regiaoOrigem && !REGIOES_ADMINISTRATIVAS_DF.some(r=>chaveLocalizacao(r)===chaveLocalizacao(regiaoOrigem)))
         return toast.error("Selecione uma Região Administrativa válida do DF.");
     }
+    if(dataFechamento&&!dataNascimentoValida(dataFechamento))return toast.error("Informe uma data de fechamento válida, sem data futura.");
     setSalvandoPerfil(true);
     try {
       const origemCrm = Boolean(preCadastro && !editando);
@@ -168,6 +177,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
           nomeCompleto: nome,
           cpf,
           dataNascimento: nascimento,
+          ...(dataFechamento!==(cliente?.data_fechamento_contrato??"")?{dataFechamentoContrato:dataFechamento||null}:{}),
           telefone,
           email,
           procedimento,
@@ -190,6 +200,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.erro ?? "Não foi possível salvar.");
+      if(d.cliente){setDataFechamento(d.cliente.data_fechamento_contrato??"");setDataFechamentoSalva(d.cliente.data_fechamento_contrato??"");}
       toast.success(editando ? "Perfil atualizado." : origemCrm ? "Pré-cadastro concluído. Cliente vinculada ao CRM." : "Cliente cadastrada. Configure o financeiro na aba Financeiro.");
       if (typeof window !== "undefined") window.dispatchEvent(new Event("sra-luck:localizacao-atualizada"));
       onSalvo(d.cliente ?? undefined);
@@ -511,7 +522,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   const statusKind = statusContrato === "ativo" ? "ok" as const : statusContrato === "suspenso" ? "warn" as const : "bad" as const;
 
   return {
-    cliente, preCadastro, editando,
+    cliente, preCadastro, editando, dataFechamento,setDataFechamento,dataFechamentoSalva,origemDataFechamento,
     banco, setBanco, origemVenda, setOrigemVenda, consultora, setConsultora, ufOrigem, setUfOrigem, cidadeOrigem, setCidadeOrigem, municipioIbge, setMunicipioIbge, regiaoOrigem, setRegiaoOrigem, modalidadeVenda, setModalidadeVenda, acessoLiberado, acessoLiberadoEm, liberandoAcesso, liberarAcessoApp,
     alterandoParcela, alterarParcela, anexarComprovante, comprovanteHref, carregarPerfilExtra,
     nome, setNome, cpf, setCpf, nascimento, setNascimento, telefone, setTelefone, email, setEmail, procedimento, setProcedimento, observacoes, setObservacoes,

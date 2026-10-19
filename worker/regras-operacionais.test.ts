@@ -47,7 +47,7 @@ describe("regras operacionais", () => {
   });
 
   it("requisitos do app respeitam as opções configuradas; CPF e nascimento são sempre exigidos", () => {
-    const base = { name: "Maria", cpf: "529.982.247-25", birthDate: "1990-01-01", installmentCount: 0, procedure: "" };
+    const base = { name: "Maria", cpf: "529.982.247-25", birthDate: "1990-01-01", closingDate: "2026-09-01", installmentCount: 0, procedure: "" };
     expect(getAppAccessRequirements(base, "2026-09-24").missing).toEqual(["financeiro"]);
     expect(getAppAccessRequirements(base, "2026-09-24", { requireFinancial: false }).canRelease).toBe(true);
     expect(getAppAccessRequirements(base, "2026-09-24", { requireFinancial: false, requireProcedure: true }).missing).toEqual(["procedimento"]);

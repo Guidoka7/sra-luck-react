@@ -1,17 +1,18 @@
 import { hojeSaoPaulo } from "../src/lib/dataCivil";
-export type AppAccessRequirementKey = "nome" | "cpf" | "data_nascimento" | "financeiro" | "procedimento";
+export type AppAccessRequirementKey = "nome" | "cpf" | "data_nascimento" | "financeiro" | "procedimento" | "data_fechamento";
 
 export interface AppAccessRequirementsInput {
   name?: string | null;
   cpf?: string | null;
   birthDate?: string | null;
+  closingDate?: string | null;
   installmentCount?: number | null;
   procedure?: string | null;
 }
 
 /**
  * Requisitos opcionais (regras_operacionais, alteráveis só pelo Dev).
- * CPF válido e data de nascimento são sempre exigidos: são o login da cliente.
+ * CPF válido, data de nascimento e fechamento do contrato são sempre exigidos.
  */
 export interface AppAccessOptions {
   requireFinancial?: boolean;
@@ -23,6 +24,7 @@ export interface AppAccessRequirements {
   hasCpf: boolean;
   hasBirthDate: boolean;
   hasFinancial: boolean;
+  hasClosingDate: boolean;
   canRelease: boolean;
   missing: AppAccessRequirementKey[];
 }
@@ -67,6 +69,7 @@ export function getAppAccessRequirements(input: AppAccessRequirementsInput, hoje
   const hasName = Boolean(input.name?.trim());
   const hasCpf = Boolean(input.cpf?.trim()) && cpfValido(input.cpf ?? "");
   const hasBirthDate = dataNascimentoValida(input.birthDate, hojeIso);
+  const hasClosingDate = dataNascimentoValida(input.closingDate, hojeIso);
   const hasFinancial = Number(input.installmentCount ?? 0) > 0;
   const hasProcedure = Boolean(input.procedure?.trim());
 
@@ -74,8 +77,9 @@ export function getAppAccessRequirements(input: AppAccessRequirementsInput, hoje
   if (!hasName) missing.push("nome");
   if (!hasCpf) missing.push("cpf");
   if (!hasBirthDate) missing.push("data_nascimento");
+  if (!hasClosingDate) missing.push("data_fechamento");
   if (exigeFinanceiro && !hasFinancial) missing.push("financeiro");
   if (exigeProcedimento && !hasProcedure) missing.push("procedimento");
 
-  return { hasName, hasCpf, hasBirthDate, hasFinancial, canRelease: missing.length === 0, missing };
+  return { hasName, hasCpf, hasBirthDate, hasFinancial, hasClosingDate, canRelease: missing.length === 0, missing };
 }

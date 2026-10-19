@@ -1,3 +1,4 @@
+import { carregarAuditoriaEspecialistas } from "./crm-especialistas";
 import { diagnosticoFiltroRd } from "./rd-filter-error";
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { obterCredencial, obterCredencialParaValidacao, salvarCredencialInterna } from "./integrations-credenciais";
@@ -945,6 +946,12 @@ async function rotasCrm(request: Request, env: Env, adminId: string, path: strin
       await db.from("logs_alteracoes").insert({ usuario: `admin:${adminId}`, acao: "atualizou_catalogo_rd_station", entidade: "integracoes", entidade_id: "rd_station", detalhes: { funis: r.funis.length, duracaoMs: r.catalogo.duracaoMs, escritaNoRd: false } });
       return json(r);
     } catch (error) { return json(erroOpcoesRd(error), 502); }
+  }
+  if (path.endsWith("/importacoes/especialistas") && request.method === "GET") {
+    try {
+      const config = await configDaFuncao<ConfigCrm>(env, "rd_station", "importacao", { db });
+      return json(await carregarAuditoriaEspecialistas(db, config));
+    } catch { return json({ erro: "Não foi possível concluir a auditoria dos especialistas CRM." }, 503); }
   }
   if (path.endsWith("/importacoes/progresso") && request.method === "GET") {
     try{

@@ -34,6 +34,7 @@ export interface ClienteLinha {
   nome_completo: string | null;
   cpf: string | null;
   data_nascimento: string | null;
+  data_fechamento_contrato?: string | null;
   procedimento: string | null;
   acesso_app_liberado: boolean | null;
   status_contrato: string | null;
@@ -323,7 +324,7 @@ export function montarVisaoGeral(d: DadosVisaoGeral): VisaoGeralAdmin {
     const totalParcelas = parcelas.total || c.quantidade_parcelas || 0;
 
     if (naCarteira(c) && !c.acesso_app_liberado) {
-      const requisitos = getAppAccessRequirements({ name: c.nome_completo, cpf: c.cpf, birthDate: c.data_nascimento, installmentCount: totalParcelas, procedure: c.procedimento }, hoje, opcoesApp);
+      const requisitos = getAppAccessRequirements({ name: c.nome_completo, cpf: c.cpf, birthDate: c.data_nascimento, closingDate: c.data_fechamento_contrato, installmentCount: totalParcelas, procedure: c.procedimento }, hoje, opcoesApp);
       if (requisitos.canRelease) acessoApp.push({ id: `app:${c.id}`, clienteId: c.id, nome, detalhe: "Cadastro completo, acesso ainda não liberado", meta: totalParcelas ? plural(totalParcelas, "parcela", "parcelas") : null, atrasado: false });
     }
 

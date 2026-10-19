@@ -267,7 +267,8 @@ function ItemImportacao({ it, onAcao, selecionado, onSelecionar }: { it: Json; o
   const minha = typeof it.dados?.completude === "number" ? it.dados.completude as number : null;
   const vendaPendente = (it.correspondencias ?? []).find((c: Json) => c.tipo === "venda");
   const deles = typeof vendaPendente?.completude === "number" ? vendaPendente.completude as number : null;
-  const estaMaisCompleta = minha != null && deles != null && minha > deles;
+  const estaMaisCompleta = it.dados?.rdStatus === "won" && vendaPendente?.rdStatus === "lost"
+    || !(it.dados?.rdStatus !== "won" && vendaPendente?.rdStatus === "won") && minha != null && deles != null && minha > deles;
   return <div style={{ ...caixa, display: "flex", flexDirection: "column", gap: 4 }}>
     <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
       {onSelecionar
@@ -277,7 +278,7 @@ function ItemImportacao({ it, onAcao, selecionado, onSelecionar }: { it: Json; o
     </div>
     <span style={muted}>{[it.dados?.cpf, it.dados?.telefone, it.dados?.email].filter(Boolean).join(" · ") || "Sem contato"}{it.motivo ? ` — ${it.motivo}` : ""}{it.repeticoes > 1 ? ` · vista em ${it.repeticoes} execuções` : ""}</span>
     {(it.correspondencias ?? []).map((c: Json) => <span key={`${c.tipo}${c.id}`} style={muted}>↳ {c.tipo === "cliente" ? "Cliente" : "Venda pendente"} {c.nome ?? c.id} (mesmo {c.por.join(", ")}){typeof c.completude === "number" ? ` · ${c.completude} dado(s) preenchido(s)` : ""}</span>)}
-    {minha != null && <span style={muted}>Este perfil: {minha} dado(s) preenchido(s){deles != null ? (estaMaisCompleta ? " · mais completo que a venda pendente" : minha === deles ? " · igual à venda pendente" : " · a venda pendente é mais completa") : ""}</span>}
+    {minha != null && <span style={muted}>Este perfil: {minha} dado(s) preenchido(s){deles != null ? (estaMaisCompleta ? " · recomendado pela prioridade de venda e completude" : minha === deles ? " · igual à venda pendente" : " · a venda pendente é mais completa") : ""}</span>}
     {onAcao && !it.revisadoEm && ["duplicada", "cliente_existente"].includes(it.resultado) && <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
       <button style={btn} onClick={() => onAcao(it.id, "descartar")}>É a mesma pessoa (manter a venda pendente)</button>
       {it.resultado === "duplicada" && vendaPendente && <button style={estaMaisCompleta ? btnPrim : btn} onClick={() => onAcao(it.id, "usar-perfil")}>Usar este perfil na venda pendente</button>}
@@ -295,7 +296,9 @@ function comparacao(it: Json) {
   const minha = typeof it.dados?.completude === "number" ? it.dados.completude as number : null;
   const venda = (it.correspondencias ?? []).find((c: Json) => c.tipo === "venda");
   const deles = typeof venda?.completude === "number" ? venda.completude as number : null;
-  const tipo: Exclude<FiltroRevisao, "todas"> = it.resultado === "cliente_existente" ? "cliente" : minha != null && deles != null && minha > deles ? "novo" : "pendente";
+  const preferirNovo = it.dados?.rdStatus === "won" && venda?.rdStatus === "lost"
+    || !(it.dados?.rdStatus !== "won" && venda?.rdStatus === "won") && minha != null && deles != null && minha > deles;
+  const tipo: Exclude<FiltroRevisao, "todas"> = it.resultado === "cliente_existente" ? "cliente" : preferirNovo ? "novo" : "pendente";
   return { minha, deles, venda, tipo };
 }
 
@@ -335,7 +338,7 @@ function LinhaRevisao({ it, selecionado, onSelecionar, onAcao, ocupado }: { it: 
       {it.dados?.cpf && <span>CPF {it.dados.cpf}</span>}
       {it.motivo && <span>{it.motivo}</span>}
       {(it.correspondencias ?? []).map((c: Json) => <span key={`${c.tipo}${c.id}`}>↳ {c.tipo === "cliente" ? "Cliente" : "Venda pendente"} {c.nome ?? c.id} (mesmo {(c.por ?? []).join(", ")}){typeof c.completude === "number" ? ` · ${c.completude} dado(s)` : ""}</span>)}
-      {minha != null && deles != null && <span>{tipo === "novo" ? "Esta negociação é a mais completa: \"Manter o perfil mais completo\" aplica o perfil dela na venda pendente." : "A venda pendente é a mais completa (ou igual): \"Manter o perfil mais completo\" mantém a venda pendente."}</span>}
+      {minha != null && deles != null && <span>{tipo === "novo" ? "Este perfil tem preferência por status e completude. Alterações de vínculo exigem revisão." : "A venda pendente tem preferência por status e completude. O vendido não é substituído por um perdido."}</span>}
       {it.repeticoes > 1 && <span>Vista em {it.repeticoes} execuções da importação.</span>}
     </div>}
   </div>;
@@ -396,7 +399,7 @@ export function CrmOperacao({ modo = "completo" }: { modo?: "completo" | "equipe
     const ids = revisaveis.map((it) => String(it.id)).filter((id) => selecionados.has(id));
     if (!ids.length) return;
     const texto = {
-      "mais-completo": `Aplicar o perfil mais completo em ${ids.length} item(ns)? Quando a negociação nova tem mais dados, o perfil dela vai para a venda pendente; senão, a venda pendente é mantida. Nada é apagado.`,
+      "mais-completo": `Revisar ${ids.length} item(ns) com prioridade para o vendido? Um perdido não substitui um vendido. Nos demais casos, compara a completude; mudanças de vínculo e conflitos exigem revisão.`,
       descartar: `Marcar ${ids.length} item(ns) como "é a mesma pessoa" e manter as vendas pendentes como estão?`,
       "usar-perfil": `Usar o perfil da negociação nova nas vendas pendentes de ${ids.length} item(ns)? Os valores anteriores ficam no histórico.`,
       importar: `Importar mesmo assim ${ids.length} item(ns)? Cada um vira uma venda nova em Aguardando cadastro, mesmo com o telefone repetido.`,
@@ -462,7 +465,7 @@ export function CrmOperacao({ modo = "completo" }: { modo?: "completo" | "equipe
       ? <div style={caixa}>Nenhuma duplicidade aguardando revisão.</div>
       : <>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
-          {([["todas", "Todas"], ["novo", "Novo mais completo"], ["pendente", "Pendente mais completa"], ["cliente", "Cliente já existe"]] as [FiltroRevisao, string][]).map(([k, l]) =>
+          {([["todas", "Todas"], ["novo", "Novo prioritário"], ["pendente", "Pendente prioritária"], ["cliente", "Cliente já existe"]] as [FiltroRevisao, string][]).map(([k, l]) =>
             <button key={k} type="button" style={{ ...segmento(filtro === k), height: 26, fontSize: 10 }} onClick={() => setFiltro(k)}>{l} ({contagem[k]})</button>)}
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar nome, telefone, e-mail…" aria-label="Buscar na revisão" style={{ ...input, height: 26, flex: "1 1 160px", width: "auto" }} />
         </div>
@@ -477,7 +480,7 @@ export function CrmOperacao({ modo = "completo" }: { modo?: "completo" | "equipe
           </label>
           <span style={muted}>{selecionados.size} selecionado(s){lote ? ` · revisando ${lote.feitos} de ${lote.total}…` : ""}</span>
           <span style={{ flex: 1 }} />
-          <button style={btnPrim} disabled={ocupado || !selecionados.size} onClick={() => void revisarSelecionados("mais-completo")} title="Aplica a regra item a item: fica o perfil com mais dados">Manter o mais completo</button>
+          <button style={btnPrim} disabled={ocupado || !selecionados.size} onClick={() => void revisarSelecionados("mais-completo")} title="Preserva o vendido antes de comparar a completude; conflitos ficam para revisão">Priorizar vendido e completude</button>
           <select aria-label="Outras ações em lote" value="" disabled={ocupado || !selecionados.size} style={{ ...input, width: 150, height: 30 }}
             onChange={(e) => { const a = e.target.value as "descartar" | "usar-perfil" | "importar"; if (a) void revisarSelecionados(a); }}>
             <option value="">Outras ações…</option>

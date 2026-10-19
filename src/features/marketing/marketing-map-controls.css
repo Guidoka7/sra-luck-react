@@ -1,0 +1,26 @@
+/* A single, responsive filter bar, independent of the legacy map toolbar. */
+.mk-geo-page .mk-map-controls{margin-bottom:16px;padding:16px 20px 18px;border:1px solid var(--mk-border,#eadde2);border-radius:16px;background:var(--mk-card,#fff);color:var(--mk-text,#714354)}
+.mk-map-controls-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px}
+.mk-map-controls-heading>div{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 12px}
+.mk-map-controls-heading strong{font-size:13px;font-weight:700}
+.mk-map-controls-heading>div>span{font-size:11px;color:var(--mk-muted,#83737c)}
+.mk-map-sync{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;font-size:10px;color:var(--mk-muted,#83737c)}
+.mk-map-sync i{width:5px;height:5px;border-radius:50%;background:currentColor}
+.mk-map-sync.is-ready{color:#54765f}
+.mk-map-controls-grid{display:grid;grid-template-columns:minmax(180px,1.35fr) minmax(220px,1.3fr) minmax(140px,.8fr) minmax(160px,1fr);gap:20px;align-items:end}
+.mk-map-control{display:flex;flex-direction:column;gap:7px;min-width:0;margin:0;padding:0;border:0;font-size:11px;font-weight:600}
+.mk-map-control>span,.mk-map-control>label,.mk-map-control>legend{color:var(--mk-muted,#83737c);font-size:11px;font-weight:600;padding:0;line-height:16px}
+.mk-map-control>legend{margin-bottom:7px}
+.mk-geo-page .mk-map-control select{box-sizing:border-box;width:100%;min-width:0;height:40px;padding:0 12px;border:1px solid #e6dce1;border-radius:9px;background:var(--mk-card,#fff);color:inherit;font:inherit;cursor:pointer}
+.mk-map-channel>div{display:flex;padding:3px;gap:2px;height:40px;box-sizing:border-box;border:1px solid #e6dce1;background:#f8f5f6;border-radius:9px}
+.mk-geo-page .mk-map-channel button{flex:1;min-width:0;border:0;border-radius:6px;background:transparent;color:#7c6873;font-size:11px;font-weight:600;cursor:pointer}
+.mk-geo-page .mk-map-channel button[aria-pressed=true]{background:#fff;color:#714354;box-shadow:0 1px 4px #52313e18}
+.mk-geo-page .mk-map-channel button:hover{color:#714354;background:#fff9fc}
+.mk-map-year-input{display:flex;height:40px;align-items:center;border:1px solid #e6dce1;border-radius:9px;overflow:hidden}
+.mk-geo-page .mk-map-year-input select{height:38px;border:0;border-radius:0;text-align:center;padding:0 3px}
+.mk-geo-page .mk-map-year-input button{display:grid;place-items:center;flex-shrink:0;width:30px;height:38px;border:0;background:transparent;color:inherit;cursor:pointer}
+.mk-geo-page .mk-map-year-input button:hover:not(:disabled){background:#f8f0f4}
+.mk-geo-page .mk-map-year-input button:disabled{opacity:.3;cursor:default}
+.mk-map-controls :is(select,button):focus-visible{outline:2px solid #a96d87;outline-offset:3px}
+@media(max-width:1100px){.mk-map-controls-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 20px}}
+@media(max-width:540px){.mk-geo-page .mk-map-controls{padding:14px}.mk-map-controls-heading{align-items:flex-start;gap:10px}.mk-map-controls-heading>div{flex-direction:column;gap:3px}.mk-map-sync{font-size:9px;padding-top:2px}.mk-map-controls-grid{gap:14px 10px}.mk-map-controls-grid>.mk-map-control:first-child,.mk-map-channel{grid-column:1/-1}.mk-map-channel>div{height:42px}}

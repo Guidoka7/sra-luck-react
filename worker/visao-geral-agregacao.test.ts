@@ -16,6 +16,7 @@ function cliente(id: string, extra: Partial<ClienteLinha> = {}): ClienteLinha {
     nome_completo: `Cliente ${id.toUpperCase()}`,
     cpf: "52998224725",
     data_nascimento: "1990-05-10",
+    data_fechamento_contrato:"2026-01-10",
     procedimento: "Mamoplastia",
     acesso_app_liberado: true,
     status_contrato: "ativo",
