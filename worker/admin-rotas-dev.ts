@@ -39,6 +39,7 @@ const OPERACAO_EQUIPE: readonly { metodo: "GET" | "POST"; rota: RegExp }[] = [
 ];
 
 export function rotaExclusivaDoDev(pathname: string, method: string): boolean {
+  if (method.toUpperCase() === "POST" && /^\/api\/admin\/monitoramento\/(acesso|erro)$/.test(pathname)) return false; // Coleta da própria sessão; leitura do histórico continua só no Dev.
   const monitoramento = /^\/api\/admin\/(monitoramento(?:-[a-z]+)?(?:\/.*)?|diagnostico)$/.test(pathname);
   const integracoes = pathname === "/api/admin/integrations" || pathname.startsWith("/api/admin/integrations/");
   if (pathname === "/api/admin/marketing-acesso/config") return true;

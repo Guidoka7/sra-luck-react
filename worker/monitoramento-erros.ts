@@ -153,11 +153,16 @@ export async function monitoramentoErros(request: Request, env: Env) {
     return json({ ok: true });
   }
 
-  if (url.pathname === "/api/monitoramento/erro" && request.method === "POST") {
+  if ((url.pathname === "/api/monitoramento/erro" || url.pathname === "/api/admin/monitoramento/erro") && request.method === "POST") {
     if (!sameOrigin(request)) return json({ erro: "Origem não autorizada." }, 403);
     const length = Number(request.headers.get("content-length") || 0);
     if (length > MAX_BODY) return json({ erro: "Evento muito grande." }, 413);
     if (!env.CLIENTE_SESSION_SECRET) return json({ erro: "Serviço temporariamente indisponível." }, 503);
+    if (url.pathname === "/api/admin/monitoramento/erro") {
+      const session = await verificarTokenAdmin(getCookie(request, ADMIN_COOKIE), env.CLIENTE_SESSION_SECRET);
+      const active = session?.adminId && !session.adminId.startsWith("dev-console:") ? await buscarColaboradorAdminAtivo(session.adminId, env).catch(() => null) : null;
+      if (!active) return json({ ok: true, ignored: true });
+    }
     const rateDb = createServiceSupabaseClient(env);
     const rateKey = await chaveRateLimitTelemetria(request, env.CLIENTE_SESSION_SECRET);
     const { data: permitido, error: rateError } = await rateDb.rpc("rate_limit_consumir", {

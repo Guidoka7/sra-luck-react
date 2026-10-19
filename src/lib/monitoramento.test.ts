@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ehCancelamento, respostaEsperada } from "./monitoramento";
+import { ehCancelamento, respostaEsperada, endpointMonitoramento } from "./monitoramento";
 
 describe("classificação do monitoramento", () => {
   it("chamada cancelada pelo app não é falha", () => {
@@ -17,4 +17,11 @@ describe("classificação do monitoramento", () => {
     expect(respostaEsperada("/api/cliente/auth", 500)).toBe(false);
     expect(respostaEsperada("/api/cliente/perfil/foto", 404)).toBe(false);
   });
+});
+
+it("coleta do Admin usa o caminho coberto pelo cookie, sem misturar com cliente",()=>{
+ expect(endpointMonitoramento("acesso","/admin/clientes")).toBe("/api/admin/monitoramento/acesso");
+ expect(endpointMonitoramento("erro","/admin/financeiro")).toBe("/api/admin/monitoramento/erro");
+ expect(endpointMonitoramento("acesso","/agenda")).toBe("/api/monitoramento/acesso");
+ expect(endpointMonitoramento("acesso","/administrador-falso")).toBe("/api/monitoramento/acesso");
 });

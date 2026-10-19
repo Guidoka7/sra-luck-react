@@ -41,3 +41,12 @@ describe("áreas exclusivas do Dev", () => {
     expect(rotaExclusivaDoDev("/api/admin/visao-geral", "GET")).toBe(false);
   });
 });
+
+it("permite somente coleta própria POST, mantendo leitura de monitoramento exclusiva do Dev",()=>{
+ for(const tipo of ["acesso","erro"]){
+  expect(rotaExclusivaDoDev(`/api/admin/monitoramento/${tipo}`,"POST")).toBe(false);
+  expect(rotaExclusivaDoDev(`/api/admin/monitoramento/${tipo}`,"GET")).toBe(true);
+  expect(rotaExclusivaDoDev(`/api/admin/monitoramento/${tipo}`,"DELETE")).toBe(true);
+ }
+ expect(rotaExclusivaDoDev("/api/admin/monitoramento-admin","GET")).toBe(true);
+});
