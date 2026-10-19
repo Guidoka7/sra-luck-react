@@ -1,4 +1,5 @@
 import { lockBodyScroll } from "../../lib/bodyScrollLock";
+import { Portal } from "../../components/ui/Portal";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowUpRight, Check, CircleHelp, Crosshair, DatabaseZap, FileText, CalendarDays, ChevronLeft, ChevronRight, Globe2, Layers3, MapPin, MousePointer2, RefreshCw, RotateCcw, ShieldCheck, X, Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
@@ -223,10 +224,7 @@ export default function MarketingMappingSales(){
         <strong>{city&&isSelectedCity?city.nome+", "+city.uf:stateName??hoveredName??"Todo o Brasil"}</strong>
         <span>{!geographicLayer?"Camada aguardando integração":ready?`${cn(stats.filtradas)} ${registrosNome} · ${stats.cidades} cidades`:"Indicadores ainda não conectados"}</span>
        </motion.div></AnimatePresence>
-       <AnimatePresence>{geographicLayer&&modalUf&&<MarketingStateModal key={modalUf} uf={modalUf}
-        estado={geometry.find(x=>x.properties.sigla===modalUf)?.properties.nome??modalUf}
-        ano={year} canal={channel} pontos={filteredData.pontos} semCidade={semCidade.find(p=>p.uf===modalUf)} pronto={ready} clientes={clientesLayer} selectedId={city?.municipioId??null}
-        onSelectCity={selectMunicipality} onOpenReport={openReport} onClose={closeState}/>}</AnimatePresence>
+
       </div>
       <div className="mk-geo-map-bottom"><div className="mk-geo-heat-key" aria-label="Escala de intensidade relativa por estado"><span>CALOR POR ESTADO</span><span className="mk-geo-heat-none" aria-hidden="true"/><span>Sem movimento</span><i/><span>Baixo</span><strong>{geographicLayer&&ready&&intensidade.pico>0?`Pico ${intensidade.estadoPico}: ${cn(intensidade.pico)}`:"Alto"}</strong></div><div className="mk-geo-map-source">{geographicLayer&&ready
          ?`${cidadesNoMapa.length} localidades com ${registrosNome} · selecione um estado para ver nomes e contagens`
@@ -239,6 +237,12 @@ export default function MarketingMappingSales(){
     uf={uf} origin={origin} points={filteredPoints} onOrigin={value=>{setOrigin(value);setCity(null);setModalUf(null);}}
     onCity={selectCity} onReport={openReport}/>
    <p className="mk-geo-disclaimer"><CircleHelp size={14}/>{!geographicLayer?"Nesta camada, as métricas só serão habilitadas após a conexão e auditoria dos provedores de origem. A seleção geográfica preserva apenas a malha do Brasil.":"Mapa geográfico real, com estados navegáveis. O estado muda de cor conforme o volume, e os pontos indicam referências oficiais das localidades, incluindo regiões administrativas do DF. A camada Clientes usa ano de cadastro; a camada Contratos usa data real da negociação CRM. Não são somadas entre si e não incluem valores fictícios."}</p>
+   <Portal><div className="mk mk-v2 mk-geo-page mk-state-portal">
+    <AnimatePresence>{geographicLayer&&modalUf&&<MarketingStateModal key={modalUf} uf={modalUf}
+        estado={geometry.find(x=>x.properties.sigla===modalUf)?.properties.nome??modalUf}
+        ano={year} canal={channel} pontos={filteredData.pontos} semCidade={semCidade.find(p=>p.uf===modalUf)} pronto={ready} clientes={clientesLayer} selectedId={city?.municipioId??null}
+        onSelectCity={selectMunicipality} onOpenReport={openReport} onClose={closeState}/>}</AnimatePresence>
+   </div></Portal>
    <AnimatePresence>{report&&<MarketingClientsReport key="report" ano={year} canal={channel} uf={uf} origem={origin} clientes={clientesLayer} onClose={()=>setReport(false)}/>}</AnimatePresence>
  </div></main>;
 }

@@ -117,7 +117,7 @@
 .mk-geo-year label>span{font-size:8px;letter-spacing:.1em;font-weight:800;color:#c19daa}
 .mk-geo-year select{appearance:none;background:transparent;border:0;color:#764b5a;font-size:19px;letter-spacing:-.035em;font-weight:840;padding:0 14px 0 1px;cursor:pointer;outline:none;text-align:center}
 .mk-geo-year label:after{content:"⌄";font-size:13px;pointer-events:none;margin-left:-15px;align-self:center;color:#bb8c9c;line-height:1}
-.mk-state-backdrop{position:absolute;inset:0;z-index:12;display:flex;justify-content:flex-end;background:linear-gradient(90deg,#2b30439c,#4a2f3972);backdrop-filter:blur(5px);overflow:hidden}
+.mk-state-backdrop{position:fixed;inset:0;z-index:100000;display:flex;justify-content:flex-end;background:linear-gradient(90deg,#2b30439c,#4a2f3972);backdrop-filter:blur(5px);overflow:hidden}
 .mk-state-dialog{height:100%;width:min(95%,555px);min-width:0;display:flex;flex-direction:column;overflow:hidden;background:linear-gradient(160deg,#fff,#fefbfc);box-shadow:-24px 0 65px #1b213a33;border-left:1px solid #f1dce3;color:#3e4760;outline:none}
 .mk-state-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:20px 23px 11px;flex:none}
 .mk-state-head .mk-geo-caption{display:flex;align-items:center;gap:7px}
@@ -367,3 +367,6 @@
 .mk-locality-empty{padding:20px 16px;text-align:left;background:#faf5f7;border:1px solid #e8d7de;border-radius:12px;margin-bottom:16px;color:#714354}
 .mk-locality-empty strong{display:block;font-size:13px;margin-bottom:7px}
 .mk-locality-empty p{font-size:11px;line-height:1.7;margin:0;color:#726675}
+
+/* The state drawer lives in the body portal, outside animated/clipped map layers. */
+.mk.mk-v2.mk-geo-page.mk-state-portal{display:contents}
