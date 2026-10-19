@@ -1,0 +1,70 @@
+/* Annual workspace only. Monthly calendars and cancellation dialogs retain their styles. */
+.mk-v2 .mk-annual-workspace{--mk-af-forecast:#b38a4f;--mk-af-received:#19886d;--mk-af-releases:#ae586f;--mk-af-ink:#483545;--mk-af-muted:#7c6c7a;--mk-af-line:#ebdfe4;display:grid;grid-template-columns:minmax(0,1fr) minmax(330px,.4fr);align-items:start;gap:20px}
+.mk-v2 .mk-annual-calendar-panel,.mk-v2 .mk-annual-sidebar{min-width:0}
+.mk-v2 .mk-annual-sidebar{display:flex;flex-direction:column;gap:14px}
+.mk-v2 .mk-annual-calendar-panel .mk-new-year-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.mk-v2 .mk-annual-calendar-panel .mk-mini{--mk-cell-size:20px;padding:10px 10px 8px;border-radius:14px;box-shadow:0 3px 12px #48354506}
+.mk-v2 .mk-annual-calendar-panel .mk-mini-heading{min-height:20px;gap:4px}
+.mk-v2 .mk-annual-calendar-panel .mk-mini-heading strong{font-size:12px}
+.mk-v2 .mk-annual-calendar-panel .mk-mini-heading-end{gap:3px}
+.mk-v2 .mk-annual-calendar-panel .mk-mini-current-label{padding:3px 4px;font-size:7px}
+.mk-v2 .mk-annual-calendar-panel .mk-mini-heading-end svg{width:12px;height:12px}
+.mk-v2 .mk-annual-calendar-panel .mk-mini-fin.mk-mini-dual{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:7px 0 8px}
+.mk-v2 .mk-annual-calendar-panel .mk-mini-flow{min-height:34px;padding:5px;gap:3px;border-radius:7px;flex-direction:column;align-items:flex-start}
+.mk-v2 .mk-annual-calendar-panel .mk-mini-flow strong{width:100%;font-size:11px;text-align:left}
+.mk-v2 .mk-annual-calendar-panel .mk-mini-flow small{font-size:8px;text-align:left}
+.mk-v2 .mk-annual-calendar-panel .mk-mini-week{min-height:15px;padding-bottom:4px;font-size:8px}
+.mk-v2 .mk-annual-calendar-panel .mk-mini-days{row-gap:1px;padding-top:4px}
+.mk-v2 .mk-annual-calendar-panel .mk-mini-day{padding:1px 0;gap:1px}
+.mk-v2 .mk-annual-calendar-panel .mk-mini-number{font-size:10px;width:15px;height:15px}
+.mk-v2 .mk-annual-calendar-panel .mk-mini-today .mk-mini-number{min-width:15px;width:15px;height:15px}
+.mk-v2 .mk-annual-calendar-panel .mk-cal-markers{gap:1px;height:3px}
+.mk-v2 .mk-annual-calendar-panel .mk-cal-markers i{width:3px;height:3px}
+.mk-v2 .mk-annual-calendar-panel .mk-mini-bottom{min-height:20px;padding-top:4px;margin-top:5px;font-size:8px}
+.mk-v2 .mk-annual-sidebar .mk-cancel-compact{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 8px;padding:16px;border-radius:16px;background:#fff;box-shadow:0 3px 15px #48354506;border-color:var(--mk-af-line)}
+.mk-v2 .mk-annual-sidebar .mk-cancel-compact-label{gap:8px;align-items:flex-start}
+.mk-v2 .mk-annual-sidebar .mk-cancel-compact-label b{font-size:13px;line-height:1.3;color:var(--mk-af-ink)}
+.mk-v2 .mk-annual-sidebar .mk-cancel-compact-label small{font-size:10px;color:var(--mk-af-muted);line-height:1.5}
+.mk-v2 .mk-annual-sidebar .mk-cancel-icon{width:29px;height:29px;border-radius:9px}
+.mk-v2 .mk-annual-sidebar .mk-cancel-ring-small{width:62px}
+.mk-v2 .mk-annual-sidebar .mk-cancel-compact-nums{justify-content:flex-start;gap:14px;padding-top:4px}
+.mk-v2 .mk-annual-sidebar .mk-cancel-compact-nums b{font-size:11px;color:var(--mk-af-muted)}
+.mk-v2 .mk-annual-sidebar .mk-cancel-compact-cta{justify-self:end;padding-left:0;border:0;font-size:11px}
+.mk-v2 .mk-annual-finance{min-width:0;border:1px solid var(--mk-af-line);border-radius:16px;padding:18px 16px;background:linear-gradient(150deg,#fff 65%,#faf3f6);box-shadow:0 3px 15px #48354506;color:var(--mk-af-ink)}
+.mk-v2 .mk-af-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mk-v2 .mk-af-head h2{font-size:19px;letter-spacing:-.045em;font-weight:780;margin:5px 0 0;line-height:1.2}
+.mk-v2 .mk-af-head>svg{color:var(--mk-af-releases);flex:none}
+.mk-v2 .mk-af-head .mk-kicker{font-size:8px;letter-spacing:.1em}
+.mk-v2 .mk-af-period{display:flex;align-items:center;justify-content:space-between;gap:7px;min-height:30px;margin:8px 0;color:var(--mk-af-muted);font-size:11px}
+.mk-v2 .mk-af-period button{background:none;border:0;color:var(--mk-af-releases);font-size:10px;text-decoration:underline;text-underline-offset:3px}
+.mk-v2 .mk-af-figures{display:flex;flex-direction:column;border-top:1px solid var(--mk-af-line);border-bottom:1px solid var(--mk-af-line);padding:8px 0;gap:1px}
+.mk-v2 .mk-af-figure{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0}
+.mk-v2 .mk-af-figure>span{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mk-af-muted)}
+.mk-v2 .mk-af-figure strong{font-size:21px;letter-spacing:-.045em;line-height:1.15;font-weight:790;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.mk-v2 .mk-af-forecast{--mk-series:var(--mk-af-forecast)}
+.mk-v2 .mk-af-received{--mk-series:var(--mk-af-received)}
+.mk-v2 .mk-af-releases{--mk-series:var(--mk-af-releases)}
+.mk-v2 .mk-af-figure strong{color:var(--mk-series)}
+.mk-v2 .mk-af-figure i,.mk-v2 .mk-af-legend i{width:6px;height:6px;border-radius:50%;background:var(--mk-series);display:inline-block;flex:none}
+.mk-v2 .mk-af-legend{display:flex;flex-wrap:wrap;gap:5px;margin:14px 0 9px}
+.mk-v2 .mk-af-legend button{display:flex;align-items:center;gap:5px;border:1px solid var(--mk-af-line);border-radius:6px;padding:6px;color:var(--mk-af-muted);background:#fff;font-size:10px;transition:opacity .2s,border-color .2s}
+.mk-v2 .mk-af-legend button[aria-pressed=true]{border-color:var(--mk-series);color:var(--mk-af-ink)}
+.mk-v2 .mk-af-legend button[aria-pressed=false]{opacity:.5}
+.mk-v2 .mk-af-scale{display:flex;justify-content:space-between;gap:5px;font-size:9px;color:var(--mk-af-muted);margin-bottom:8px}
+.mk-v2 .mk-af-chart{height:147px;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px}
+.mk-v2 .mk-af-month{min-width:0;height:100%;display:flex;flex-direction:column;gap:8px;padding:3px 1px;border:1px solid transparent;border-radius:5px;background:none;color:var(--mk-af-muted);transition:background .2s,border-color .2s}
+.mk-v2 .mk-af-month:hover,.mk-v2 .mk-af-month.is-selected{background:#f2e6ec;border-color:#e0b9c9;color:var(--mk-af-ink)}
+.mk-v2 .mk-af-bars{height:115px;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:1px;background:repeating-linear-gradient(to top,#b18c9c18 0,#b18c9c18 1px,transparent 1px,transparent 25%);border-bottom:1px solid var(--mk-af-line)}
+.mk-v2 .mk-af-track{display:flex;flex:1;height:100%;max-width:7px;align-items:flex-end;min-width:0}
+.mk-v2 .mk-af-bar{display:block;width:100%;border-radius:3px 3px 0 0;background:linear-gradient(to top,var(--mk-series),color-mix(in srgb,var(--mk-series),white 34%));box-shadow:0 0 9px color-mix(in srgb,var(--mk-series),transparent 83%)}
+.mk-v2 .mk-af-month-name{font-size:9px;text-align:center;align-self:center}
+.mk-v2 .mk-af-context{display:flex;flex-wrap:wrap;gap:8px 12px;padding:11px 0;border-top:1px solid var(--mk-af-line);font-size:10px;color:var(--mk-af-muted)}
+.mk-v2 .mk-af-context b{font-weight:780;color:var(--mk-af-ink);font-variant-numeric:tabular-nums}
+.mk-v2 .mk-af-open{display:flex;align-items:center;justify-content:space-between;width:100%;background:#f4e8ed;border:1px solid #e7cbd6;border-radius:8px;color:#87465f;padding:9px 10px;margin:3px 0 10px;font-size:11px;font-weight:700}
+.mk-v2 .mk-af-note,.mk-v2 .mk-af-empty{font-size:10px;line-height:1.5;color:var(--mk-af-muted);margin:9px 0 0}
+.mk-v2 .mk-af-empty{padding:8px;border:1px dashed var(--mk-af-line);border-radius:6px;margin-bottom:10px}
+.mk-v2 .mk-annual-workspace button:focus-visible{outline:3px solid #b97b94;outline-offset:3px}
+@media(max-width:1200px){.mk-v2 .mk-annual-workspace{grid-template-columns:minmax(0,1fr) 330px;gap:14px}.mk-v2 .mk-annual-calendar-panel .mk-new-year-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:950px){.mk-v2 .mk-annual-workspace{grid-template-columns:1fr}.mk-v2 .mk-annual-calendar-panel .mk-new-year-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.mk-v2 .mk-annual-sidebar{display:grid;grid-template-columns:minmax(0,.75fr) minmax(0,1fr);align-items:start}}
+@media(max-width:680px){.mk-v2 .mk-annual-calendar-panel .mk-new-year-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.mk-v2 .mk-annual-sidebar{display:flex}.mk-v2 .mk-annual-calendar-panel .mk-mini{--mk-cell-size:22px}.mk-v2 .mk-annual-finance{padding:16px 14px}.mk-v2 .mk-annual-calendar-panel .mk-mini-heading strong{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.mk-v2 .mk-annual-workspace *{transition:none!important}}
