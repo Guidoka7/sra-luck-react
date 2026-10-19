@@ -33,7 +33,7 @@ function dbFixture(vendas:Row[],clientes:Row[]){
 describe("Contrato de vendas por cidade",()=>{
  it("não cria pontos de calor com clientes que só possuem carta cadastrada",async()=>{
   const f=dbFixture([{id:"deal",rd_status:"won",rd_station_id:"rd",cliente_id:null}],
-   [{id:"cliente",uf_origem:"DF",cidade_origem:"Brasília",valor_contrato:18000}]);
+   [{id:"cliente",data_fechamento_contrato:"2026-09-01",uf_origem:"DF",cidade_origem:"Brasília",valor_contrato:18000}]);
   const r=await carregarClientesComVendaGanha(f.db,2026);
   expect(r.clientes).toEqual([]);
   expect(r.vendasVinculadas).toBe(0);
@@ -45,7 +45,7 @@ describe("Contrato de vendas por cidade",()=>{
    {id:"a",rd_status:"won",rd_station_id:"rd-a",cliente_id:"cli"},
    {id:"b",rd_status:"won",rd_station_id:"rd-b",cliente_id:"cli"},
    {id:"c",rd_status:"ongoing",rd_station_id:"rd-c",cliente_id:"outra"}],
-   [{id:"cli",uf_origem:"DF",cidade_origem:"Brasília",municipio_ibge:"5300108",valor_contrato:18000,modalidade_venda:"online",ativo:true},
+   [{id:"cli",data_fechamento_contrato:"2026-09-01",uf_origem:"DF",cidade_origem:"Brasília",municipio_ibge:"5300108",valor_contrato:18000,modalidade_venda:"online",ativo:true},
     {id:"outra",uf_origem:"GO",cidade_origem:"Goiânia",valor_contrato:18000}]);
   const r=await carregarClientesComVendaGanha(f.db,2026);
   expect(r.vendasVinculadas).toBe(2);
@@ -56,5 +56,20 @@ describe("Contrato de vendas por cidade",()=>{
  it("falha explicitamente se venda ganha aponta para cliente ausente",async()=>{
   const f=dbFixture([{id:"a",rd_status:"won",rd_station_id:"rd-a",cliente_id:"cliente-inexistente"}],[]);
   await expect(carregarClientesComVendaGanha(f.db,2026)).rejects.toThrow("CLIENTE_VINCULADA_INCONSISTENTE");
+ });
+});
+
+
+describe("período usa fechamento real, sem data de importação",()=>{
+ it("não conta no ano de criação da venda quando o contrato fechou em outro ano",async()=>{
+  const f=dbFixture([{id:"d",rd_status:"won",rd_station_id:"rd-d",cliente_id:"c",data_venda:"2026-10-01"}],
+    [{id:"c",data_fechamento_contrato:"2025-02-10",uf_origem:"DF",cidade_origem:"Brasília",valor_contrato:1000}]);
+  expect((await carregarClientesComVendaGanha(f.db,2026,10)).clientes).toHaveLength(0);
+  expect((await carregarClientesComVendaGanha(f.db,2025,2)).clientes).toHaveLength(1);
+ });
+ it("exclui cliente sem fechamento real mesmo com data_venda preenchida",async()=>{
+  const f=dbFixture([{id:"d",rd_status:"won",rd_station_id:"rd-d",cliente_id:"c",data_venda:"2026-10-01"}],
+    [{id:"c",uf_origem:"DF",cidade_origem:"Brasília",valor_contrato:1000}]);
+  expect((await carregarClientesComVendaGanha(f.db,2026)).vendasVinculadas).toBe(0);
  });
 });

@@ -396,3 +396,10 @@ O plano original permanece registrado. Ao reparcelar, os títulos anteriores per
 Flex e Personalizado mantêm as opções aprovadas. Flex permite adicionar faixas consecutivas com quantidades/valores diferentes. Se apenas o último valor ficar em branco, a operação informa o total de referência para distribuir o restante, ajustando centavos. Se todos os valores forem preenchidos, eles definem o total; não são recalculados pela carta.
 
 A gravação exige conferência, preserva IDs e comprovantes, é transacional/idempotente e rejeita uma prévia alterada. Reagendar mantém valores de cada faixa. Publicar código não reparcela automaticamente nenhum contrato real.
+
+
+## Data de fechamento e liberação do aplicativo
+
+O período do Mapeamento de Marketing usa `clientes.data_fechamento_contrato`, nunca `created_at`, data de importação ou de liberação do aplicativo. A data vem do `closed_at` real do snapshot do CRM, em America/Sao_Paulo. Quando ausente, a equipe informa e salva a data real no Perfil → Informações da venda. O valor local não é escrito no CRM e não substitui uma data válida da origem. Datas ausentes, impossíveis ou futuras não habilitam novas liberações de acesso. A interface exige o valor salvo e o servidor repete a validação; acessos já concedidos são preservados e sinalizados para revisão.
+
+A migration `20261019135759_cliente_fechamento_contrato_crm_admin` adiciona os campos e sincroniza vínculos e alterações dos snapshots. Só `closed_at` confirmado é aproveitado; um snapshot atual com fechamento removido não usa o payload antigo. Múltiplas datas de fechamento conflitantes para uma cliente ficam pendentes de revisão. Rollback operacional: retornar o código anterior e manter os campos, evitando perda de datas informadas. Para suspender a sincronização, desabilitar os dois triggers `sra_cliente_fechamento_normalizar` e `sra_venda_fechamento_sincronizar` em uma alteração separada e revisada. Nenhum acesso existente é revogado pela migration.

@@ -185,7 +185,7 @@ async function visaoGeral(env: Env) {
   const hoje = agoraSaoPaulo().data;
 
   const { data: clientes, error: erroClientes } = await db.from("clientes")
-    .select("id,nome_completo,cpf,data_nascimento,procedimento,valor_contrato,quantidade_parcelas,status_revisao_financeira,financeiro_confirmado_em,data_atingiu_percentual,liberacao_financeira_solicitada_em,custeio_confirmado_em,status_cirurgia,ativo,acesso_app_liberado,acesso_app_liberado_em")
+    .select("id,nome_completo,cpf,data_nascimento,data_fechamento_contrato,procedimento,valor_contrato,quantidade_parcelas,status_revisao_financeira,financeiro_confirmado_em,data_atingiu_percentual,liberacao_financeira_solicitada_em,custeio_confirmado_em,status_cirurgia,ativo,acesso_app_liberado,acesso_app_liberado_em")
     .eq("ativo", true)
     .order("nome_completo", { ascending: true });
   if (erroClientes) return json({ erro: publicError(erroClientes) }, 500);
@@ -237,6 +237,7 @@ async function visaoGeral(env: Env) {
       name: cliente.nome_completo,
       cpf: cliente.cpf,
       birthDate: cliente.data_nascimento,
+    closingDate: cliente.data_fechamento_contrato,
       installmentCount: parcelas.total || cliente.quantidade_parcelas || 0,
       procedure: cliente.procedimento,
     }, undefined, opcoesAcessoApp());
@@ -357,7 +358,7 @@ async function carregarDisponibilidade(db: ReturnType<typeof createServiceSupaba
 async function clienteCentral(env: Env, clienteId: string) {
   const db = createServiceSupabaseClient(env);
   const { data: cliente, error: erroCliente } = await db.from("clientes")
-    .select("id,nome_completo,cpf,data_nascimento,procedimento,valor_contrato,quantidade_parcelas,status_revisao_financeira,financeiro_confirmado_em,data_atingiu_percentual,liberacao_financeira_solicitada_em,custeio_confirmado_em,status_cirurgia")
+    .select("id,nome_completo,cpf,data_nascimento,data_fechamento_contrato,procedimento,valor_contrato,quantidade_parcelas,status_revisao_financeira,financeiro_confirmado_em,data_atingiu_percentual,liberacao_financeira_solicitada_em,custeio_confirmado_em,status_cirurgia")
     .eq("id", clienteId)
     .maybeSingle();
   if (erroCliente) return json({ erro: publicError(erroCliente) }, 500);
@@ -384,6 +385,7 @@ async function clienteCentral(env: Env, clienteId: string) {
     name: cliente.nome_completo,
     cpf: cliente.cpf,
     birthDate: cliente.data_nascimento,
+    closingDate: cliente.data_fechamento_contrato,
     installmentCount: total,
     procedure: cliente.procedimento,
   }, undefined, opcoesAcessoApp());

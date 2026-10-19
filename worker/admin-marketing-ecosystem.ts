@@ -21,14 +21,15 @@ function anoValido(value: string | null): number | null {
 }
 export async function paginarMarketing<T>(
   db: Db, table: "clientes" | "novas_vendas", campos: string, year: number,
-  col: "created_at" | "data_venda", filter?: (q:any)=>any, mes:number|null=null,
+  col: "created_at" | "data_venda" | "data_fechamento_contrato", filter?: (q:any)=>any, mes:number|null=null, semFiltroTemporal=false,
 ): Promise<T[]> {
   const out:T[]=[];
   // Datas da empresa usam America/Sao_Paulo (UTC-03 a partir de 2020).
   const {inicio,fim}=marketingPeriodRange(year,mes);
   for(let page=0;page<MAX_PAGES;page++){
     const buscar=async(regiao:boolean)=>{
-      let query=db.from(table).select(regiao?campos:semColunaRegiao(campos)).gte(col,inicio).lt(col,fim);
+      let query=db.from(table).select(regiao?campos:semColunaRegiao(campos));
+      if(!semFiltroTemporal)query=query.gte(col,col==="data_fechamento_contrato"?inicio.slice(0,10):inicio).lt(col,col==="data_fechamento_contrato"?fim.slice(0,10):fim);
       if(filter)query=filter(query);
       return query.order(col,{ascending:true}).order("id",{ascending:true}).range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
     };
@@ -41,7 +42,7 @@ export async function paginarMarketing<T>(
   }
   throw new Error("LIMITE_MARKETING_EXCEDIDO_SEM_PAGINACAO_TOTAL");
 }
-type ClienteMin={id?:string;cidade_origem?:string|null;uf_origem?:string|null;regiao_origem?:string|null;municipio_ibge?:string|null;modalidade_venda?:string|null;valor_contrato?:number|null;status_contrato?:string|null;ativo?:boolean|null};
+type ClienteMin={id?:string;data_fechamento_contrato?:string|null;cidade_origem?:string|null;uf_origem?:string|null;regiao_origem?:string|null;municipio_ibge?:string|null;modalidade_venda?:string|null;valor_contrato?:number|null;status_contrato?:string|null;ativo?:boolean|null};
 export function agruparLocalizacao(clientes:ClienteMin[],opts:{somenteComCarta?:boolean;incluirCancelados?:boolean}={}) {
  const pontos=new Map<string,{uf:string;cidade:string;regioes:Record<string,number>;municipioIbge:string|null;clientes:number;online:number;presencial:number;semModalidade:number}>();
  const clientesVistos=new Set<string>();
@@ -81,12 +82,12 @@ type VendaVinculada={cliente_id:string|null;rd_station_id:string|null};
 export async function carregarClientesComVendaGanha(db:Db,ano:number,mes:number|null=null){
  const vendas=await paginarMarketing<VendaVinculada>(db,"novas_vendas",
   "id,cliente_id,rd_station_id,data_venda",ano,"data_venda",
-  q=>q.eq("rd_status","won").not("cliente_id","is",null).not("rd_station_id","is",null),mes);
+  q=>q.eq("rd_status","won").not("cliente_id","is",null).not("rd_station_id","is",null),mes,true);
  const ids=[...new Set(vendas.map(v=>v.cliente_id).filter((id):id is string=>typeof id==="string"&&id.length>0))];
  const clientes:ClienteMin[]=[];
  // Busca em blocos limitados; nenhuma coluna pessoal é selecionada.
  for(let i=0;i<ids.length;i+=150){
-  const campos="id,uf_origem,cidade_origem,regiao_origem,municipio_ibge,modalidade_venda,valor_contrato,status_contrato,ativo";
+  const campos="id,data_fechamento_contrato,uf_origem,cidade_origem,regiao_origem,municipio_ibge,modalidade_venda,valor_contrato,status_contrato,ativo";
   const buscar=(comRegiao:boolean)=>db.from("clientes").select(comRegiao?campos:semColunaRegiao(campos)).in("id",ids.slice(i,i+150));
   let {data,error}=await buscar(true);
   if(colunaRegiaoAusente(error))({data,error}=await buscar(false));
@@ -94,7 +95,10 @@ export async function carregarClientesComVendaGanha(db:Db,ano:number,mes:number|
   clientes.push(...((data||[]) as ClienteMin[]));
  }
  if(clientes.length!==ids.length)throw new Error("CLIENTE_VINCULADA_INCONSISTENTE");
- return {clientes,vendasVinculadas:vendas.length,clientesDistintas:ids.length};
+ const {inicio,fim}=marketingPeriodRange(ano,mes);
+ const noPeriodo=clientes.filter(c=>c.data_fechamento_contrato&&c.data_fechamento_contrato>=inicio.slice(0,10)&&c.data_fechamento_contrato<fim.slice(0,10));
+ const noPeriodoIds=new Set(noPeriodo.map(c=>c.id));
+ return {clientes:noPeriodo,vendasVinculadas:vendas.filter(v=>noPeriodoIds.has(v.cliente_id??undefined)).length,clientesDistintas:noPeriodo.length};
 }
 type NegocioMin={rd_station_id?:string|null;rd_status?:string|null;origem_venda?:string|null;campanha_local?:string|null;tipo_venda?:string|null;valor_contrato?:number|null};
 export function agruparNegociosRd(rows:NegocioMin[]) {
@@ -135,8 +139,8 @@ export async function marketingEcossistemaApi(request:Request,env:Env):Promise<R
    if(tipo==="clientes"){
     // Cadastro é uma métrica independente de negócios ganhos: não misturar.
     const rows=await paginarMarketing<ClienteMin>(db,"clientes",
-      "id,uf_origem,cidade_origem,regiao_origem,municipio_ibge,modalidade_venda,valor_contrato,status_contrato,ativo,created_at",
-      ano,"created_at",undefined,mes);
+      "id,uf_origem,cidade_origem,regiao_origem,municipio_ibge,modalidade_venda,valor_contrato,status_contrato,ativo,data_fechamento_contrato",
+      ano,"data_fechamento_contrato",undefined,mes);
     const resultado=agruparLocalizacao(rows,{somenteComCarta:false,incluirCancelados:true});
     return json({pontos:resultado.pontos,ano,mes,disponivel:resultado.pontos.length>0,
       status:resultado.pontos.length?"parcial":"aguardando_localizacao",

@@ -25,7 +25,7 @@ describe("requisitos para acesso ao app", () => {
 
   it("mantém a validação de CPF e exige nascimento válido + financeiro persistido", () => {
     expect(cpfValido(cpf)).toBe(true);
-    const ok = getAppAccessRequirements({ name: "Cliente Teste", cpf, birthDate: "1990-01-01", installmentCount: 1 }, HOJE);
+    const ok = getAppAccessRequirements({ name: "Cliente Teste", cpf, birthDate: "1990-01-01", closingDate: "2026-09-01", installmentCount: 1 }, HOJE);
     expect(ok.canRelease).toBe(true);
     expect(ok.missing).toEqual([]);
   });
@@ -36,4 +36,19 @@ describe("requisitos para acesso ao app", () => {
     expect(r.canRelease).toBe(false);
     expect(r.missing).toContain("data_nascimento");
   });
+});
+
+
+describe("fechamento obrigatório para novas liberações",()=>{
+ const base={name:"Cliente Teste",cpf:"52998224725",birthDate:"1990-01-01",installmentCount:1};
+ it("bloqueia sem fechamento mesmo com financeiro e demais dados completos",()=>{
+  const r=getAppAccessRequirements(base,HOJE);expect(r.canRelease).toBe(false);expect(r.missing).toEqual(["data_fechamento"]);
+ });
+ it("não dispensa fechamento quando o financeiro é opcional",()=>{
+  expect(getAppAccessRequirements({...base,installmentCount:0},HOJE,{requireFinancial:false}).canRelease).toBe(false);
+ });
+ it("rejeita datas impossíveis ou futuras e aceita a data real salva",()=>{
+  for(const closingDate of ["2026-02-30","2026-09-23","",null])expect(getAppAccessRequirements({...base,closingDate},HOJE).hasClosingDate).toBe(false);
+  expect(getAppAccessRequirements({...base,closingDate:"2026-09-01"},HOJE).canRelease).toBe(true);
+ });
 });

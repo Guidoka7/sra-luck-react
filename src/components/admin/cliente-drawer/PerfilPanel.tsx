@@ -1,3 +1,4 @@
+import { hojeSaoPaulo } from "@/lib/dataCivil";
 import { SeletorVenda } from "./SeletorVenda";
 import { BANCOS_PERFIL, unirOpcoesVenda, type OpcoesVenda } from "@/lib/opcoesVenda";
 import { useEffect, useState, type ReactNode } from "react";
@@ -50,19 +51,19 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
   const cidadeExibida = cad.ufOrigem === "DF" ? (cad.regiaoOrigem || cad.cidadeOrigem) : cad.cidadeOrigem;
   useEffect(() => { setHistoricoAberto(false); }, [cad.cliente?.id]);
 
-  const hojeIso = new Date().toISOString().slice(0, 10);
+  const hojeIso = hojeSaoPaulo();
   const regrasApp = useRegrasApp(true);
-  const requisitos = getAppAccessRequirements({ name: cad.nome, cpf: cad.cpf, birthDate: cad.nascimento, installmentCount: cad.boletos.length, procedure: cad.procedimento }, hojeIso, { requireFinancial: regrasApp.appExigeParcela, requireProcedure: regrasApp.appExigeProcedimento });
+  const requisitos = getAppAccessRequirements({ name: cad.nome, cpf: cad.cpf, birthDate: cad.nascimento, closingDate: cad.dataFechamentoSalva, installmentCount: cad.boletos.length, procedure: cad.procedimento }, hojeIso, { requireFinancial: regrasApp.appExigeParcela, requireProcedure: regrasApp.appExigeProcedimento });
   const acessoComDadosInvalidos = cad.acessoLiberado && !requisitos.canRelease;
 
   function editar(s: Secao) {
-    setSnapshot((a) => ({ ...a, nome: cad.nome, cpf: cad.cpf, nascimento: cad.nascimento, telefone: cad.telefone ?? "", email: cad.email ?? "", procedimento: cad.procedimento ?? "", carta: cad.carta, consultora: cad.consultora, banco: cad.banco, origemVenda: cad.origemVenda, ufOrigem: cad.ufOrigem, cidadeOrigem: cad.cidadeOrigem, municipioIbge: cad.municipioIbge, regiaoOrigem: cad.regiaoOrigem, modalidadeVenda: cad.modalidadeVenda, observacoes: cad.observacoes ?? "" }));
+    setSnapshot((a) => ({ ...a, nome: cad.nome, cpf: cad.cpf, nascimento: cad.nascimento, telefone: cad.telefone ?? "", email: cad.email ?? "", procedimento: cad.procedimento ?? "", carta: cad.carta, consultora: cad.consultora, banco: cad.banco, origemVenda: cad.origemVenda, dataFechamento:cad.dataFechamento, ufOrigem: cad.ufOrigem, cidadeOrigem: cad.cidadeOrigem, municipioIbge: cad.municipioIbge, regiaoOrigem: cad.regiaoOrigem, modalidadeVenda: cad.modalidadeVenda, observacoes: cad.observacoes ?? "" }));
     setEditando((e) => ({ ...e, [s]: true }));
   }
   function cancelar(s: Secao) {
     if (s === "personal") { cad.setNome(snapshot.nome ?? cad.nome); cad.setCpf(snapshot.cpf ?? cad.cpf); cad.setNascimento(snapshot.nascimento ?? cad.nascimento); cad.setTelefone(snapshot.telefone ?? ""); cad.setEmail(snapshot.email ?? ""); }
     if (s === "procedure") { cad.setProcedimento(snapshot.procedimento ?? ""); if (snapshot.carta != null) cad.atualizarCarta(snapshot.carta); }
-    if (s === "sale") { cad.setConsultora(snapshot.consultora ?? ""); cad.setBanco(snapshot.banco ?? ""); cad.setOrigemVenda(snapshot.origemVenda ?? ""); cad.setUfOrigem(snapshot.ufOrigem ?? ""); cad.setCidadeOrigem(snapshot.cidadeOrigem ?? ""); cad.setMunicipioIbge(snapshot.municipioIbge ?? ""); cad.setRegiaoOrigem(snapshot.regiaoOrigem ?? ""); cad.setModalidadeVenda(snapshot.modalidadeVenda ?? ""); }
+    if (s === "sale") { cad.setDataFechamento(snapshot.dataFechamento??""); cad.setConsultora(snapshot.consultora ?? ""); cad.setBanco(snapshot.banco ?? ""); cad.setOrigemVenda(snapshot.origemVenda ?? ""); cad.setUfOrigem(snapshot.ufOrigem ?? ""); cad.setCidadeOrigem(snapshot.cidadeOrigem ?? ""); cad.setMunicipioIbge(snapshot.municipioIbge ?? ""); cad.setRegiaoOrigem(snapshot.regiaoOrigem ?? ""); cad.setModalidadeVenda(snapshot.modalidadeVenda ?? ""); }
     if (s === "notes") cad.setObservacoes(snapshot.observacoes ?? "");
     setEditando((e) => ({ ...e, [s]: false }));
   }
@@ -113,6 +114,7 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
         <div className={styles.appAccessChecklist} aria-label="Requisitos para liberação do aplicativo">
           <Requisito ok={requisitos.hasName} feito="Nome cadastrado" falta="Nome ainda não cadastrado" />
           <Requisito ok={requisitos.hasCpf} feito="CPF válido" falta="CPF inválido ou não cadastrado" />
+          <Requisito ok={requisitos.hasClosingDate} feito="Data de fechamento salva" falta="Preencha e salve a data de fechamento em Informações da venda" />
           <Requisito ok={requisitos.hasBirthDate} feito="Data de nascimento válida" falta="Informe uma data de nascimento válida" />
           <Requisito ok={requisitos.hasFinancial} feito="Financeiro criado" falta="Financeiro ainda não criado" />
         </div>
@@ -149,6 +151,7 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
       {head("sale", "Informações da venda", "tag")}
       <div className={styles.cardBody}>
         {editando.sale ? <div className={styles.formGrid}>
+          {cad.editando&&<Field label="Data de fechamento do contrato" id="perfil-fechamento"><input id="perfil-fechamento" className={styles.input} type="date" max={hojeIso} value={cad.dataFechamento} onChange={e=>cad.setDataFechamento(e.target.value)} readOnly={cad.cliente?.origem_data_fechamento==="crm"}/><small>{cad.cliente?.origem_data_fechamento==="crm"?"Importada do CRM. Atualize a origem para corrigir esta data.":"Obrigatória antes de liberar o acesso. Ajuste local, sem escrever no CRM."}</small></Field>}
           <Field label="Vendedora" id="perfil-vend"><SeletorVenda id="perfil-vend" value={cad.consultora} options={opcoesVenda.vendedoras} onChange={cad.setConsultora} adicionar="vendedora" onAdicionada={nome=>setOpcoesVenda(o=>({...o,vendedoras:unirOpcoesVenda(o.vendedoras,[nome])}))}/></Field>
           <Field label="Campanha / Origem" id="perfil-origem"><SeletorVenda id="perfil-origem" value={cad.origemVenda} options={opcoesVenda.origens} onChange={cad.setOrigemVenda}/></Field>
           <Field label="Banco" id="perfil-banco"><SeletorVenda id="perfil-banco" value={cad.banco} options={opcoesVenda.bancos} onChange={cad.setBanco} adicionar="banco" onAdicionada={nome=>setOpcoesVenda(o=>({...o,bancos:unirOpcoesVenda(o.bancos,[nome])}))}/></Field>
@@ -198,6 +201,7 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
             </select>
           </Field>
         </div> : <div className={styles.saleGrid}>
+          <Info label="Fechamento do contrato" value={cad.dataFechamento?formatDate(cad.dataFechamento):"Pendente de preenchimento"} />
           <Info label="Vendedora" value={cad.consultora} />
           <Info label="UF / Cidade" value={[cad.cidadeOrigem,cad.ufOrigem].filter(Boolean).join(" / ")} />
           <Info label="Região / Localidade" value={cad.regiaoOrigem} />

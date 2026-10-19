@@ -75,7 +75,7 @@ function PiePanel({data,channel,onChannel,selectedUf,ready,reduce,clientes}:{dat
     <span className="mk-geo-legend-dot presencial"/><span><b>Presencial</b><small>{clientes?"Agendamento presencial":"Atendimento na unidade"}</small></span><strong>{ready?cn(stats.presencial):"—"}</strong><em>{presencialPct===null?"—":presencialPct+"%"}</em>
    </button>
   </div>
-  <div className="mk-geo-pie-footer"><span className="mk-geo-signal"/>{ready?clientes?"Clientes cadastradas com origem validada":"Dados sincronizados de contratos classificados":clientes?"Aguardando localização de clientes":"Aguardando classificação dos contratos"}</div>
+  <div className="mk-geo-pie-footer"><span className="mk-geo-signal"/>{ready?clientes?"Clientes com fechamento com origem validada":"Dados sincronizados de contratos classificados":clientes?"Aguardando localização de clientes":"Aguardando classificação dos contratos"}</div>
  </section>;
 }
 export default function MarketingMappingSales(){
@@ -120,7 +120,7 @@ export default function MarketingMappingSales(){
  const clientesLayer=layer==="clientes";
   const geographicLayer=clientesLayer||layer==="contratos";
   const registrosNome=clientesLayer?"clientes":"contratos";
-  const periodName=clientesLayer?"CADASTRO":"FECHAMENTO";
+  const periodName="FECHAMENTO";
   const filteredPoints=data.pontos;
  const filteredData=useMemo(()=>({...data,pontos:filteredPoints}),[data,filteredPoints]);
  // Pico nacional constante quando apenas uma UF é selecionada, mas respeitando ano, modalidade e origem.
@@ -160,7 +160,7 @@ export default function MarketingMappingSales(){
       <span className="mk-geo-filters-label">MODALIDADE</span>
       {CHANNELS.map(opt=><button key={opt.value} type="button" disabled={!geographicLayer} className={`mk-geo-filter ${channel===opt.value?"active":""} ${opt.value}`} aria-pressed={channel===opt.value} onClick={()=>chooseChannel(opt.value)}>{channel===opt.value&&<Check size={13}/>} {opt.label}</button>)}
     </div>
-    <div className="mk-geo-year" role="group" aria-label="Filtrar período de cadastro ou fechamento">
+    <div className="mk-geo-year" role="group" aria-label="Filtrar período de fechamento">
       <button type="button" onClick={()=>changeYear(year-1)} disabled={year<=2020} aria-label="Ano anterior"><ChevronLeft size={17}/></button>
       <label><CalendarDays size={15}/><span>{geographicLayer?periodName:"PERÍODO"}</span><select aria-label="Ano do período mapeado" value={year} onChange={e=>changeYear(Number(e.target.value))}>
        {Array.from({length:presentYear-2019},(_,i)=>presentYear-i).map(y=><option key={y} value={y}>{y}</option>)}
@@ -176,7 +176,7 @@ export default function MarketingMappingSales(){
       <button type="button" className="mk-geo-focus-btn" onClick={toggleFocus} aria-label={focus?"Sair do modo foco do mapa":"Ampliar mapa em modo foco"} title={focus?"Reduzir mapa":"Modo foco"}>{focus?<Minimize2 size={15}/>:<Maximize2 size={15}/>}<span>{focus?"Sair do foco":"Modo foco"}</span></button>
       <span className="mk-geo-map-mapnote"><MousePointer2 size={13}/> Toque em qualquer estado</span>{uf&&<button type="button" onClick={()=>{setUf(null);setCity(null);setModalUf(null);}}><RotateCcw size={13}/> Ver Brasil</button>}</div></div>
       {focus&&<div className="mk-geo-focus-tools">
-       <span><b>MAPEAMENTO</b> · {geographicLayer?(clientesLayer?"Clientes cadastradas em":"Contratos fechados em"):layer==="leads"?"Leads captados em":"Investimento em"} {selectedPeriod}</span>
+       <span><b>MAPEAMENTO</b> · {geographicLayer?(clientesLayer?"Clientes com fechamento em":"Contratos fechados em"):layer==="leads"?"Leads captados em":"Investimento em"} {selectedPeriod}</span>
        <select aria-label="Ano no modo foco" value={year} onChange={e=>changeYear(Number(e.target.value))}>{Array.from({length:presentYear-2019},(_,i)=>presentYear-i).map(y=><option key={y} value={y}>{y}</option>)}</select>
        <select aria-label="Mês no modo foco" value={month??""} onChange={e=>changeMonth(e.target.value?Number(e.target.value):null)}><option value="">Ano inteiro</option>{MARKETING_MONTHS.map((name,i)=><option key={name} value={i+1}>{name}</option>)}</select>
        <div role="group" aria-label="Modalidade no modo foco">{CHANNELS.map(opt=><button key={opt.value} type="button" onClick={()=>chooseChannel(opt.value)} aria-pressed={channel===opt.value} className={channel===opt.value?"is-on":""}>{opt.label}</button>)}</div>
@@ -241,7 +241,7 @@ export default function MarketingMappingSales(){
    <MarketingTerritorialWorkspace layer={layer} ready={ready} year={year} month={month} channel={channel}
     uf={uf} origin={origin} points={filteredPoints} onOrigin={value=>{setOrigin(value);setCity(null);setModalUf(null);}}
     onCity={selectCity} onReport={openReport}/>
-   <p className="mk-geo-disclaimer"><CircleHelp size={14}/>{!geographicLayer?"Nesta camada, as métricas só serão habilitadas após a conexão e auditoria dos provedores de origem. A seleção geográfica preserva apenas a malha do Brasil.":"Mapa geográfico real, com estados navegáveis. O estado muda de cor conforme o volume, e os pontos indicam referências oficiais das localidades, incluindo regiões administrativas do DF. A camada Clientes usa ano de cadastro; a camada Contratos usa data real da negociação CRM. Não são somadas entre si e não incluem valores fictícios."}</p>
+   <p className="mk-geo-disclaimer"><CircleHelp size={14}/>{!geographicLayer?"Nesta camada, as métricas só serão habilitadas após a conexão e auditoria dos provedores de origem. A seleção geográfica preserva apenas a malha do Brasil.":"Mapa geográfico real, com estados navegáveis. O estado muda de cor conforme o volume, e os pontos indicam referências oficiais das localidades, incluindo regiões administrativas do DF. As duas camadas usam a data real de fechamento do contrato: importada do CRM ou informada no Admin quando ausente. Registros sem data não entram no período. Não são somadas entre si e não incluem valores fictícios."}</p>
    <Portal><div className="mk mk-v2 mk-geo-page mk-state-portal">
     <AnimatePresence>{geographicLayer&&modalUf&&<MarketingStateModal key={modalUf} uf={modalUf}
         estado={geometry.find(x=>x.properties.sigla===modalUf)?.properties.nome??modalUf}

@@ -60,7 +60,7 @@ export function MarketingStateModal({uf,estado,ano,mes=null,canal,pontos,semCida
    exit={reduce?undefined:{opacity:0,x:12}} transition={{duration:.32,ease:[.22,.7,.2,1]}}>
    <div className="mk-state-head">
     <div><span className="mk-geo-caption"><Sparkles size={12}/> EXPLORAÇÃO TERRITORIAL · {uf}</span>
-     <h2 id="mk-state-name">{estado}</h2><p>{clientes?"Clientes cadastradas":"Contratos fechados"} em {marketingPeriodLabel(ano,mes)} · modalidade {makeText(canal)}</p></div>
+     <h2 id="mk-state-name">{estado}</h2><p>{clientes?"Clientes com fechamento":"Contratos fechados"} em {marketingPeriodLabel(ano,mes)} · modalidade {makeText(canal)}</p></div>
     <button type="button" className="mk-state-close" onClick={onClose} aria-label="Fechar resumo do estado"><X size={18}/></button>
    </div>
    <div className="mk-state-kpis" aria-label="Indicadores do estado">
