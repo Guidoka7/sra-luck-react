@@ -151,7 +151,14 @@ export function PerfilPanel({ cad, formId, onPedirExclusao }: {
       {head("sale", "Informações da venda", "tag")}
       <div className={styles.cardBody}>
         {editando.sale ? <div className={styles.formGrid}>
-          {cad.editando&&<Field label="Data de fechamento do contrato" id="perfil-fechamento"><input id="perfil-fechamento" className={styles.input} type="date" max={hojeIso} value={cad.dataFechamento} onChange={e=>cad.setDataFechamento(e.target.value)} readOnly={cad.cliente?.origem_data_fechamento==="crm"}/><small>{cad.cliente?.origem_data_fechamento==="crm"?"Importada do CRM. Atualize a origem para corrigir esta data.":"Obrigatória antes de liberar o acesso. Ajuste local, sem escrever no CRM."}</small></Field>}
+          <Field label="Data de fechamento do contrato" id="perfil-fechamento">
+            <input id="perfil-fechamento" className={styles.input} type="date" max={hojeIso}
+              value={cad.dataFechamento} onChange={e => cad.setDataFechamento(e.target.value)}
+              readOnly={cad.origemDataFechamento === "crm"} />
+            <small>{cad.origemDataFechamento === "crm"
+              ? "Importada do CRM. Atualize a origem para corrigir esta data."
+              : "Obrigatória antes de liberar o acesso. Informe a data real do fechamento do contrato."}</small>
+          </Field>
           <Field label="Vendedora" id="perfil-vend"><SeletorVenda id="perfil-vend" value={cad.consultora} options={opcoesVenda.vendedoras} onChange={cad.setConsultora} adicionar="vendedora" onAdicionada={nome=>setOpcoesVenda(o=>({...o,vendedoras:unirOpcoesVenda(o.vendedoras,[nome])}))}/></Field>
           <Field label="Campanha / Origem" id="perfil-origem"><SeletorVenda id="perfil-origem" value={cad.origemVenda} options={opcoesVenda.origens} onChange={cad.setOrigemVenda}/></Field>
           <Field label="Banco" id="perfil-banco"><SeletorVenda id="perfil-banco" value={cad.banco} options={opcoesVenda.bancos} onChange={cad.setBanco} adicionar="banco" onAdicionada={nome=>setOpcoesVenda(o=>({...o,bancos:unirOpcoesVenda(o.bancos,[nome])}))}/></Field>

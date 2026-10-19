@@ -1,3 +1,5 @@
+import { dataNascimentoValida } from "./app-access";
+import { vendaComFechamento } from "./nova-venda-fechamento";
 import { validarCamposVenda } from "../src/lib/opcoesVenda";
 import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
@@ -165,7 +167,7 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
     const busca = (url.searchParams.get("busca") ?? "").trim().replace(/[%_,()*\\]/g, " ").replace(/\s+/g, " ").slice(0, 80);
     const desde = url.searchParams.get("desde");
     let query = db.from("novas_vendas")
-      .select("id,rd_station_id,cliente_id,nome_completo,cpf,telefone,email,data_venda,vendedora_responsavel,valor_contrato,quantidade_parcelas,valor_parcela,taxa_administrativa,tipo_venda,banco_local,origem_venda,campanha_local,status,created_at,updated_at,vendedora_id", { count: "exact" })
+      .select("id,rd_station_id,cliente_id,nome_completo,cpf,telefone,email,data_venda,vendedora_responsavel,valor_contrato,quantidade_parcelas,valor_parcela,taxa_administrativa,tipo_venda,banco_local,origem_venda,campanha_local,status,created_at,updated_at,vendedora_id,rd_snapshot,payload_original", { count: "exact" })
       .eq("status", "aguardando_cadastro").is("cliente_id", null);
     if (busca) {
       const termo = `%${busca}%`;
@@ -181,7 +183,7 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
       : query.order("created_at", { ascending: ordem === "old" }).order("id", { ascending: true });
     const { data, error, count } = await query.range((pagina - 1) * tamanho, pagina * tamanho - 1);
     if (error) return json({ erro: publicError(error) }, 500);
-    return json({ vendas: data ?? [], total: count ?? 0, pagina, tamanho });
+    return json({ vendas: (data ?? []).map((venda) => vendaComFechamento(venda)), total: count ?? 0, pagina, tamanho });
   }
 
   if (path === "/api/admin/novas-vendas" && request.method === "GET") {
@@ -206,7 +208,7 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
     for (let pagina = 0; pagina < 100; pagina++) {
       const de = pagina * PAGE_SIZE;
       let query = db.from("novas_vendas")
-        .select("id,rd_station_id,cliente_id,nome_completo,cpf,telefone,email,data_venda,vendedora_responsavel,valor_contrato,quantidade_parcelas,valor_parcela,taxa_administrativa,tipo_venda,banco_local,origem_venda,status,created_at,updated_at,vendedora_id", { count: "exact" });
+        .select("id,rd_station_id,cliente_id,nome_completo,cpf,telefone,email,data_venda,vendedora_responsavel,valor_contrato,quantidade_parcelas,valor_parcela,taxa_administrativa,tipo_venda,banco_local,origem_venda,status,created_at,updated_at,vendedora_id,rd_snapshot,payload_original", { count: "exact" });
       if (status) query = query.eq("status", status);
       if (status === "aguardando_cadastro") query = query.is("cliente_id", null);
       if (escopoAtual && funis.length) query = query.in("rd_pipeline_id", funis);
@@ -216,7 +218,7 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
         .range(de, de + PAGE_SIZE - 1);
       if (error) return json({ erro: publicError(error) }, 500);
       const lote = (data ?? []) as Record<string, any>[];
-      vendas.push(...lote);
+      vendas.push(...lote.map((venda) => vendaComFechamento(venda)));
       if (total == null) total = count ?? null;
       if (lote.length < PAGE_SIZE) break;
       if (pagina === 99) return json({ erro: "A lista de vendas excedeu o limite operacional de leitura." }, 500);
@@ -275,6 +277,10 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
     if (venda.cliente_id) return json({ erro: "Esta venda já está vinculada a uma cliente." }, 409);
 
     const body = await request.json().catch(() => ({})) as Record<string, unknown>;
+    const fechamentoManual = String(body.dataFechamentoContrato ?? "").trim();
+    if (fechamentoManual && !dataNascimentoValida(fechamentoManual)) {
+      return json({ erro: "Informe uma data de fechamento válida, sem data futura." }, 400);
+    }
     const cpf = String(body.cpf ?? venda.cpf ?? "").replace(/\D/g, "");
     const dataNascimento = String(body.dataNascimento ?? "");
     if (cpf.length !== 11 || !/^\d{4}-\d{2}-\d{2}$/.test(dataNascimento)) {
@@ -311,6 +317,8 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
 
     const { data: cliente, error: erroCliente } = await db.from("clientes").insert({
       nome_completo: nomeCompleto,
+      data_fechamento_contrato: fechamentoManual || null,
+      origem_data_fechamento: fechamentoManual ? "admin" : null,
       cpf,
       data_nascimento: dataNascimento,
       telefone,
@@ -347,7 +355,10 @@ export async function adminNovasVendas(request: Request, env: Env): Promise<Resp
       detalhes: { novaVendaId: id, rdStationId: venda.rd_station_id, escritaNoRd: false },
     });
 
-    return json({ cliente, venda: { ...venda, cliente_id: cliente.id, status: "aguardando_boletos" } });
+    // O vínculo dispara a normalização da data pelo CRM no banco.
+    const { data: clienteSalva, error: erroLeitura } = await db.from("clientes").select("*").eq("id", cliente.id).single();
+    if (erroLeitura) return json({ erro: publicError(erroLeitura) }, 500);
+    return json({ cliente: clienteSalva, venda: { ...vendaComFechamento(venda), cliente_id: cliente.id, status: "aguardando_boletos" } });
   }
 
   return json({ erro: "Rota de novas vendas não encontrada." }, 404);

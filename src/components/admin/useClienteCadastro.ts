@@ -23,9 +23,14 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   const [nome, setNome] = useState(cliente?.nome_completo ?? preCadastro?.nome_completo ?? "");
   const [cpf, setCpf] = useState(cliente ? formatarCpf(cliente.cpf) : preCadastro?.cpf ? formatarCpf(preCadastro.cpf) : "");
   const [nascimento, setNascimento] = useState(cliente?.data_nascimento ?? "");
-  const [dataFechamento,setDataFechamento]=useState(cliente?.data_fechamento_contrato??"");
+  const fechamentoInicial = cliente?.data_fechamento_contrato ?? preCadastro?.data_fechamento_contrato ?? "";
+  const origemDataFechamento = cliente?.origem_data_fechamento ?? preCadastro?.origem_data_fechamento ?? null;
+  const [dataFechamento,setDataFechamento]=useState(fechamentoInicial);
   const [dataFechamentoSalva,setDataFechamentoSalva]=useState(cliente?.data_fechamento_contrato??"");
-  useEffect(()=>{const data=cliente?.data_fechamento_contrato??"";setDataFechamento(data);setDataFechamentoSalva(data);},[cliente?.id,cliente?.data_fechamento_contrato]);
+  useEffect(() => {
+    setDataFechamento(fechamentoInicial);
+    setDataFechamentoSalva(cliente?.data_fechamento_contrato ?? "");
+  }, [cliente?.id, cliente?.data_fechamento_contrato, preCadastro?.id, fechamentoInicial]);
   const [telefone, setTelefone] = useState(cliente?.telefone ?? preCadastro?.telefone ?? "");
   const [email, setEmail] = useState(cliente?.email ?? preCadastro?.email ?? "");
   const [procedimento, setProcedimento] = useState(cliente?.procedimento ?? "");
@@ -517,7 +522,7 @@ export function useClienteCadastro(cliente: Cliente | null, { onSalvo, onClose, 
   const statusKind = statusContrato === "ativo" ? "ok" as const : statusContrato === "suspenso" ? "warn" as const : "bad" as const;
 
   return {
-    cliente, preCadastro, editando, dataFechamento,setDataFechamento,dataFechamentoSalva,
+    cliente, preCadastro, editando, dataFechamento,setDataFechamento,dataFechamentoSalva,origemDataFechamento,
     banco, setBanco, origemVenda, setOrigemVenda, consultora, setConsultora, ufOrigem, setUfOrigem, cidadeOrigem, setCidadeOrigem, municipioIbge, setMunicipioIbge, regiaoOrigem, setRegiaoOrigem, modalidadeVenda, setModalidadeVenda, acessoLiberado, acessoLiberadoEm, liberandoAcesso, liberarAcessoApp,
     alterandoParcela, alterarParcela, anexarComprovante, comprovanteHref, carregarPerfilExtra,
     nome, setNome, cpf, setCpf, nascimento, setNascimento, telefone, setTelefone, email, setEmail, procedimento, setProcedimento, observacoes, setObservacoes,
