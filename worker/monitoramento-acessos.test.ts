@@ -1,3 +1,4 @@
+import { monitoramentoErros } from "./monitoramento-erros";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { monitoramentoAcessos } from "./monitoramento-acessos";
 import { adminReadPermissions } from "./admin-route-permissions";
@@ -134,4 +135,50 @@ describe("leitura do monitoramento", () => {
     expect(adminReadPermissions(`/api/admin/monitoramento-cliente/${CLIENTE}`)).toEqual([P.MONITORAMENTO_VISUALIZAR]);
     expect(adminReadPermissions("/api/admin/monitoramento-admin")).toEqual([P.MONITORAMENTO_VISUALIZAR]);
   });
+});
+
+it("novo caminho recebe a sessão do Admin e revalida colaborador ativo",async()=>{
+ const response=await monitoramentoAcessos(req("/api/admin/monitoramento/acesso","POST",{tela:"Clientes",rota:"/admin/clientes"},await adminCookie()),env);
+ expect(response?.status).toBe(201);
+ expect(inserts()[0].ops.find(o=>o[0]==="insert")[1].actor_id).toBe(ADMIN_AUTH);
+ actor=null;
+ const denied=await monitoramentoAcessos(req("/api/admin/monitoramento/acesso","POST",{tela:"Clientes",rota:"/admin/clientes"},await adminCookie()),env);
+ expect(await denied!.json()).toMatchObject({ignored:true});expect(inserts()).toHaveLength(1);
+});
+it("novo caminho não aceita rota de cliente ou identidade técnica como colaborador",async()=>{
+ const response=await monitoramentoAcessos(req("/api/admin/monitoramento/acesso","POST",{tela:"App",rota:"/agenda"},await adminCookie()),env);
+ expect(response?.status).toBe(400);expect(inserts()).toHaveLength(0);
+});
+it("erros enviados no caminho administrativo preservam a identidade pseudonimizada",async()=>{
+ const response=await monitoramentoErros(req("/api/admin/monitoramento/erro","POST",{mensagem:"Erro ao abrir tela",rota:"/admin/clientes"},await adminCookie()),env);
+ expect(response?.status).toBe(201);
+ const row=inserts().find(x=>x.table==="monitoramento_erros")!.ops.find(o=>o[0]==="insert")[1];
+ expect(row.actor_type).toBe("admin");expect(row.actor_id).toBe(await pseudonymizeActorId(ADMIN_AUTH,env as any));
+});
+it("reconhece os identificadores da auditoria e separa automações da equipe",async()=>{
+ state.handler=(table,ops)=>{
+  if(table==="colaboradores")return {data:ops.some(o=>o[0]==="maybeSingle")?actor:[colaborador],error:null};
+  if(table==="logs_alteracoes")return {data:[{id:"1",usuario:`staff:${colaborador.id}`,acao:"editou",created_at:new Date().toISOString()},{id:"2",usuario:`actor:${colaborador.id}`,acao:"salvou",created_at:new Date().toISOString()},{id:"3",usuario:"sistema:agendador",acao:"executou",created_at:new Date().toISOString()}],error:null};
+  return {data:[],error:null};
+ };
+ const response=await monitoramentoAcessos(req("/api/admin/monitoramento-admin?dias=7","GET",undefined,await adminCookie()),env);const body:any=await response!.json();
+ expect(body.pessoas[0].totalAlteracoes).toBe(2);expect(body.resumo.alteracoes).toBe(2);expect(body.resumo.alteracoesAutomaticas).toBe(1);expect(body.eventos.find((e:any)=>e.origem==="sistema").pessoaId).toBeNull();
+});
+it("falha de uma fonte não vira zero nem resultado saudável",async()=>{
+ state.handler=(table,ops)=>({data:table==="colaboradores"?(ops.some(o=>o[0]==="maybeSingle")?actor:[colaborador]):[],error:table==="monitoramento_acessos"?{code:"connection_failed"}:null});
+ const response=await monitoramentoAcessos(req("/api/admin/monitoramento-admin","GET",undefined,await adminCookie()),env);const body:any=await response!.json();
+ expect(body.incompleto).toBe(true);expect(body.fontes.acessos.disponivel).toBe(false);expect(body.resumo.acessos).toBeNull();expect(body.historicoDisponivel).toBe(false);
+});
+it("rejeita período inválido sem lançar erro de data",async()=>{
+ const response=await monitoramentoAcessos(req("/api/admin/monitoramento-admin?dias=NaN","GET",undefined,await adminCookie()),env);expect(response?.status).toBe(400);
+});
+it("pagina os acessos para não perder eventos no limite padrão do banco",async()=>{
+ const rows=Array.from({length:501},(_,i)=>({id:i,actor_id:ADMIN_AUTH,tela:"Clientes",criado_em:new Date().toISOString()}));
+ state.handler=(table,ops)=>{
+  if(table==="colaboradores")return {data:ops.some(o=>o[0]==="maybeSingle")?actor:[colaborador],error:null};
+  if(table==="monitoramento_acessos"){const range=ops.find(o=>o[0]==="range");return {data:rows.slice(range[1],range[2]+1),error:null,count:rows.length};}
+  return {data:[],error:null,count:0};
+ };
+ const response=await monitoramentoAcessos(req("/api/admin/monitoramento-admin","GET",undefined,await adminCookie()),env);const body:any=await response!.json();expect(body.resumo.acessos).toBe(501);expect(body.fontes.acessos.limitado).toBe(false);
+ expect(state.queries.filter(q=>q.table==="monitoramento_acessos")).toHaveLength(2);
 });

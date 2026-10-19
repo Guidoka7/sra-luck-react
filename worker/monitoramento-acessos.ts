@@ -1,3 +1,4 @@
+import { adminActivityReport } from "./admin-activity";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { getCookie, verificarTokenAdmin, verificarTokenSessao } from "./session";
@@ -39,7 +40,9 @@ async function identificarAtor(request: Request, env: Env, rota: string | null) 
   const secret = env.CLIENTE_SESSION_SECRET!;
   if (rota?.startsWith("/admin")) {
     const admin = await verificarTokenAdmin(getCookie(request, ADMIN_COOKIE), secret);
-    return admin?.adminId && UUID_RE.test(admin.adminId) ? { tipo: "admin" as const, id: admin.adminId } : null;
+    if (!admin?.adminId || !UUID_RE.test(admin.adminId)) return null;
+    const ativo = await buscarColaboradorAdminAtivo(admin.adminId, env).catch(() => null);
+    return ativo ? { tipo: "admin" as const, id: admin.adminId } : null;
   }
   const cliente = await verificarTokenSessao(getCookie(request, CLIENT_COOKIE), secret);
   return cliente?.clienteId && UUID_RE.test(cliente.clienteId) ? { tipo: "cliente" as const, id: cliente.clienteId } : null;
@@ -55,7 +58,7 @@ export async function monitoramentoAcessos(request: Request, env: Env): Promise<
   const url = new URL(request.url);
   const path = url.pathname;
 
-  if (path === "/api/monitoramento/acesso" && request.method === "POST") {
+  if ((path === "/api/monitoramento/acesso" || path === "/api/admin/monitoramento/acesso") && request.method === "POST") {
     if (!sameOrigin(request)) return json({ erro: "Origem não autorizada." }, 403);
     if (Number(request.headers.get("content-length") || 0) > MAX_BODY) return json({ erro: "Evento muito grande." }, 413);
     // Roda também antes do login: sem sessão o evento é ignorado sem erro.
@@ -64,6 +67,7 @@ export async function monitoramentoAcessos(request: Request, env: Env): Promise<
     try { body = await request.json(); } catch { return json({ erro: "Evento inválido." }, 400); }
     const tela = texto(sanitizeLogValue(body?.tela), 200);
     const rota = texto(sanitizeLogValue(body?.rota), 300);
+    if (path === "/api/admin/monitoramento/acesso" && !/^\/admin(?:\/|$)/.test(rota || "")) return json({ erro: "Rota administrativa inválida." }, 400);
     if (!tela) return json({ erro: "Tela ausente." }, 400);
     const ator = await identificarAtor(request, env, rota);
     if (!ator) return json({ ok: true, ignored: true });
@@ -135,53 +139,8 @@ export async function monitoramentoAcessos(request: Request, env: Env): Promise<
 
   if (path === "/api/admin/monitoramento-admin" && request.method === "GET") {
     if (!(await podeVerMonitoramento(request, env))) return json({ erro: "Sem permissão para visualizar o monitoramento." }, 403);
-    const dias = Math.min(Math.max(Number(url.searchParams.get("dias") || 7), 1), 90);
-    const desde = new Date(Date.now() - dias * DIA_MS).toISOString();
-    const db = createServiceSupabaseClient(env);
-    const [colaboradores, acessos, erros, alteracoes] = await Promise.all([
-      db.from("colaboradores").select("id,auth_user_id,nome,email,cargo,ativo,permissoes").order("nome"),
-      db.from("monitoramento_acessos").select("criado_em,actor_id,tela,rota,sessao_id,device_type,display_mode,user_agent").eq("actor_type", "admin").gte("criado_em", desde).order("criado_em", { ascending: false }).limit(2000),
-      db.from("monitoramento_erros").select("criado_em,actor_id,nivel,codigo,mensagem,rota,metodo,status_http,request_id").eq("actor_type", "admin").gte("criado_em", desde).order("criado_em", { ascending: false }).limit(500),
-      db.from("logs_alteracoes").select("created_at,usuario,acao,entidade,entidade_id").gte("created_at", desde).order("created_at", { ascending: false }).limit(1000),
-    ]);
-    if (colaboradores.error) return json({ erro: "Não foi possível carregar a equipe." }, 503);
-    const listaAcessos = acessos.error ? [] : acessos.data ?? [];
-    const listaErros = erros.error ? [] : erros.data ?? [];
-    const listaAlteracoes = alteracoes.error ? [] : alteracoes.data ?? [];
-    const pessoas = await Promise.all((colaboradores.data ?? []).map(async (c: any) => {
-      const pseudonimo = c.auth_user_id ? await pseudonymizeActorId(c.auth_user_id, env) : null;
-      const meusAcessos = listaAcessos.filter((a: any) => a.actor_id === c.auth_user_id);
-      const meusErros = pseudonimo ? listaErros.filter((e: any) => e.actor_id === pseudonimo) : [];
-      const usuarios = new Set([c.id, c.auth_user_id, `admin:${c.auth_user_id}`].filter(Boolean));
-      const minhasAlteracoes = listaAlteracoes.filter((l: any) => usuarios.has(l.usuario));
-      return {
-        id: c.id, nome: c.nome, email: c.email, cargo: c.cargo, ativo: c.ativo,
-        // O Dev acompanha o que cada pessoa pode fazer ao lado do que ela fez.
-        permissoes: c.cargo === "administrativo" ? ["acesso_total"] : Array.isArray(c.permissoes) ? c.permissoes : [],
-        ultimoAcesso: meusAcessos[0]?.criado_em ?? null,
-        acessos: meusAcessos.length,
-        telas: contarPor(meusAcessos, (a: any) => a.tela).slice(0, 8),
-        erros: meusErros.slice(0, 50),
-        alteracoes: minhasAlteracoes.slice(0, 50),
-        ultimosAcessos: meusAcessos.slice(0, 50),
-      };
-    }));
-    const nomePorAuth = new Map((colaboradores.data ?? []).map((c: any) => [c.auth_user_id, c.nome]));
-    return json({
-      geradoEm: new Date().toISOString(),
-      dias,
-      historicoDisponivel: !acessos.error,
-      resumo: {
-        acessos: listaAcessos.length,
-        pessoasAtivas: pessoas.filter((p) => p.acessos > 0).length,
-        erros: listaErros.length,
-        alteracoes: listaAlteracoes.length,
-        telasMaisVistas: contarPor(listaAcessos, (a: any) => a.tela).slice(0, 8),
-      },
-      pessoas,
-      feed: listaAcessos.slice(0, 200).map((a: any) => ({ ...a, nome: nomePorAuth.get(a.actor_id) ?? null })),
-      errosRecentes: listaErros.slice(0, 100),
-    });
+    const report = await adminActivityReport(request, env);
+    return json(report.body, report.status);
   }
 
   return null;

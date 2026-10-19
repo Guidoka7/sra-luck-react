@@ -60,6 +60,9 @@ let ultimoEm = 0;
 let instalado = false;
 let fetchOriginal: typeof window.fetch | null = null;
 const ENDPOINT = "/api/monitoramento/erro";
+export function endpointMonitoramento(tipo: "acesso" | "erro", rota: string) {
+  return /^\/admin(?:\/|$)/.test(rota) ? `/api/admin/monitoramento/${tipo}` : `/api/monitoramento/${tipo}`;
+}
 const QUEUE_KEY = "sra_luck_monitoramento_pendente";
 const SENSITIVE_KEY = /(cpf|senha|password|authorization|cookie|session|token|secret|api[_-]?key|service[_-]?role|data[_-]?nascimento|birth|email|telefone|phone|whatsapp|endereco|address|pix|card|cvv|p256dh|endpoint|auth|payload)/i;
 const BEARER_RE = /Bearer\s+[A-Za-z0-9._~+/=-]{8,}/gi;
@@ -110,12 +113,13 @@ function enfileirar(payload: string) {
 }
 
 async function enviar(payload: string) {
+  const endpoint = endpointMonitoramento("erro", String(JSON.parse(payload)?.rota || "/"));
   try {
-    if (navigator.sendBeacon && navigator.sendBeacon(ENDPOINT, new Blob([payload], { type: "application/json" }))) return true;
+    if (navigator.sendBeacon && navigator.sendBeacon(endpoint, new Blob([payload], { type: "application/json" }))) return true;
   } catch { /* fallback abaixo */ }
   if (!fetchOriginal) return false;
   try {
-    const response = await fetchOriginal(ENDPOINT, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: payload, keepalive: true });
+    const response = await fetchOriginal(endpoint, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: payload, keepalive: true });
     return response.ok;
   } catch { return false; }
 }
@@ -195,6 +199,7 @@ export function registrarAcesso(tela: string) {
   const standalone = window.matchMedia?.("(display-mode: standalone)").matches
     || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
   const largura = window.innerWidth;
+  const endpoint = endpointMonitoramento("acesso", window.location.pathname);
   const payload = JSON.stringify({
     tela: tela.slice(0, 200),
     rota: window.location.pathname.slice(0, 300),
@@ -205,10 +210,10 @@ export function registrarAcesso(tela: string) {
     isPwaInstalled: standalone,
   });
   try {
-    if (navigator.sendBeacon && navigator.sendBeacon(ACESSO_ENDPOINT, new Blob([payload], { type: "application/json" }))) return;
+    if (navigator.sendBeacon && navigator.sendBeacon(endpoint, new Blob([payload], { type: "application/json" }))) return;
   } catch { /* fallback abaixo */ }
   const envio = fetchOriginal ?? window.fetch.bind(window);
-  void envio(ACESSO_ENDPOINT, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: payload, keepalive: true }).catch(() => undefined);
+  void envio(endpoint, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: payload, keepalive: true }).catch(() => undefined);
 }
 
 export function instalarMonitoramentoGlobal() {
@@ -247,7 +252,7 @@ export function instalarMonitoramentoGlobal() {
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const metodo = init?.method || (input instanceof Request ? input.method : "GET");
-    if (url.includes(ENDPOINT) || url.includes(ACESSO_ENDPOINT) || requisicaoPostHog(url)) return fetchOriginal!(input, init);
+    if (url.includes(ENDPOINT) || url.includes(ACESSO_ENDPOINT) || /\/api\/admin\/monitoramento\/(acesso|erro)(?:[?#]|$)/.test(url) || requisicaoPostHog(url)) return fetchOriginal!(input, init);
     const inicio = Date.now();
     try {
       const response = await fetchOriginal!(input, init);
