@@ -3,7 +3,7 @@ import { lockBodyScroll } from "../../lib/bodyScrollLock";
 import { Portal } from "../../components/ui/Portal";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowUpRight, Check, CircleHelp, Crosshair, DatabaseZap, FileText, CalendarDays, ChevronLeft, ChevronRight, Globe2, Layers3, MapPin, MousePointer2, RefreshCw, RotateCcw, ShieldCheck, X, Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowUpRight, CircleHelp, Crosshair, DatabaseZap, FileText, ChevronLeft, ChevronRight, Globe2, Layers3, MapPin, MousePointer2, RefreshCw, RotateCcw, ShieldCheck, X, Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
 import { MarketingSectionNav } from "./MarketingSectionNav";
 import { MarketingStateModal } from "./MarketingStateModal";
 import { MarketingClientsReport } from "./MarketingClientsReport";
@@ -18,6 +18,7 @@ import "./marketing-experience.css";
 import "./marketing-mapping-sales.css";
 import "./marketing-territorial-intelligence.css";
 import "./marketing-theme.css";
+import "./marketing-map-controls.css";
 
 type StateGeometry = { type:"Polygon"|"MultiPolygon"; coordinates:number[][][]|number[][][][] };
 type StateFeature = { type:"Feature"; properties:{nome:string;sigla:string;cd_geocuf:string}; geometry: StateGeometry };
@@ -80,7 +81,7 @@ function PiePanel({data,channel,onChannel,selectedUf,ready,reduce,clientes}:{dat
 }
 export default function MarketingMappingSales(){
  const reduce=useReducedMotion();const [channel,setChannel]=useState<SalesChannel>("ambos");const [uf,setUf]=useState<string|null>(null);
- const [layer,setLayer]=useState<TerritorialLayer>("clientes");const [origin,setOrigin]=useState("");
+ const [layer]=useState<TerritorialLayer>("clientes");const [origin,setOrigin]=useState("");
  const [focus,setFocus]=useState(false);
  const [zoom,setZoom]=useState(1);
  const [pan,setPan]=useState({x:0,y:0});
@@ -120,7 +121,6 @@ export default function MarketingMappingSales(){
  const clientesLayer=layer==="clientes";
   const geographicLayer=clientesLayer||layer==="contratos";
   const registrosNome=clientesLayer?"clientes":"contratos";
-  const periodName="FECHAMENTO";
   const filteredPoints=data.pontos;
  const filteredData=useMemo(()=>({...data,pontos:filteredPoints}),[data,filteredPoints]);
  // Pico nacional constante quando apenas uma UF é selecionada, mas respeitando ano, modalidade e origem.
@@ -143,7 +143,6 @@ export default function MarketingMappingSales(){
  const selectMunicipality=(next:CityWithSales)=>{setCity({municipioId:next.municipioId,nome:next.nome,uf:next.uf});setUf(next.uf);};
  const closeState=()=>setModalUf(null);
  function openReport(){setModalUf(null);setReport(true);}
- function chooseLayer(next:TerritorialLayer){setLayer(next);setCity(null);setModalUf(null);setReport(false);setOrigin("");}
  return <main className={`mk mk-v2 mk-geo-page ${focus?"mk-geo-focus-active":""}`}><div className="mk-shell">
    <MarketingSectionNav active="vendas" onRefresh={()=>setRev(n=>n+1)} refreshing={state==="loading"}/>
    <motion.header className="mk-geo-head" initial={reduce?false:{opacity:0,y:14}} animate={{opacity:1,y:0}} transition={{duration:.5}}>
@@ -151,25 +150,32 @@ export default function MarketingMappingSales(){
       <div className="mk-geo-head-actions">
       <button type="button" className="mk-geo-report-link" onClick={()=>setReport(true)}><FileText size={14}/> Relatório de clientes <ArrowUpRight size={13}/></button></div>
    </motion.header>
-   <div className="mk-geo-command mk-ti-command">
-    <label className="mk-locality-state-select">Explorar estado <select aria-label="Explorar cidades e regiões por estado" value={uf??""} onChange={e=>{if(e.target.value)chooseUf(e.target.value);else {setUf(null);setCity(null);setModalUf(null);}}}><option value="">Todo o Brasil</option>{geometry.map(f=><option key={f.properties.sigla} value={f.properties.sigla}>{f.properties.nome} · {f.properties.sigla}</option>)}</select></label>
-    <div className="mk-ti-layer-switch" role="group" aria-label="Camada de inteligência territorial">
-     {([{key:"clientes",title:"Clientes"}] as const).map(o=><button type="button" key={o.key} aria-pressed={layer===o.key} className={layer===o.key?"active":""} onClick={()=>chooseLayer(o.key)}>{o.title}</button>)}
+   <section className="mk-map-controls" aria-label="Filtros do mapeamento">
+    <div className="mk-map-controls-heading">
+     <div><strong>Filtros do mapeamento</strong><span>Clientes · fechamento do contrato</span></div>
+     <span role="status" className={`mk-map-sync ${geographicLayer&&ready?"is-ready":""}`}><i aria-hidden="true"/>{state==="loading"?"Atualizando…":state==="error"?"Consulta indisponível":ready?"Dados disponíveis":"Integração pendente"}</span>
     </div>
-    <div className="mk-geo-filters" role="group" aria-label="Filtrar modalidade de contratação">
-      <span className="mk-geo-filters-label">MODALIDADE</span>
-      {CHANNELS.map(opt=><button key={opt.value} type="button" disabled={!geographicLayer} className={`mk-geo-filter ${channel===opt.value?"active":""} ${opt.value}`} aria-pressed={channel===opt.value} onClick={()=>chooseChannel(opt.value)}>{channel===opt.value&&<Check size={13}/>} {opt.label}</button>)}
-    </div>
-    <div className="mk-geo-year" role="group" aria-label="Filtrar período de fechamento">
-      <button type="button" onClick={()=>changeYear(year-1)} disabled={year<=2020} aria-label="Ano anterior"><ChevronLeft size={17}/></button>
-      <label><CalendarDays size={15}/><span>{geographicLayer?periodName:"PERÍODO"}</span><select aria-label="Ano do período mapeado" value={year} onChange={e=>changeYear(Number(e.target.value))}>
-       {Array.from({length:presentYear-2019},(_,i)=>presentYear-i).map(y=><option key={y} value={y}>{y}</option>)}
-      </select></label>
-      <select className="mk-geo-month" aria-label="Mês do período mapeado" value={month??""} onChange={e=>changeMonth(e.target.value?Number(e.target.value):null)}><option value="">Ano inteiro</option>{MARKETING_MONTHS.map((name,i)=><option key={name} value={i+1}>{name}</option>)}</select>
-      <button type="button" onClick={()=>changeYear(year+1)} disabled={year>=presentYear} aria-label="Próximo ano"><ChevronRight size={17}/></button>
+    <div className="mk-map-controls-grid">
+     <label className="mk-map-control" htmlFor="map-state"><span>Estado</span>
+      <select id="map-state" aria-label="Explorar cidades e regiões por estado" value={uf??""} onChange={e=>{if(e.target.value)chooseUf(e.target.value);else {setUf(null);setCity(null);setModalUf(null);}}}>
+       <option value="">Todo o Brasil</option>{[...geometry].sort((a,b)=>a.properties.nome.localeCompare(b.properties.nome,"pt-BR")).map(f=><option key={f.properties.sigla} value={f.properties.sigla}>{f.properties.nome} · {f.properties.sigla}</option>)}
+      </select>
+     </label>
+     <fieldset className="mk-map-control mk-map-channel"><legend>Modalidade</legend>
+      <div>{CHANNELS.map(opt=><button key={opt.value} type="button" disabled={!geographicLayer} aria-pressed={channel===opt.value} onClick={()=>chooseChannel(opt.value)}>{opt.value==="ambos"?"Todas":opt.label}</button>)}</div>
+     </fieldset>
+     <div className="mk-map-control"><label htmlFor="map-year">Ano</label>
+      <div className="mk-map-year-input">
+       <button type="button" onClick={()=>changeYear(year-1)} disabled={year<=2020} aria-label="Ano anterior"><ChevronLeft size={15}/></button>
+       <select id="map-year" aria-label="Ano do período mapeado" value={year} onChange={e=>changeYear(Number(e.target.value))}>{Array.from({length:presentYear-2019},(_,i)=>presentYear-i).map(y=><option key={y} value={y}>{y}</option>)}</select>
+       <button type="button" onClick={()=>changeYear(year+1)} disabled={year>=presentYear} aria-label="Próximo ano"><ChevronRight size={15}/></button>
+      </div>
      </div>
-    <div className="mk-geo-command-right"><span className={`mk-geo-data-status ${geographicLayer&&ready?"has-data":""}`}><span/>{!geographicLayer?"Integração pendente":state==="loading"?"Consultando dados":state==="error"?"Consulta indisponível":ready?"Dados disponíveis":"Integração pendente"}</span></div>
-   </div>
+     <label className="mk-map-control" htmlFor="map-month"><span>Mês</span>
+      <select id="map-month" aria-label="Mês do período mapeado" value={month??""} onChange={e=>changeMonth(e.target.value?Number(e.target.value):null)}><option value="">Ano inteiro</option>{MARKETING_MONTHS.map((name,i)=><option key={name} value={i+1}>{name}</option>)}</select>
+     </label>
+    </div>
+   </section>
    <div className="mk-geo-layout">
     <motion.section className="mk-geo-map-card" initial={reduce?false:{opacity:0,scale:.985}} animate={{opacity:1,scale:1}} transition={{duration:.65}} aria-label={`Mapa interativo de ${geographicLayer?registrosNome:layer==="leads"?"leads":"investimento"} por estado no Brasil`}>
       <div className="mk-geo-map-top"><div><span className="mk-geo-caption">DISTRIBUIÇÃO TERRITORIAL</span><h2>{geographicLayer?"Movimento por localidade":layer==="leads"?"Mapa de leads":"Mapa de investimento"} <span>/ Brasil</span></h2></div><div className="mk-geo-map-top-right">
