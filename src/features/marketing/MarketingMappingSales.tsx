@@ -1,9 +1,8 @@
 import { lockBodyScroll } from "../../lib/bodyScrollLock";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowLeft, ArrowUpRight, Check, CircleHelp, Crosshair, DatabaseZap, FileText, CalendarDays, ChevronLeft, ChevronRight, Globe2, Layers3, MapPin, MousePointer2, RefreshCw, RotateCcw, ShieldCheck, X, Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowUpRight, Check, CircleHelp, Crosshair, DatabaseZap, FileText, CalendarDays, ChevronLeft, ChevronRight, Globe2, Layers3, MapPin, MousePointer2, RefreshCw, RotateCcw, ShieldCheck, X, Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
 import { MarketingSectionNav } from "./MarketingSectionNav";
-import { MarketingBrand } from "./MarketingBrand";
 import { MarketingStateModal } from "./MarketingStateModal";
 import { MarketingClientsReport } from "./MarketingClientsReport";
 import { MarketingTerritorialWorkspace } from "./MarketingTerritorialWorkspace";
@@ -142,8 +141,7 @@ export default function MarketingMappingSales(){
  function openReport(){setModalUf(null);setReport(true);}
  function chooseLayer(next:TerritorialLayer){setLayer(next);setCity(null);setModalUf(null);setReport(false);setOrigin("");}
  return <main className={`mk mk-v2 mk-geo-page ${focus?"mk-geo-focus-active":""}`}><div className="mk-shell">
-   <header className="mk-compact-nav"><MarketingBrand /><span className="mk-compact-nav-middle">Inteligência territorial</span><div className="mk-compact-nav-actions"><a href="/admin/visao-geral"><ArrowLeft size={15}/> Painel</a></div></header>
-   <MarketingSectionNav active="vendas"/>
+   <MarketingSectionNav active="vendas" onRefresh={()=>setRev(n=>n+1)} refreshing={state==="loading"}/>
    <motion.header className="mk-geo-head" initial={reduce?false:{opacity:0,y:14}} animate={{opacity:1,y:0}} transition={{duration:.5}}>
       <div><span className="mk-kicker"><Globe2 size={13}/> INTELIGÊNCIA GEOGRÁFICA · BRASIL</span><h1>Onde as clientes <span>estão.</span></h1><p>Explore a origem das clientes e dos contratos por município, com contagens separadas e verificáveis.</p></div>
       <div className="mk-geo-head-actions">
@@ -165,7 +163,7 @@ export default function MarketingMappingSales(){
       </select></label>
       <button type="button" onClick={()=>changeYear(year+1)} disabled={year>=presentYear} aria-label="Próximo ano"><ChevronRight size={17}/></button>
      </div>
-    <div className="mk-geo-command-right"><span className={`mk-geo-data-status ${geographicLayer&&ready?"has-data":""}`}><span/>{!geographicLayer?"Integração pendente":state==="loading"?"Consultando dados":state==="error"?"Consulta indisponível":ready?"Dados disponíveis":"Integração pendente"}</span><button type="button" onClick={()=>setRev(n=>n+1)} aria-label="Atualizar indicadores" title="Atualizar indicadores"><RefreshCw size={16} className={state==="loading"?"mk-geo-spin":""}/></button></div>
+    <div className="mk-geo-command-right"><span className={`mk-geo-data-status ${geographicLayer&&ready?"has-data":""}`}><span/>{!geographicLayer?"Integração pendente":state==="loading"?"Consultando dados":state==="error"?"Consulta indisponível":ready?"Dados disponíveis":"Integração pendente"}</span></div>
    </div>
    <div className="mk-geo-layout">
     <motion.section className="mk-geo-map-card" initial={reduce?false:{opacity:0,scale:.985}} animate={{opacity:1,scale:1}} transition={{duration:.65}} aria-label={`Mapa interativo de ${geographicLayer?registrosNome:layer==="leads"?"leads":"investimento"} por estado no Brasil`}>
