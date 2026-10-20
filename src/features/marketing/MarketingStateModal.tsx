@@ -8,7 +8,7 @@ import { cidadesOrdenadas, type CityWithSales } from "./marketing-state-city-dat
 import { resumoMapa, type SalesChannel, type SalesMapPoint, type SalesUnlocatedState } from "./marketing-sales-map-data";
 
 type Props={
- uf:string; estado:string; ano:number; mes?:number|null; canal:SalesChannel; pontos:SalesMapPoint[]; clientes?:boolean;
+ uf:string; estado:string; ano:number|null; mes?:number|null; canal:SalesChannel; pontos:SalesMapPoint[]; clientes?:boolean;
  semCidade?:SalesUnlocatedState; pronto:boolean; onClose:()=>void; onSelectCity:(city:CityWithSales)=>void; onOpenReport:()=>void;
  selectedId:string|null;
 };
