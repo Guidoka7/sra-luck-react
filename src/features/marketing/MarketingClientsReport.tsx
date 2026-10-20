@@ -23,7 +23,7 @@ export function MarketingClientsReport({ano,mes=null,canal,uf,origem="",clientes
  const [search,setSearch]=useState("");
  useEffect(()=>{
   const ctrl=new AbortController();setStatus("loading");setReport(null);setError("");
-  fetch("/api/admin/marketing/vendas-relatorio?ano="+ano+(mes===null?"":"&mes="+mes)+"&tipo="+(clientes?"clientes":"contratos"),{credentials:"same-origin",cache:"no-store",signal:ctrl.signal})
+  fetch("/api/admin/marketing/vendas-relatorio?ano="+(ano??"todos")+(mes===null?"":"&mes="+mes)+"&tipo="+(clientes?"clientes":"contratos"),{credentials:"same-origin",cache:"no-store",signal:ctrl.signal})
   .then(async r=>{const x:unknown=await r.json();if(!r.ok)throw new Error("Não foi possível acessar o relatório autorizado.");if(!valid(x,ano,mes)||x.tipoRegistro!==(clientes?"clientes":"contratos"))throw new Error("O relatório retornou formato inválido ou fonte incorreta.");return x;})
   .then(r=>{if(!ctrl.signal.aborted){setReport(r);setStatus("done");}})
   .catch(e=>{if(!ctrl.signal.aborted&&e.name!=="AbortError"){setError(e instanceof Error?e.message:"Falha na consulta");setStatus("error");}});
