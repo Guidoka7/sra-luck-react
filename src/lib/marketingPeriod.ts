@@ -5,7 +5,8 @@ export function parseMarketingMonth(value:string|null):number|null{
  if(!/^(?:[1-9]|1[0-2])$/.test(value))return null;
  return Number(value);
 }
-export function marketingPeriodLabel(year:number,month:number|null=null):string{
+export function marketingPeriodLabel(year:number|null,month:number|null=null):string{
+ if(year===null)return "Todos os anos";
  return month===null?String(year):MARKETING_MONTHS[month-1]+" / "+year;
 }
 /** Half-open business-day interval; São Paulo is UTC-03 for the supported years. */
