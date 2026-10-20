@@ -88,7 +88,7 @@ export default function MarketingMappingSales(){
  const panRef=useRef<{x:number;y:number;startX:number;startY:number}|null>(null);
  function changeZoom(direction:number){setZoom(v=>{const next=Math.min(3,Math.max(1,Math.round((v+direction)*100)/100));if(next===1)setPan({x:0,y:0});return next;});}
  function toggleFocus(){setFocus(v=>{if(v){setZoom(1);setPan({x:0,y:0});}return !v;});}
- const presentYear=Number(hojeSaoPaulo().slice(0,4));const [year,setYear]=useState(presentYear);const [month,setMonth]=useState<number|null>(null);const [modalUf,setModalUf]=useState<string|null>(null);
+ const presentYear=Number(hojeSaoPaulo().slice(0,4));const [year,setYear]=useState<number|null>(presentYear);const [month,setMonth]=useState<number|null>(null);const [modalUf,setModalUf]=useState<string|null>(null);
  const [city,setCity]=useState<{municipioId:string;nome:string;uf:string}|null>(null);const [hovered,setHovered]=useState<string|null>(null);
  const [report,setReport]=useState(false);
  const [data,setData]=useState<SalesMapResponse>(EMPTY_SALES_MAP);const [state,setState]=useState<"loading"|"loaded"|"error">("loading");const [error,setError]=useState("");
@@ -138,7 +138,7 @@ export default function MarketingMappingSales(){
  function changeMonth(next:number|null){setMonth(next);setUf(null);setCity(null);setModalUf(null);setReport(false);}
  function chooseUf(code:string){setUf(code);setCity(null);setModalUf(geographicLayer?code:null);}
  function chooseChannel(next:SalesChannel){setChannel(next);setCity(null);}
- function changeYear(next:number){if(next<2020||next>presentYear)return;setYear(next);setReport(false);setUf(null);setCity(null);setModalUf(null);}
+ function changeYear(next:number|null){if(next!==null&&(next<2020||next>presentYear))return;setYear(next);if(next===null)setMonth(null);setReport(false);setUf(null);setCity(null);setModalUf(null);}
  const selectCity=(point:Pick<SalesMapPoint,"municipioId"|"municipio"|"uf">)=>{setCity({municipioId:point.municipioId,nome:point.municipio,uf:point.uf});setUf(point.uf);setModalUf(point.uf);};
  const selectMunicipality=(next:CityWithSales)=>{setCity({municipioId:next.municipioId,nome:next.nome,uf:next.uf});setUf(next.uf);};
  const closeState=()=>setModalUf(null);
@@ -166,13 +166,13 @@ export default function MarketingMappingSales(){
      </fieldset>
      <div className="mk-map-control"><label htmlFor="map-year">Ano</label>
       <div className="mk-map-year-input">
-       <button type="button" onClick={()=>changeYear(year-1)} disabled={year<=2020} aria-label="Ano anterior"><ChevronLeft size={15}/></button>
-       <select id="map-year" aria-label="Ano do período mapeado" value={year} onChange={e=>changeYear(Number(e.target.value))}>{Array.from({length:presentYear-2019},(_,i)=>presentYear-i).map(y=><option key={y} value={y}>{y}</option>)}</select>
-       <button type="button" onClick={()=>changeYear(year+1)} disabled={year>=presentYear} aria-label="Próximo ano"><ChevronRight size={15}/></button>
+       <button type="button" onClick={()=>{if(year!==null)changeYear(year-1);}} disabled={year===null||year<=2020} aria-label="Ano anterior"><ChevronLeft size={15}/></button>
+       <select id="map-year" aria-label="Ano do período mapeado" value={year??"todos"} onChange={e=>changeYear(e.target.value==="todos"?null:Number(e.target.value))}><option value="todos">Todos os anos</option>{Array.from({length:presentYear-2019},(_,i)=>presentYear-i).map(y=><option key={y} value={y}>{y}</option>)}</select>
+       <button type="button" onClick={()=>{if(year!==null)changeYear(year+1);}} disabled={year===null||year>=presentYear} aria-label="Próximo ano"><ChevronRight size={15}/></button>
       </div>
      </div>
      <label className="mk-map-control" htmlFor="map-month"><span>Mês</span>
-      <select id="map-month" aria-label="Mês do período mapeado" value={month??""} onChange={e=>changeMonth(e.target.value?Number(e.target.value):null)}><option value="">Ano inteiro</option>{MARKETING_MONTHS.map((name,i)=><option key={name} value={i+1}>{name}</option>)}</select>
+      <select id="map-month" aria-label="Mês do período mapeado" disabled={year===null} value={month??""} onChange={e=>changeMonth(e.target.value?Number(e.target.value):null)}><option value="">{year===null?"Todos os meses":"Ano inteiro"}</option>{MARKETING_MONTHS.map((name,i)=><option key={name} value={i+1}>{name}</option>)}</select>
      </label>
     </div>
    </section>
@@ -183,8 +183,8 @@ export default function MarketingMappingSales(){
       <span className="mk-geo-map-mapnote"><MousePointer2 size={13}/> Toque em qualquer estado</span>{uf&&<button type="button" onClick={()=>{setUf(null);setCity(null);setModalUf(null);}}><RotateCcw size={13}/> Ver Brasil</button>}</div></div>
       {focus&&<div className="mk-geo-focus-tools">
        <span><b>MAPEAMENTO</b> · {geographicLayer?(clientesLayer?"Clientes com fechamento em":"Contratos fechados em"):layer==="leads"?"Leads captados em":"Investimento em"} {selectedPeriod}</span>
-       <select aria-label="Ano no modo foco" value={year} onChange={e=>changeYear(Number(e.target.value))}>{Array.from({length:presentYear-2019},(_,i)=>presentYear-i).map(y=><option key={y} value={y}>{y}</option>)}</select>
-       <select aria-label="Mês no modo foco" value={month??""} onChange={e=>changeMonth(e.target.value?Number(e.target.value):null)}><option value="">Ano inteiro</option>{MARKETING_MONTHS.map((name,i)=><option key={name} value={i+1}>{name}</option>)}</select>
+       <select aria-label="Ano no modo foco" value={year??"todos"} onChange={e=>changeYear(e.target.value==="todos"?null:Number(e.target.value))}><option value="todos">Todos os anos</option>{Array.from({length:presentYear-2019},(_,i)=>presentYear-i).map(y=><option key={y} value={y}>{y}</option>)}</select>
+       <select aria-label="Mês no modo foco" disabled={year===null} value={month??""} onChange={e=>changeMonth(e.target.value?Number(e.target.value):null)}><option value="">{year===null?"Todos os meses":"Ano inteiro"}</option>{MARKETING_MONTHS.map((name,i)=><option key={name} value={i+1}>{name}</option>)}</select>
        <div role="group" aria-label="Modalidade no modo foco">{CHANNELS.map(opt=><button key={opt.value} type="button" onClick={()=>chooseChannel(opt.value)} aria-pressed={channel===opt.value} className={channel===opt.value?"is-on":""}>{opt.label}</button>)}</div>
        <div className="mk-geo-focus-zoom" role="group" aria-label="Controle de aproximação do mapa"><button type="button" aria-label="Reduzir zoom" title="Afastar" disabled={zoom<=1} onClick={()=>changeZoom(-.25)}><ZoomOut size={15}/></button><span>{Math.round(zoom*100)}%</span><button type="button" aria-label="Aumentar zoom" title="Aproximar" disabled={zoom>=3} onClick={()=>changeZoom(.25)}><ZoomIn size={15}/></button><button type="button" title="Restaurar" aria-label="Restaurar ampliação" onClick={()=>{setZoom(1);setPan({x:0,y:0});}}><RotateCcw size={13}/></button></div>
       </div>}
