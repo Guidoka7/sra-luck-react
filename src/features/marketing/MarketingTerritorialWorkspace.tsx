@@ -7,7 +7,7 @@ import type { SalesChannel, SalesMapPoint } from "./marketing-sales-map-data";
 
 const int = (n:number)=>n.toLocaleString("pt-BR");
 type Props = {
- layer:TerritorialLayer; ready:boolean; year:number; month?:number|null; channel:SalesChannel;
+ layer:TerritorialLayer; ready:boolean; year:number|null; month?:number|null; channel:SalesChannel;
  uf:string|null; origin:string; points:SalesMapPoint[];
  onOrigin:(origin:string)=>void; onCity:(city:SalesMapPoint)=>void; onReport:()=>void;
 };

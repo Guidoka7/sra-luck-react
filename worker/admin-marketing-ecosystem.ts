@@ -15,21 +15,26 @@ type Row = Record<string, any>;
 type Db = ReturnType<typeof createServiceSupabaseClient>;
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 
-function anoValido(value: string | null): number | null {
+function anoValido(value: string | null): number | null | undefined {
+  if(value==="todos")return null;
   const year=value===null ? new Date().getFullYear() : Number(value);
-  return Number.isInteger(year)&&year>=2020&&year<=2100 ? year : null;
+  return Number.isInteger(year)&&year>=2020&&year<=2100 ? year : undefined;
 }
 export async function paginarMarketing<T>(
-  db: Db, table: "clientes" | "novas_vendas", campos: string, year: number,
+  db: Db, table: "clientes" | "novas_vendas", campos: string, year: number|null,
   col: "created_at" | "data_venda" | "data_fechamento_contrato", filter?: (q:any)=>any, mes:number|null=null, semFiltroTemporal=false,
 ): Promise<T[]> {
   const out:T[]=[];
   // Datas da empresa usam America/Sao_Paulo (UTC-03 a partir de 2020).
-  const {inicio,fim}=marketingPeriodRange(year,mes);
+  if(year===null&&mes!==null)throw new Error("PERIODO_MARKETING_INVALIDO");
+  const periodo=year===null?null:marketingPeriodRange(year,mes);
   for(let page=0;page<MAX_PAGES;page++){
     const buscar=async(regiao:boolean)=>{
       let query=db.from(table).select(regiao?campos:semColunaRegiao(campos));
-      if(!semFiltroTemporal)query=query.gte(col,col==="data_fechamento_contrato"?inicio.slice(0,10):inicio).lt(col,col==="data_fechamento_contrato"?fim.slice(0,10):fim);
+      if(!semFiltroTemporal){
+        if(periodo)query=query.gte(col,col==="data_fechamento_contrato"?periodo.inicio.slice(0,10):periodo.inicio).lt(col,col==="data_fechamento_contrato"?periodo.fim.slice(0,10):periodo.fim);
+        else query=query.not(col,"is",null); // Todos os anos: apenas dados com data registrada.
+      }
       if(filter)query=filter(query);
       return query.order(col,{ascending:true}).order("id",{ascending:true}).range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
     };
@@ -79,7 +84,7 @@ type VendaVinculada={cliente_id:string|null;rd_station_id:string|null};
  * Um cadastro com carta de crédito, isoladamente, não é venda concluída.
  * Sem FK ligada, devolve mapa vazio em vez de contar clientes arbitrárias.
  */
-export async function carregarClientesComVendaGanha(db:Db,ano:number,mes:number|null=null){
+export async function carregarClientesComVendaGanha(db:Db,ano:number|null,mes:number|null=null){
  const vendas=await paginarMarketing<VendaVinculada>(db,"novas_vendas",
   "id,cliente_id,rd_station_id,data_venda",ano,"data_venda",
   q=>q.eq("rd_status","won").not("cliente_id","is",null).not("rd_station_id","is",null),mes,true);
@@ -95,8 +100,8 @@ export async function carregarClientesComVendaGanha(db:Db,ano:number,mes:number|
   clientes.push(...((data||[]) as ClienteMin[]));
  }
  if(clientes.length!==ids.length)throw new Error("CLIENTE_VINCULADA_INCONSISTENTE");
- const {inicio,fim}=marketingPeriodRange(ano,mes);
- const noPeriodo=clientes.filter(c=>c.data_fechamento_contrato&&c.data_fechamento_contrato>=inicio.slice(0,10)&&c.data_fechamento_contrato<fim.slice(0,10));
+ const periodo=ano===null?null:marketingPeriodRange(ano,mes);
+ const noPeriodo=clientes.filter(c=>c.data_fechamento_contrato&&(!periodo||(c.data_fechamento_contrato>=periodo.inicio.slice(0,10)&&c.data_fechamento_contrato<periodo.fim.slice(0,10))));
  const noPeriodoIds=new Set(noPeriodo.map(c=>c.id));
  return {clientes:noPeriodo,vendasVinculadas:vendas.filter(v=>noPeriodoIds.has(v.cliente_id??undefined)).length,clientesDistintas:noPeriodo.length};
 }
@@ -128,9 +133,10 @@ export async function marketingEcossistemaApi(request:Request,env:Env):Promise<R
  const gate=await exigirAdmin(request,env,[PERMISSOES_ADMIN.RELATORIOS_VISUALIZAR]);
  if(gate)return gate;
  const ano=anoValido(u.searchParams.get("ano"));
- if(!ano)return json({erro:"Ano inválido (2020–2100)."},400);
+ if(ano===undefined)return json({erro:"Ano inválido (2020–2100 ou todos)."},400);
  const mesRaw=u.searchParams.get("mes"),mes=parseMarketingMonth(mesRaw);
  if(mesRaw!==null&&mes===null)return json({erro:"Mês inválido (1–12)."},400);
+ if(ano===null&&mes!==null)return json({erro:"Selecione um ano específico para filtrar por mês."},400);
  try{
   const db=createServiceSupabaseClient(env);
   if(path.endsWith("/vendas-mapa")){
