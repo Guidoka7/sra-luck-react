@@ -103,7 +103,7 @@ export default function MarketingMappingSales(){
  },[]);
  useEffect(()=>{
   const controller=new AbortController();setState("loading");setError("");setData({...EMPTY_SALES_MAP,ano:year});
-  fetch("/api/admin/marketing/vendas-mapa?ano="+year+(month===null?"":"&mes="+month)+"&tipo="+(layer==="clientes"?"clientes":"contratos"),{credentials:"same-origin",cache:"no-store",signal:controller.signal})
+  fetch("/api/admin/marketing/vendas-mapa?ano="+(year??"todos")+(month===null?"":"&mes="+month)+"&tipo="+(layer==="clientes"?"clientes":"contratos"),{credentials:"same-origin",cache:"no-store",signal:controller.signal})
   .then(async response=>{const result:unknown=await response.json();if(!response.ok)throw new Error(typeof result==="object"&&result&&"erro" in result?String(result.erro):"Não foi possível carregar o mapa.");if(month!==null&&(!result||typeof result!=="object"||!("mes" in result)||result.mes!==month))throw new Error("A fonte não confirmou o mês selecionado.");const normalized=adaptarMapaGeograficoReal(result,year);if(!normalized)throw new Error("A fonte geográfica ainda não fornece dados validados para o painel.");return normalized;})
   .then(result=>{if(!controller.signal.aborted){setData(result);setState("loaded");}})
   .catch(e=>{if(!controller.signal.aborted&&e?.name!=="AbortError"){setState("error");setError(e instanceof Error?e.message:"Falha ao consultar os indicadores.");}});
