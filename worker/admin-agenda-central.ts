@@ -446,15 +446,28 @@ async function agendaTermos(url: URL, env: Env) {
   const inicio = `${ano}-${String(mes).padStart(2, "0")}-01`;
   const proximo = mes === 12 ? `${ano + 1}-01-01` : `${ano}-${String(mes + 1).padStart(2, "0")}-01`;
 
-  const [{ data: datas, error: erroDatas }, { data: agendamentos, error: erroAgendamentos }] = await Promise.all([
+  const [consultaDatas, consultaAgendamentos] = await Promise.all([
     db.from("datas").select("id,data,vagas_totais,status,fechamento_manual,horarios_liberados").gte("data", inicio).lt("data", proximo).order("data", { ascending: true }),
     db.from("agendamentos")
       .select("id,cliente_id,data_id,horario_termos,termos_responsavel,status,clientes(nome_completo,cpf,procedimento),datas!inner(data)")
       .in("status", ["confirmado", "realizado"])
       .gte("datas.data", "2000-01-01"),
   ]);
-  if (erroDatas) return json({ erro: publicError(erroDatas) }, 500);
-  if (erroAgendamentos) return json({ erro: publicError(erroAgendamentos) }, 500);
+  // Compatibilidade somente de LEITURA: a migration de horários deve ser
+  // aplicada antes de liberar/alterar slots. Não esconder o calendário todo
+  // quando uma coluna nova ainda não existe no banco conectado.
+  const configuracaoHorariosPendente = Boolean(
+    consultaDatas.error &&
+    (consultaDatas.error.code === "42703" || /horarios_liberados/i.test(consultaDatas.error.message ?? ""))
+  );
+  const respostaDatas = configuracaoHorariosPendente
+    ? await db.from("datas").select("id,data,vagas_totais,status,fechamento_manual")
+        .gte("data", inicio).lt("data", proximo).order("data", { ascending: true })
+    : consultaDatas;
+  const { data: datas, error: erroDatas } = respostaDatas;
+  const { data: agendamentos, error: erroAgendamentos } = consultaAgendamentos;
+  if (erroDatas) return json({ erro: "Não foi possível consultar as datas da Agenda de Termos. Tente novamente." }, 503);
+  if (erroAgendamentos) return json({ erro: "Não foi possível consultar as reservas da Agenda de Termos. Tente novamente." }, 503);
 
   const porData = new Map<string, any[]>();
   for (const a of agendamentos ?? []) {
@@ -497,7 +510,7 @@ async function agendaTermos(url: URL, env: Env) {
     .filter((item: any) => item.data)
     .sort((a: any, b: any) => `${a.data} ${a.horario ?? ""}`.localeCompare(`${b.data} ${b.horario ?? ""}`));
 
-  return json({ ano, mes, calendario, proximasAssinaturas });
+  return json({ ano, mes, calendario, proximasAssinaturas, configuracaoHorariosPendente });
 }
 
 // ----------------------------------------------------------------------------
