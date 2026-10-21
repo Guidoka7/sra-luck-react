@@ -4,6 +4,7 @@ import { centralApi, dataBr, moeda, rotuloFormaCusteio } from "./api";
 import { sugerirPrevisaoCirurgica } from "./ProcessoTab";
 import type { CartaoCliente } from "./types";
 import { V46Modal } from "./V46Modal";
+import { TermsRescheduleModal } from "./TermsRescheduleModal";
 
 /**
  * Fluxos guiados da Agenda. Cada passo chama a mesma RPC de sempre, na ordem
@@ -106,6 +107,7 @@ export function RegistrarAtendimentoModal({ c, hoje, onClose, onDone }: {
   const [enviando, setEnviando] = useState(false);
   const [resultados, setResultados] = useState<Resultado[] | null>(null);
   const [totalPassos, setTotalPassos] = useState(0);
+  const [ausenciaRegistrada, setAusenciaRegistrada] = useState(false);
   const faltou = comparecimento === "faltou";
   const minimo = c.dataTermos && c.dataTermos > hoje ? c.dataTermos : hoje;
 
@@ -131,15 +133,27 @@ export function RegistrarAtendimentoModal({ c, hoje, onClose, onDone }: {
     setEnviando(false);
     await onDone();
     if (r.every((x) => x.ok)) {
-      toast.success(faltou ? "Ausência registrada. A cliente volta a escolher uma data no app."
-        : quitacao === "nao_recebida" ? "Saldo não quitado registrado. A cliente volta a escolher uma data no app."
-          : quitacao === "depois" ? "Atendimento registrado. Falta confirmar a quitação."
-            : "Atendimento registrado. O prazo de liberação da agenda cirúrgica começou.");
-      onClose();
+      if (faltou || quitacao === "nao_recebida") {
+        toast.success("Ocorrência registrada. Defina agora quem fará o reagendamento.");
+        setAusenciaRegistrada(true);
+      } else {
+        toast.success(quitacao === "depois" ? "Atendimento registrado. Falta confirmar a quitação."
+          : "Atendimento registrado. O prazo de liberação da agenda cirúrgica começou.");
+        onClose();
+      }
     }
   }
 
   const cancela = faltou || quitacao === "nao_recebida";
+
+  if (ausenciaRegistrada && c.agendamentoId) {
+    return <TermsRescheduleModal
+      agendamentoId={c.agendamentoId}
+      nome={c.nome} dataAtual={c.dataTermos} horarioAtual={c.horarioTermos}
+      hoje={hoje} origemCancelada
+      onClose={onClose} onDone={onDone}
+    />;
+  }
 
   return <V46Modal titulo="Registrar atendimento dos termos" subtitulo={`${c.nome} · termos em ${dataBr(c.dataTermos)}${c.horarioTermos ? ` às ${c.horarioTermos}` : ""}`} onClose={onClose} bloqueado={enviando} className="ag-modal-atendimento" footer={<>
     <button type="button" className="secondary-btn" onClick={onClose} disabled={enviando}>Cancelar</button>
@@ -180,7 +194,7 @@ export function RegistrarAtendimentoModal({ c, hoje, onClose, onDone }: {
         </div>
       </li>}
     </ol>
-    {cancela && <div className="callout danger">O agendamento dos termos será cancelado e a vaga devolvida. A cliente volta a escolher uma nova data no app (o levantamento e a forma de pagamento continuam valendo).</div>}
+    {cancela && <div className="callout danger">A reserva anterior será cancelada. Depois de registrar a ocorrência, você escolherá se a cliente reagenda pelo app ou se a equipe define a nova data. Até essa decisão, o calendário não é liberado automaticamente.</div>}
     {!cancela && (jaCompareceu || comparecimento === "compareceu") && (jaQuitou || quitacao === "recebida") && <div className="callout success">Com comparecimento e quitação registrados, a Agenda Cirúrgica é liberada automaticamente ao fim do prazo em dias úteis.</div>}
     {resultados && <ListaResultados resultados={resultados} total={totalPassos} />}
   </V46Modal>;
