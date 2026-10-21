@@ -105,6 +105,8 @@ describe("AgendaTab — subfluxos reais escolhidos pelo Admin", () => {
     expect(html).toContain("Ver minhas parcelas");
     expect(html).not.toContain("Etapa atualizada pela equipe");
     expect(html).not.toContain("O acompanhamento foi direcionado");
+    expect(html).not.toContain("Exibir parcelas pagas");
+    expect(html).not.toContain("Etapa atualizada");
     expect(html).not.toContain("Seu grande dia já tem data");
     expect(html).not.toContain("cirurgia anteriormente registrada");
   });
