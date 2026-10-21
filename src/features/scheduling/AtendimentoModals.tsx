@@ -131,16 +131,18 @@ export function RegistrarAtendimentoModal({ c, hoje, onClose, onDone }: {
     const r = await executarPassos(passos);
     setResultados(r);
     setEnviando(false);
+    if (r.every((x) => x.ok) && (faltou || quitacao === "nao_recebida")) {
+      // Não atualizar o drawer antes de escolher quem reagenda: com a ausência,
+      // a reserva vira "cancelado" e sairia da lista, desmontando o modal.
+      toast.success("Ocorrência registrada. Defina agora quem fará o reagendamento.");
+      setAusenciaRegistrada(true);
+      return;
+    }
     await onDone();
     if (r.every((x) => x.ok)) {
-      if (faltou || quitacao === "nao_recebida") {
-        toast.success("Ocorrência registrada. Defina agora quem fará o reagendamento.");
-        setAusenciaRegistrada(true);
-      } else {
-        toast.success(quitacao === "depois" ? "Atendimento registrado. Falta confirmar a quitação."
-          : "Atendimento registrado. O prazo de liberação da agenda cirúrgica começou.");
-        onClose();
-      }
+      toast.success(quitacao === "depois" ? "Atendimento registrado. Falta confirmar a quitação."
+        : "Atendimento registrado. O prazo de liberação da agenda cirúrgica começou.");
+      onClose();
     }
   }
 
@@ -151,7 +153,7 @@ export function RegistrarAtendimentoModal({ c, hoje, onClose, onDone }: {
       agendamentoId={c.agendamentoId}
       nome={c.nome} dataAtual={c.dataTermos} horarioAtual={c.horarioTermos}
       hoje={hoje} origemCancelada
-      onClose={onClose} onDone={onDone}
+      onClose={() => { void onDone(); onClose(); }} onDone={onDone}
     />;
   }
 
