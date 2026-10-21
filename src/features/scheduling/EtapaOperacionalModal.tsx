@@ -46,7 +46,8 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
   const [referenciaPagamento,setReferenciaPagamento]=useState("");
   const [quitacaoVerificada,setQuitacaoVerificada]=useState(false);
   const [previsao,setPrevisao]=useState("");
-  const [assinaturaCertificada,setAssinaturaCertificada]=useState(false);
+  const [evidenciaHistoricaConfirmada,setEvidenciaHistoricaConfirmada]=useState(false);
+  const [comparecimentoCertificado,setComparecimentoCertificado]=useState(false);
   const [modoTermos,setModoTermos]=useState<ModoTermos>("agendar");
   const [assinaturaHistorica,setAssinaturaHistorica]=useState("");
   const [horaHistorica,setHoraHistorica]=useState("09:00");
@@ -166,7 +167,7 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
   }
   async function registrarTermos() {
     if(modoTermos==="historico"){
-      if(!assinaturaCertificada||referenciaHistorica.trim().length<12||!assinaturaHistorica||!previsao){
+      if(!evidenciaHistoricaConfirmada||referenciaHistorica.trim().length<12||!assinaturaHistorica||!previsao){
         toast.warning("Confira a data real, a previsão e a referência do documento assinado.");return;
       }
       await executar("historico",()=>centralApi.registrarAssinaturaHistorica(
@@ -265,11 +266,11 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
               <label style={label}>Referência do termo assinado<input style={field} value={referenciaHistorica}
                 placeholder="Número do documento / arquivo verificado" onChange={e=>setReferenciaHistorica(e.target.value)} maxLength={300}/></label>
               <label style={{...small,display:"flex",gap:8,alignItems:"flex-start"}}>
-                <input type="checkbox" checked={assinaturaCertificada} onChange={e=>setAssinaturaCertificada(e.target.checked)}/>
+                <input type="checkbox" checked={evidenciaHistoricaConfirmada} onChange={e=>setEvidenciaHistoricaConfirmada(e.target.checked)}/>
                 Certifico que os termos foram realmente assinados na data informada e conferi o documento correspondente. O pagamento não será marcado como quitado.
               </label>
               {actionButton("Vincular assinatura histórica","historico",registrarTermos,
-                !assinaturaCertificada||referenciaHistorica.trim().length<12||!assinaturaHistorica||!previsao)}
+                !evidenciaHistoricaConfirmada||referenciaHistorica.trim().length<12||!assinaturaHistorica||!previsao)}
               <p style={{...small,color:"#9A6B24"}}>Registro histórico depende da migração 152 validada em QA. Não é possível inventar uma assinatura sem documento.</p>
             </>:<>
               {renderDatas("termos")}
@@ -291,12 +292,12 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
         return <><p style={small}>Confirma a assinatura efetiva no atendimento existente. Para documentos de outra data, use a opção histórica no cartão de assinatura dos termos.</p>
           {!concluida&&<div style={{marginTop:9}}>
             <label style={{...small,display:"flex",gap:8,alignItems:"flex-start"}}>
-              <input type="checkbox" checked={assinaturaCertificada} onChange={e=>setAssinaturaCertificada(e.target.checked)}/>
+              <input type="checkbox" checked={comparecimentoCertificado} onChange={e=>setComparecimentoCertificado(e.target.checked)}/>
               Confirmei presencialmente ou conferi a prova da assinatura real dos termos.
             </label>
             {actionButton("Registrar comparecimento e assinatura","comparecimento",()=>executar("comparecimento",
               ()=>centralApi.registrarComparecimento(req!.agendamentoId!,true),
-              "Comparecimento e assinatura confirmados."),!req?.agendamentoId||!req.previsaoConfirmada||!assinaturaCertificada)}
+              "Comparecimento e assinatura confirmados."),!req?.agendamentoId||!req.previsaoConfirmada||!comparecimentoCertificado)}
           </div>}
         </>;
       case "quitacao":
