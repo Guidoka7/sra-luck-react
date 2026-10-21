@@ -48,7 +48,7 @@ export function disponibilidadeFluxo(id: FluxoReal, x: FluxoContexto): string | 
     case "custeio_analise": return x.custeioEscolhido ? null : "A cliente precisa ter escolhido uma forma de pagamento no processo original.";
     case "data": return x.statusRevisaoFinanceira === "aprovada" && x.custeioEscolhido && x.agendaTermosLiberada && !x.termosAtivos && !x.cirurgiaAgendada ? null : "A aprovação, a escolha do custeio e a liberação real da agenda de termos são necessárias; não pode haver compromisso ativo.";
     case "termos_agendados": return x.termosAtivos ? null : "É necessário agendamento real dos termos com data e horário.";
-    case "prazo_cirurgia": return x.assinaturaConfirmada && x.quitacaoConfirmada ? null : "A assinatura e a quitação precisam estar realmente confirmadas.";
+    case "prazo_cirurgia": return x.assinaturaConfirmada && x.quitacaoConfirmada && !x.agendaCirurgicaLiberada && !x.cirurgiaAgendada ? null : "O prazo de cinco dias se aplica após assinatura e quitação, antes da liberação real da agenda cirúrgica.";
     case "agenda_cirurgia":
     case "agenda_cirurgia_surgery": return x.assinaturaConfirmada && x.quitacaoConfirmada && x.agendaCirurgicaLiberada && !x.cirurgiaAgendada ? null : "A agenda cirúrgica deve estar efetivamente liberada após assinatura e quitação, sem cirurgia já marcada.";
     case "cirurgia": return x.cirurgiaAgendada ? null : "Cadastre primeiro uma data cirúrgica real no painel.";
