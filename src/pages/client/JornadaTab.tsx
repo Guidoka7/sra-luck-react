@@ -1,12 +1,12 @@
 import { deriveJourneySteps, type JourneyStepsInput } from "@/lib/journeySteps";
-import { rotuloEtapaOperacional, type DirecionamentoEtapa } from "@/lib/etapaOperacional";
+import { rotuloEtapaOperacional, type EtapaOperacional } from "@/lib/etapaOperacional";
 import { MarcaSraLuck } from "@/components/cliente/MarcaSraLuck";
 import { JourneyStepsView } from "@/components/journey/JourneyStepsView";
 import type { NotificacaoCliente } from "@/lib/clientNotifications";
 import { LOGO_SRC } from "@/assets/brand";
 
 interface JornadaTabProps extends JourneyStepsInput {
-  etapaOperacional?: DirecionamentoEtapa | null;
+  etapaOperacional?: { etapa: EtapaOperacional } | null;
   notificacoesCompactas: NotificacaoCliente[];
   onVerNotificacoes: () => void;
   /** Quando aberta como subtela do Mais, mostra o botão de voltar. */
