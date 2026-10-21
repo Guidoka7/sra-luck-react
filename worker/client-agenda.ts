@@ -231,7 +231,7 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
   // A cliente só recebe o fluxo real selecionado, nunca a justificativa,
   // o nome do administrador ou o aviso genérico de alteração.
   // Eventos anteriores ao direcionamento não fazem etapas avançarem.
-  let etapaOperacional: { etapa: EtapaOperacional; fluxo: import("../src/lib/fluxoEtapa").FluxoReal } | null = null;
+  let etapaOperacional: { etapa: EtapaOperacional; fluxo: import("../src/lib/fluxoEtapa").FluxoReal; exibicaoAgenda?: "auto" | "mostrar" | "ocultar" } | null = null;
   if (direcaoInterna && fluxoValido(direcaoInterna.fluxo) &&
       !(agendamentos ?? []).some((a: any) => Boolean(a.processo_concluido_em))) {
     let pagasAgora = 0;
@@ -260,7 +260,7 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
       conclusaoEm:a?.processo_concluido_em??null,
       agendaTermosLiberada:liberadaConformeBanco,
     });
-    if(fluxo) etapaOperacional={etapa:direcaoInterna.etapa,fluxo};
+    if(fluxo) etapaOperacional={etapa:direcaoInterna.etapa,fluxo,exibicaoAgenda:direcaoInterna.exibicaoAgenda ?? "auto"};
   }
 
   return json({
