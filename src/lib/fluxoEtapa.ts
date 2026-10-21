@@ -73,21 +73,21 @@ export function resolverProgressao(f: FluxoReal, em: string, eventos: {
 }): FluxoReal | null {
   const depois=(data:string|null|undefined)=>Boolean(data && data > em);
   if(depois(eventos.conclusaoEm)) return null;
-  const etapas: FluxoReal[]=["percentual","elegivel","levantamento","ajuste","pagamento","custeio_analise","data","termos_agendados","prazo_cirurgia","agenda_cirurgia","cirurgia"];
-  const indice= f==="agenda_cirurgia_surgery" ? 9 : etapas.indexOf(f);
   let atual: FluxoReal=f;
-  const avanca=(id:FluxoReal, quando:boolean)=>{if(quando && etapas.indexOf(id)>indice) atual=id;};
-  if (f==="percentual" && eventos.parcelasPagas>eventos.parcelasIniciais
+  if (atual==="percentual" && eventos.parcelasPagas>eventos.parcelasIniciais
     && eventos.parcelasPagas>=eventos.parcelasNecessarias) atual="elegivel";
-  avanca("levantamento",depois(eventos.solicitacaoEm));
-  avanca("pagamento",depois(eventos.revisaoAtualizadaEm) && eventos.revisaoStatus==="aprovada");
-  avanca("ajuste",depois(eventos.revisaoAtualizadaEm) && eventos.revisaoStatus==="recusada");
-  avanca("custeio_analise",depois(eventos.custeioAtualizadoEm));
-  avanca("data",depois(eventos.custeioAtualizadoEm) && eventos.agendaTermosLiberada);
-  avanca("termos_agendados",depois(eventos.termosCriadosEm));
-  avanca("prazo_cirurgia",depois(eventos.assinaturaEm) && depois(eventos.quitacaoEm));
-  avanca("agenda_cirurgia",depois(eventos.liberacaoCirurgicaEm));
-  avanca("cirurgia",depois(eventos.cirurgiaEscolhidaEm));
+  if (atual==="elegivel" && depois(eventos.solicitacaoEm)) atual="levantamento";
+  if (atual==="levantamento" && depois(eventos.revisaoAtualizadaEm)) {
+    if (eventos.revisaoStatus==="aprovada") atual="pagamento";
+    if (eventos.revisaoStatus==="recusada") atual="ajuste";
+  }
+  if (atual==="pagamento" && depois(eventos.custeioAtualizadoEm)) atual=eventos.agendaTermosLiberada ? "data" : "custeio_analise";
+  if (atual==="custeio_analise" && depois(eventos.custeioAtualizadoEm)
+      && eventos.custeioStatus==="aprovada" && eventos.agendaTermosLiberada) atual="data";
+  if (atual==="data" && depois(eventos.termosCriadosEm)) atual="termos_agendados";
+  if (atual==="termos_agendados" && depois(eventos.assinaturaEm) && depois(eventos.quitacaoEm)) atual="prazo_cirurgia";
+  if (atual==="prazo_cirurgia" && depois(eventos.liberacaoCirurgicaEm)) atual="agenda_cirurgia";
+  if ((atual==="agenda_cirurgia" || atual==="agenda_cirurgia_surgery") && depois(eventos.cirurgiaEscolhidaEm)) atual="cirurgia";
   return atual;
 }
 
