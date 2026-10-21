@@ -166,6 +166,43 @@ describe("AgendaTab — reagendamento controlado pela equipe", () => {
   });
 });
 
+describe("AgendaTab — falha de configuração dos horários", () => {
+  const props = {
+    ...base,
+    agendaLiberada: true,
+    custeioAprovado: true,
+    datasDisponiveis: [],
+    quantidadeParcelas: 12,
+    parcelasPagas: 12,
+    liberacaoFinanceiraSolicitada: true,
+    confirmando: false,
+    onEscolherData: () => {},
+  };
+
+  it("não confunde coluna ausente com indisponibilidade real no reagendamento", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props,
+      snapshot: {
+        retornoTermos: { motivo: "ausencia", dataTermos: "2026-10-20" },
+        erroDisponibilidadeTermos: "horarios_nao_configurados",
+      } as never,
+    }));
+    expect(html).toContain("A equipe está finalizando a configuração dos horários");
+    expect(html).not.toContain("Ainda não há datas disponíveis para reagendamento");
+    expect(html).not.toContain('aria-label="Mês anterior"');
+  });
+
+  it("informa falha de consulta sem oferecer agendamento indevido", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props,
+      snapshot: { erroDisponibilidadeTermos: "falha_consulta" } as never,
+    }));
+    expect(html).toContain("Não foi possível consultar os horários neste momento");
+    expect(html).not.toContain("Ainda não há datas disponíveis no momento");
+    expect(html).not.toContain('aria-label="Mês anterior"');
+  });
+});
+
 describe("AgendaTab — cirurgia confirmada", () => {
   it.each(["agendamentoAtivo", "agendamentoConcluido"] as const)("mostra somente a cirurgia registrada em %s", (campo) => {
     const html = renderToStaticMarkup(createElement(AgendaTab, {
