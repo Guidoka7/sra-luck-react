@@ -1,3 +1,4 @@
+import type { DirecionamentoEtapa } from "@/lib/etapaOperacional";
 /**
  * Formato das respostas de /api/cliente/agenda e /api/cliente/boletos usado
  * pelo app da cliente, e o cache local que permite abrir a aba Agenda
@@ -60,6 +61,8 @@ export type AgendaData = {
   solicitacaoLiberacaoFinanceira: SolicitacaoLiberacaoFinanceira | null;
   /** Última assinatura cancelada por ausência ou falta de quitação; não é um agendamento ativo. */
   retornoTermos?: { motivo: "ausencia" | "sem_quitacao"; dataTermos: string | null } | null;
+  /** Direcionamento visual da jornada feito pela equipe, sem mutação financeira. */
+  etapaOperacional?: DirecionamentoEtapa | null;
   /** Registro de ausência/pendência feito; somente Admin pode definir quem reagenda. */
   erroDisponibilidadeTermos?: "horarios_nao_configurados" | "falha_consulta" | null;
   decisaoReagendamentoPendente?: boolean;
