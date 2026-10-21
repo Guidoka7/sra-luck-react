@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ETAPAS_OPERACIONAIS, impactoMudancaEtapa, rotuloEtapaOperacional, type EtapaOperacional } from "@/lib/etapaOperacional";
-import type { FluxoReal } from "@/lib/fluxoEtapa";
+import { PREVIAS_CLIENTE_FLUXO, type FluxoReal } from "@/lib/fluxoEtapa";
 import type { CartaoCliente, EstagioDrawer } from "./types";
 import { centralApi } from "./api";
 import { V46Modal } from "./V46Modal";
@@ -33,6 +33,7 @@ export function EtapaOperacionalModal({ cliente, etapaAtual, onClose, onDone }: 
   const calculada = cliente.etapaCalculada ?? etapaAtual;
   const restaurar = destino === null && Boolean(cliente.etapaOperacional);
   const opcao = opcoes.find((o) => o.id === fluxo && o.etapa === destino);
+  const previa = opcao ? PREVIAS_CLIENTE_FLUXO[opcao.id] : null;
   const elegivel = restaurar || Boolean(opcao && !opcao.bloqueio);
   const atualIgual = restaurar ? false
     : cliente.etapaOperacional?.etapa === destino && cliente.etapaOperacional?.fluxo === fluxo;
@@ -153,11 +154,15 @@ export function EtapaOperacionalModal({ cliente, etapaAtual, onClose, onDone }: 
       </>}
       {!carregando && !erro && passo === 2 && <>
         <div style={{ background: "#FFF", border: "1px solid #E6D5D8", borderRadius: 14, padding: 15 }}>
-          <span style={{ fontSize: 10, fontWeight: 800, color: "#A47E86", letterSpacing: ".08em" }}>PRÉVIA — APP DA CLIENTE</span>
-          <h3 style={{ color: "#7D2434", fontFamily: "Georgia, serif", fontSize: 21, margin: "9px 0 7px" }}>{restaurar ? "Acompanhamento do processo" : opcao?.titulo}</h3>
-          <p style={{ fontSize: 12, color: "#65595B", lineHeight: 1.6 }}>{restaurar ? "O aplicativo seguirá a etapa calculada pelas ações registradas." : opcao?.resumo}</p>
+          <span style={{ fontSize: 10, fontWeight: 800, color: "#A47E86", letterSpacing: ".08em" }}>CONTEÚDO PREVISTO NO APP</span>
+          <h3 style={{ color: "#7D2434", fontFamily: "Georgia, serif", fontSize: 21, margin: "9px 0 7px" }}>{restaurar ? "Acompanhamento do processo" : previa?.titulo}</h3>
+          <p style={{ fontSize: 12, color: "#65595B", lineHeight: 1.6 }}>{restaurar ? "O aplicativo seguirá a etapa calculada pelas ações registradas." : previa?.texto}</p>
+          {!restaurar && previa && <div style={{ borderRadius: 11, background: "#F5F8F5", marginTop: 13, padding: 12, color: "#416A4B", fontSize: 11, lineHeight: 1.5 }}>
+            <b>Componente original disponível</b>
+            <p style={{ marginTop: 5 }}>{previa.elemento}</p>
+          </div>}
           {!restaurar && <div style={{ borderTop: "1px solid #EEE2E3", marginTop: 13, paddingTop: 12, color: "#4E7859", fontSize: 11 }}>
-            <b>O que acontece depois</b><p style={{ marginTop: 5, lineHeight: 1.5 }}>{opcao?.proximo}</p>
+            <b>Continuidade do processo</b><p style={{ marginTop: 5, lineHeight: 1.5 }}>{opcao?.proximo}</p>
           </div>}
         </div>
         {impacto && impacto.avisos.length > 0 && <div style={{ border: "1px solid #EAD8AC", borderRadius: 12, background: "#FFF9EB", padding: 12, color: "#7D652E", fontSize: 11, lineHeight: 1.55 }}>
