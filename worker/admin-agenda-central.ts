@@ -516,6 +516,7 @@ async function consultarOpcoesEtapa(env: Env, clienteId: string) {
     solicitacaoFinanceira:Boolean(cliente.liberacao_financeira_solicitada_em),
     statusRevisaoFinanceira:cliente.status_revisao_financeira ?? null,
     custeioEscolhido:Boolean(solicitacaoRes.data?.id && ["pendente","em_analise","aprovada"].includes(solicitacaoRes.data.status)),
+    custeioStatus:solicitacaoRes.data?.status ?? null,
     agendaTermosLiberada: liberaRes.data===true,
     termosAtivos: ag?.status==="confirmado",
     assinaturaConfirmada: Boolean(ag?.termos_assinados_em || ag?.comparecimento_status==="compareceu"),
