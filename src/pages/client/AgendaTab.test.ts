@@ -79,6 +79,7 @@ describe("AgendaTab — após a assinatura", () => {
 describe("AgendaTab — subfluxos reais escolhidos pelo Admin", () => {
   const props = {
     ...base,
+    onIrFinanceiro: () => {},
     datasDisponiveis: [],
     quantidadeParcelas: 12,
     parcelasPagas: 12,
