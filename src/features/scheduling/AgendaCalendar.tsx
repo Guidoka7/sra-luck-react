@@ -126,7 +126,7 @@ export function DayPanel({ tipo, data, hoje, dia, ocupado, tetoAtingido, antesDa
             ? <button type="button" className="ag-btn is-perigo" onClick={onBloquear} disabled={ocupado}>Fechar data</button>
             : <button type="button" className="ag-btn is-primario" onClick={onAbrir} disabled={ocupado || tetoAtingido} title={tetoAtingido ? "Teto financeiro mensal atingido" : undefined}>{rotuloAbrir}</button>}
         </div>
-        {s.aberta && <div className="ag-disp-linha ag-disp-vagas">
+        {s.aberta && !termos && <div className="ag-disp-linha ag-disp-vagas">
           <div><b>{termos ? "Vagas para assinatura" : "Capacidade cirúrgica"}</b><small>Não pode ficar abaixo das vagas já ocupadas.</small></div>
           <div className="ag-stepper">
             <button type="button" aria-label="Diminuir vagas" disabled={ocupado || capacidade - 1 < Math.max(1, s.usadas)} onClick={() => onCapacidade(capacidade - 1)}><Minus size={14} /></button>
