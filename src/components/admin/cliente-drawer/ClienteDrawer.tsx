@@ -544,17 +544,16 @@ function DrawerConteudo(props: ClienteDrawerProps & {
       {modal?.tipo === "quitacao" && c.agendamentoId && <QuitacaoModal c={c} saldo={c.custeioSaldo ?? cadastro?.financeiro_saldo_restante ?? null} onClose={() => setModal(null)} executar={executar} />}
       {modal?.tipo === "liberacao" && c.agendamentoId && eLib && <LiberacaoModal c={c} estado={eLib} onClose={() => setModal(null)} executar={executar} />}
       {modal?.tipo === "agendarCirurgia" && <AgendarCirurgiaModal clientes={[c]} hoje={hoje} onClose={() => setModal(null)} onAgendado={recarregar} />}
-      {modal?.tipo === "comparecimento" && c.agendamentoId && <ConfirmModal
-        titulo={modal.compareceu ? "Confirmar comparecimento" : "Registrar ausência"}
-        mensagem={modal.compareceu ? `Confirmar que ${c.nome} compareceu para a assinatura dos termos?` : "A cliente não compareceu. O agendamento será cancelado, a vaga volta para a agenda e a cliente poderá escolher uma nova data no app. A contagem do prazo não começa."}
-        rotuloConfirmar={modal.compareceu ? "Confirmar comparecimento" : "Registrar ausência"} perigo={!modal.compareceu}
-        onConfirmar={() => executar("comparecimento", () => centralApi.registrarComparecimento(c.agendamentoId!, modal.compareceu), modal.compareceu ? "Comparecimento confirmado." : "Ausência registrada. Agenda de Termos reaberta para a cliente.")}
-        onClose={() => setModal(null)} />}
-      {modal?.tipo === "naoQuitado" && c.agendamentoId && <ConfirmModal titulo="Saldo não quitado"
-        mensagem="O saldo não foi quitado no dia da assinatura. O agendamento será cancelado, a Agenda Cirúrgica permanece bloqueada e a cliente poderá escolher uma nova data dos termos no app."
-        rotuloConfirmar="Registrar pendência" perigo
-        onConfirmar={() => executar("quitacao", () => centralApi.registrarQuitacao(c.agendamentoId!, false), "Pendência de pagamento registrada.")}
-        onClose={() => setModal(null)} />}
+      {modal?.tipo === "comparecimento" && c.agendamentoId && (modal.compareceu
+        ? <ConfirmModal
+            titulo="Confirmar comparecimento"
+            mensagem={`Confirmar que ${c.nome} compareceu para a assinatura dos termos?`}
+            rotuloConfirmar="Confirmar comparecimento"
+            onConfirmar={() => executar("comparecimento", () => centralApi.registrarComparecimento(c.agendamentoId!, true), "Comparecimento confirmado.")}
+            onClose={() => setModal(null)} />
+        : <RegistrarAtendimentoModal c={c} hoje={hoje} onClose={() => setModal(null)} onDone={recarregar} />)}
+      {modal?.tipo === "naoQuitado" && c.agendamentoId &&
+        <RegistrarAtendimentoModal c={c} hoje={hoje} onClose={() => setModal(null)} onDone={recarregar} />}
       {modal?.tipo === "pagamentoCirurgia" && c.agendamentoId && <ConfirmModal titulo="Confirmar pagamento da cirurgia"
         mensagem="O processo será concluído, sairá das filas operacionais e ficará arquivado na data cirúrgica."
         rotuloConfirmar="Confirmar pagamento"
