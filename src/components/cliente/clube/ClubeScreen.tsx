@@ -17,7 +17,7 @@ interface ClubeScreenProps {
 
 export function ClubeScreen({ onVoltar }: ClubeScreenProps) {
   const reduzirMovimento = useReducedMotion();
-  const [pulsoMarca, setPulsoMarca] = useState(0);
+  const [pulsoPresente, setPulsoPresente] = useState(0);
 
   return (
     <div className="sl-tab sl-clube-aguarde pb-8">
@@ -62,20 +62,63 @@ export function ClubeScreen({ onVoltar }: ClubeScreenProps) {
           <span className="sl-clube-aguarde__ponto sl-clube-aguarde__ponto--tres" />
           <motion.button
             type="button"
-            aria-label="Reproduzir brilho da marca Sra. Luck"
-            title="Toque para iluminar a marca"
+            aria-label="Animar presente do Clube de Vantagens"
+            title="Toque no presente para revelar um brilho especial"
             className="sl-clube-aguarde__nucleo"
-            onClick={() => setPulsoMarca((valor) => valor + 1)}
+            onClick={() => setPulsoPresente((valor) => valor + 1)}
             animate={reduzirMovimento ? undefined : { y: [0, -5, 0] }}
             whileHover={reduzirMovimento ? undefined : { scale: 1.035 }}
             whileTap={reduzirMovimento ? undefined : { scale: 0.96 }}
             transition={reduzirMovimento ? undefined : { y: { duration: 5.4, ease: "easeInOut", repeat: Infinity }, scale: { type: "spring", stiffness: 310, damping: 24 } }}
           >
-            <MarcaSraLuck className="sl-clube-aguarde__marca" alt="Marca oficial Sra. Luck" />
+            <svg
+              className="sl-clube-aguarde__presente"
+              viewBox="0 0 100 112"
+              fill="none"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <defs>
+                <linearGradient id="sl-clube-caixa" x1="13" y1="41" x2="81" y2="105" gradientUnits="userSpaceOnUse">
+                  <stop stopColor="#FFEAD1" />
+                  <stop offset=".48" stopColor="#F3CB99" />
+                  <stop offset="1" stopColor="#CB8B56" />
+                </linearGradient>
+                <linearGradient id="sl-clube-tampa" x1="12" y1="41" x2="91" y2="61" gradientUnits="userSpaceOnUse">
+                  <stop stopColor="#FFF0DC" />
+                  <stop offset="1" stopColor="#DCA675" />
+                </linearGradient>
+                <linearGradient id="sl-clube-fita" x1="42" y1="19" x2="58" y2="101" gradientUnits="userSpaceOnUse">
+                  <stop stopColor="#B65A69" />
+                  <stop offset="1" stopColor="#78283C" />
+                </linearGradient>
+              </defs>
+              <ellipse cx="50" cy="102" rx="37" ry="5" fill="#2C0919" opacity=".24" />
+              <rect x="17" y="53" width="66" height="44" rx="7" fill="url(#sl-clube-caixa)" stroke="#FFECD1" strokeWidth="1.2" />
+              <path d="M17 61h66v28a8 8 0 0 1-8 8H25a8 8 0 0 1-8-8V61Z" fill="#E5AA74" opacity=".2" />
+              <path d="M46 53h10v44H46Z" fill="url(#sl-clube-fita)" />
+              <path d="M46 53h3v44h-3Z" fill="#E8A4A3" opacity=".35" />
+              <motion.g
+                key={pulsoPresente}
+                initial={false}
+                animate={!reduzirMovimento && pulsoPresente > 0 ? { y: [0, -14, -11, 0], rotate: [0, -4, 2, 0] } : undefined}
+                transition={{ duration: 1.05, times: [0, .3, .65, 1], ease: "easeInOut" }}
+                style={{ originX: "50%", originY: "45%" }}
+              >
+                <rect x="11" y="43" width="78" height="18" rx="5" fill="url(#sl-clube-tampa)" stroke="#FFF2DA" strokeWidth="1.2" />
+                <path d="M45.5 43h11v18h-11Z" fill="url(#sl-clube-fita)" />
+                <path d="M49.5 42.5C32 43 24 36 29 28c6-9 17 4 21 14.5Z" fill="#F5D4B0" stroke="#FFEFDA" strokeWidth="1.5" strokeLinejoin="round" />
+                <path d="M50.5 42.5C68 43 76 36 71 28c-6-9-17 4-21 14.5Z" fill="#EFC18F" stroke="#FFEFDA" strokeWidth="1.5" strokeLinejoin="round" />
+                <path d="M50 42c-9-13-18-16-19-10" stroke="#B46D68" strokeWidth="1.4" strokeLinecap="round" opacity=".7" />
+                <path d="M50 42c9-13 18-16 19-10" stroke="#B46D68" strokeWidth="1.4" strokeLinecap="round" opacity=".7" />
+                <circle cx="50" cy="43" r="4.4" fill="#FFE6C6" stroke="#D6A079" strokeWidth="1" />
+              </motion.g>
+              <path d="M28 70h11M61 70h11" stroke="#FFF0D8" strokeLinecap="round" opacity=".56" />
+            </svg>
             <AnimatePresence initial={false}>
-              {!reduzirMovimento && pulsoMarca > 0 && (
+              {!reduzirMovimento && pulsoPresente > 0 && (
                 <motion.span
-                  key={pulsoMarca}
+                  key={pulsoPresente}
                   aria-hidden="true"
                   className="sl-clube-aguarde__onda"
                   initial={{ scale: 0.76, opacity: 0.85 }}
