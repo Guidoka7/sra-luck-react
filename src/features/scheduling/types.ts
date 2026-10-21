@@ -46,7 +46,7 @@ export interface CartaoCliente {
   cirurgiaEscolhidaEm: string | null;
   processoConcluidoEm: string | null;
   /** Último agendamento de termos cancelado por ausência ou saldo não quitado (só na etapa de levantamento). */
-  retornoTermos?: { motivo: "ausencia" | "sem_quitacao"; em: string; dataTermos: string | null } | null;
+  retornoTermos?: { agendamentoId: string; motivo: "ausencia" | "sem_quitacao"; em: string; dataTermos: string | null } | null;
 }
 
 export interface DisponibilidadeDatas { datas: number; vagas: number; proxima: string | null }
