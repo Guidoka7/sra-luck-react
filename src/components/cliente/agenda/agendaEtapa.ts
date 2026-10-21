@@ -2,7 +2,7 @@ import type { AgendamentoAgenda, StatusRevisaoFinanceira } from "@/lib/clienteAg
 import { hojeSaoPaulo } from "@/lib/dataCivil";
 export { prazoLiberacaoDiasUteis } from "@/lib/clienteAgenda";
 
-type AgendamentoResumo = Pick<AgendamentoAgenda, "id" | "data" | "horario" | "dataCirurgia"> & Partial<Pick<AgendamentoAgenda, "termosAssinadosEm" | "comparecimentoStatus" | "quitacaoStatus">>;
+type AgendamentoResumo = (Pick<AgendamentoAgenda, "id" | "data" | "horario" | "dataCirurgia"> & Partial<Pick<AgendamentoAgenda, "termosAssinadosEm" | "comparecimentoStatus" | "quitacaoStatus">>) | null;
 
 
 export interface EstadoAgendaInput {
