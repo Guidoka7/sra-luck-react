@@ -36,6 +36,7 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
   const [concordou,setConcordou]=useState(false);
   const [acao,setAcao]=useState<string|null>(null);
   const [agendaModo,setAgendaModo]=useState<ModoAgenda>(cliente.etapaOperacional?.exibicaoAgenda??"auto");
+  const [pendenciaAberta,setPendenciaAberta]=useState<PendenciaFluxo|null>(null);
   const [abrirParcelas,setAbrirParcelas]=useState(false);
   const [abrirConferencia,setAbrirConferencia]=useState(false);
   const [saldo,setSaldo]=useState("");
@@ -89,6 +90,9 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
     try {
       const dados=await centralApi.opcoesDirecionamento(cliente.id);
       setOpcoes(dados.opcoes);setReq(dados.requisitos);
+      if(fluxo) {
+        setPendenciaAberta(pendenciasParaFluxo(fluxo,dados.requisitos).find(p=>!p.concluida)?.id??null);
+      }
       if(atualizarCampos) {
         setSaldo(formatarValor(dados.requisitos.saldoRestante));
         setTaxa(formatarTaxa(dados.requisitos.taxaCartao));
@@ -188,14 +192,18 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
     </button>;
   }
   function caixaPendente(id:PendenciaFluxo,titulo:string,concluida:boolean,children:ReactNode) {
-    return <section key={id} style={card} aria-label={titulo}>
-      <div style={{display:"flex",justifyContent:"space-between",gap:10,alignItems:"center"}}>
+    const aberto=pendenciaAberta===id;
+    return <section key={id} style={{...card,padding:0}} aria-label={titulo}>
+      <button type="button" aria-expanded={aberto} onClick={()=>setPendenciaAberta(aberto?null:id)}
+        style={{width:"100%",background:"transparent",border:0,padding:"12px 13px",
+          display:"flex",justifyContent:"space-between",gap:10,alignItems:"center",textAlign:"left",cursor:"pointer"}}>
         <strong style={{fontSize:12,color:"#6B2537"}}>{titulo}</strong>
-        <span style={{color:concluida?"#3C7B55":"#986A24",fontSize:9,fontWeight:800}}>
-          {concluida?"REGISTRADO":"A CONFERIR"}
+        <span style={{display:"flex",gap:8,alignItems:"center",flexShrink:0,
+          color:concluida?"#3C7B55":"#986A24",fontSize:9,fontWeight:800}}>
+          {concluida?"REGISTRADO":"A CONFERIR"} <span aria-hidden="true">{aberto?"⌃":"⌄"}</span>
         </span>
-      </div>
-      <div style={{marginTop:7}}>{children}</div>
+      </button>
+      {aberto&&<div style={{padding:"0 13px 13px",borderTop:"1px solid #F1E8EA"}}>{children}</div>}
     </section>;
   }
 
@@ -377,7 +385,11 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
         || (passo===1&&!fluxo&&!restaurar)
         || (passo===2&&!podeConfirmar)
         || (passo===3&&!concordou)}
-        onClick={()=>passo===3?void concluir():setPasso((passo+1) as 0|1|2|3)}>
+        onClick={()=>{
+          if(passo===3){void concluir();return;}
+          if(passo===1)setPendenciaAberta(pendencias.find(p=>!p.concluida)?.id??null);
+          setPasso((passo+1) as 0|1|2|3);
+        }}>
         {acao==="confirmar"?"Confirmando…":passo===3?"Aplicar fluxo":passo===2?"Revisar liberação":"Continuar"}
       </button>
     </>}>
