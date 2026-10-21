@@ -7,7 +7,7 @@ import { filtrarDatasCirurgiaConfirmadas } from "./agenda-disponibilidade-segura
 import { ocupacaoAgendaConfirmada } from "./agenda-consultas-seguras";
 
 const COOKIE_NAME = "cliente_session";
-const HORARIOS_VALIDOS = new Set(["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30"]);
+const HORARIOS_VALIDOS = new Set(["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "12:00", "12:30"]);
 
 export function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -94,20 +94,34 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
   // ou controle do frontend pode alterar o relógio usado para disponibilidade.
   const hoje = agoraSaoPaulo().data;
   const { data: datasDisponiveis, error: erroDatasDisponiveis } = await supabase.from("datas")
-    .select("id,data,vagas_totais")
+    .select("id,data,vagas_totais,horarios_liberados,fechamento_manual")
     .eq("status", "disponivel")
+    .eq("fechamento_manual", false)
     .gte("data", hoje)
     .order("data", { ascending: true });
-  const { data: agendamentosAtivos, error: erroOcupacaoTermos } = await supabase.from("agendamentos").select("data_id").eq("status", "confirmado");
+  const { data: agendamentosAtivos, error: erroOcupacaoTermos } = await supabase.from("agendamentos")
+    .select("data_id,horario_termos").in("status", ["confirmado", "realizado"]);
   const ocupacao = new Map<string, number>();
-  for (const a of agendamentosAtivos ?? []) ocupacao.set(a.data_id, (ocupacao.get(a.data_id) ?? 0) + 1);
-  // Erro na contagem de vagas não equivale a agenda vazia: evitar
-  // exibir vagas potencialmente já ocupadas.
-  const datas = (erroDatasDisponiveis || erroOcupacaoTermos ? [] : (datasDisponiveis ?? [])).map((d: any) => ({
-    id: d.id,
-    data: d.data,
-    vagasRestantes: Math.max(0, d.vagas_totais - (ocupacao.get(d.id) ?? 0)),
-  }));
+  const horariosOcupados = new Set<string>();
+  for (const a of agendamentosAtivos ?? []) {
+    ocupacao.set(a.data_id, (ocupacao.get(a.data_id) ?? 0) + 1);
+    horariosOcupados.add(`${a.data_id}:${String(a.horario_termos ?? "").slice(0, 5)}`);
+  }
+  // A fonte de verdade dos horarios habilitados e o Admin, nao o navegador.
+  // Um horario ja reservado nao e anunciado a mais nenhuma cliente.
+  const agoraAgenda = agoraSaoPaulo();
+  const datas = (erroDatasDisponiveis || erroOcupacaoTermos ? [] : (datasDisponiveis ?? [])).map((d: any) => {
+    const horarios = (Array.isArray(d.horarios_liberados) ? d.horarios_liberados : [])
+      .filter((h: string) => d.data !== agoraAgenda.data || h > agoraAgenda.hora)
+      .filter((h: string) => !horariosOcupados.has(`${d.id}:${h}`))
+      .map((horario: string) => ({ id: d.id, horario, vagasRestantes: 1 }));
+    return {
+      id: d.id,
+      data: d.data,
+      vagasRestantes: Math.max(0, Math.min(horarios.length, Number(d.vagas_totais) - (ocupacao.get(d.id) ?? 0))),
+      horarios,
+    };
+  }).filter((d) => d.vagasRestantes > 0);
 
   const cirurgicaLiberada = Boolean(agendaCirurgicaLiberarEm) && !agendamentoCorrente?.data_cirurgia;
   let datasCirurgiaDisponiveis: Array<{ id: string; data: string; vagasRestantes: number }> = [];
@@ -243,6 +257,7 @@ export async function agendar(request: Request, env: Env): Promise<Response> {
     if (m.includes("DATA_INDISPONIVEL")) return json({ erro: "Essa data não está mais disponível." }, 409);
     if (m.includes("CLIENTE_JA_AGENDADA")) return json({ erro: "Você já tem uma data confirmada. Fale conosco para remarcar." }, 409);
     if (m.includes("VAGAS_ESGOTADAS")) return json({ erro: "As vagas dessa data acabaram de se esgotar." }, 409);
+    if (m.includes("HORARIO_NAO_LIBERADO") || m.includes("HORARIO_ESGOTADO") || m.includes("HORARIO_ENCERRADO")) return json({ erro: "Este horário não está mais disponível. Atualize a agenda e escolha outro." }, 409);
     console.error("Falha ao confirmar agendamento:", error);
     return json({ erro: "Não foi possível confirmar sua data. Tente novamente." }, 500);
   }
