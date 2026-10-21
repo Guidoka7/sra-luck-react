@@ -61,6 +61,7 @@ export type AgendaData = {
   /** Última assinatura cancelada por ausência ou falta de quitação; não é um agendamento ativo. */
   retornoTermos?: { motivo: "ausencia" | "sem_quitacao"; dataTermos: string | null } | null;
   /** Registro de ausência/pendência feito; somente Admin pode definir quem reagenda. */
+  erroDisponibilidadeTermos?: "horarios_nao_configurados" | "falha_consulta" | null;
   decisaoReagendamentoPendente?: boolean;
   /** Nova reserva de termos realizada diretamente pelo Admin. */
   reagendamentoAdmin?: boolean;
