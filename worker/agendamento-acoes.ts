@@ -1,5 +1,4 @@
 import { createServiceSupabaseClient, type Env } from "./supabase";
-import { agoraSaoPaulo } from "./surgery-release";
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { getCookie, verificarTokenAdmin, verificarTokenSessao } from "./session";
 
