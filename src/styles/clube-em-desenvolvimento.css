@@ -115,25 +115,66 @@ html.dark .client-app .sl-clube-aguarde {
   border-color: rgba(255, 233, 214, .14);
   animation: sl-clube-girar-inverso 55s linear infinite;
 }
+/* Marca oficial nas máscaras originais do app, em acabamento dourado/champanhe. */
 .client-app .sl-clube-aguarde__nucleo {
+  --marca-simbolo: linear-gradient(160deg, #ffecd0 0%, #e3ae72 100%);
+  --marca-assinatura: linear-gradient(165deg, #fff7e8 0%, #eed1aa 100%);
+  --marca-sombra: drop-shadow(0 2px 9px rgba(244, 197, 145, .22));
   position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
-  width: 127px;
-  height: 127px;
-  border: 1px solid rgba(254, 223, 186, .58);
-  border-radius: 50%;
+  flex: none;
+  width: 188px;
+  height: 116px;
+  padding: 0;
+  appearance: none;
+  border: 1px solid rgba(254, 223, 186, .63);
+  border-radius: 39px;
   background:
-    radial-gradient(circle at 35% 27%, rgba(255, 252, 232, .25), transparent 42%),
-    linear-gradient(152deg, rgba(243, 197, 151, .24), rgba(121, 46, 66, .21));
-  box-shadow: 0 0 0 10px rgba(245, 195, 155, .045), 0 16px 38px rgba(31, 5, 14, .22), inset 0 1px rgba(255,255,255,.26);
-  backdrop-filter: blur(8px);
+    radial-gradient(ellipse 90% 110% at 35% 15%, rgba(255, 252, 232, .28), transparent 65%),
+    linear-gradient(150deg, rgba(248, 208, 176, .19), rgba(121, 46, 66, .35));
+  box-shadow: 0 0 0 9px rgba(245, 195, 155, .048), 0 16px 38px rgba(31, 5, 14, .25), inset 0 1px rgba(255, 255, 255, .27);
+  color: #f6dfbc;
+  cursor: pointer;
+  touch-action: manipulation;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
-.client-app .sl-clube-aguarde__icone {
-  width: 52px;
-  height: 52px;
-  color: #f2d6ad;
-  filter: drop-shadow(0 3px 13px rgba(255, 214, 160, .3));
+.client-app .sl-clube-aguarde__nucleo::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(112deg, transparent 15%, rgba(255, 244, 221, .18) 48%, transparent 75%);
+  background-size: 240% 100%;
+  background-position: 100% 0;
+  opacity: 0;
+  transition: opacity .35s ease;
+}
+.client-app .sl-clube-aguarde__nucleo:hover::after,
+.client-app .sl-clube-aguarde__nucleo:focus-visible::after {
+  opacity: 1;
+  animation: sl-clube-marca-brilho 1.8s ease-in-out infinite;
+}
+.client-app .sl-clube-aguarde__nucleo:focus-visible {
+  outline: 2px solid #fff0cf;
+  outline-offset: 5px;
+}
+.client-app .sl-clube-aguarde__nucleo .sl-marca {
+  width: 164px;
+  margin: 0;
+  filter: var(--marca-sombra);
+}
+.client-app .sl-clube-aguarde__onda {
+  position: absolute;
+  inset: -2px;
+  z-index: -1;
+  border: 1.5px solid rgba(255, 222, 169, .94);
+  border-radius: inherit;
+  box-shadow: 0 0 28px rgba(255, 218, 167, .35);
+  pointer-events: none;
 }
 .client-app .sl-clube-aguarde__ponto {
   position: absolute;
@@ -217,6 +258,7 @@ html.dark .client-app .sl-clube-aguarde {
   font-size: 11px;
   text-align: center;
 }
+@keyframes sl-clube-marca-brilho { to { background-position: -100% 0; } }
 @keyframes sl-clube-girar { to { transform: rotate(332deg); } }
 @keyframes sl-clube-girar-inverso { to { transform: rotate(-336deg); } }
 @keyframes sl-clube-respirar { 0%, 100% { opacity: .73; transform: scale(.96); } 50% { opacity: 1; transform: scale(1.09); } }
@@ -231,5 +273,6 @@ html.dark .client-app .sl-clube-aguarde {
   .client-app .sl-clube-aguarde__luz,
   .client-app .sl-clube-aguarde__halo,
   .client-app .sl-clube-aguarde__orbita,
-  .client-app .sl-clube-aguarde__ponto { animation: none !important; }
+  .client-app .sl-clube-aguarde__ponto,
+  .client-app .sl-clube-aguarde__nucleo::after { animation: none !important; }
 }
