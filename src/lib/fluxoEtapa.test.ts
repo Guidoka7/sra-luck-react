@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { disponibilidadeFluxo, fluxoValido, obterFluxo, resolverProgressao, type FluxoContexto } from "./fluxoEtapa";
+import { disponibilidadeFluxo, fluxoValido, obterFluxo, resolverProgressao, FLUXOS_REAIS, PREVIAS_CLIENTE_FLUXO, type FluxoContexto } from "./fluxoEtapa";
 
 const base: FluxoContexto = {
   parcelasPagas: 2, parcelasNecessarias: 3,
@@ -56,5 +56,30 @@ describe("Subfluxos reais da jornada", () => {
     expect(resolverProgressao("data",t,{...dados,termosCriadosEm:"2026-10-24T12:00:00Z"})).toBe("termos_agendados");
     expect(resolverProgressao("termos_agendados",t,{...dados,assinaturaEm:"2026-10-24T12:00:00Z",quitacaoEm:"2026-10-24T12:00:00Z"})).toBe("prazo_cirurgia");
     expect(resolverProgressao("prazo_cirurgia",t,{...dados,liberacaoCirurgicaEm:"2026-10-28T12:00:00Z"})).toBe("agenda_cirurgia");
+  });
+  it("inclui uma prévia original para cada fluxo habilitável sem recados administrativos à cliente", () => {
+    expect(Object.keys(PREVIAS_CLIENTE_FLUXO).sort()).toEqual(FLUXOS_REAIS.map((f) => f.id).sort());
+    for (const fluxo of FLUXOS_REAIS) {
+      const previa = PREVIAS_CLIENTE_FLUXO[fluxo.id];
+      expect(previa.titulo.length).toBeGreaterThan(7);
+      expect(previa.texto.length).toBeGreaterThan(15);
+      expect(previa.elemento.length).toBeGreaterThan(12);
+      expect([previa.titulo,previa.texto,previa.elemento].join(" ")).not.toMatch(/etapa atualizada|direcionad[ao] pela equipe|movimenta[cç][aã]o/i);
+    }
+  });
+  it("preserva a etapa anterior até um novo fato real depois da intervenção", () => {
+    const inicio="2026-10-21T12:00:00Z";
+    const d = {
+      parcelasPagas:3,parcelasIniciais:3,parcelasNecessarias:3,
+      solicitacaoEm:"2026-10-10T12:00:00Z",revisaoStatus:"aprovada",revisaoAtualizadaEm:"2026-10-10T12:00:00Z",
+      custeioAtualizadoEm:"2026-10-10T12:00:00Z",custeioStatus:"aprovada",
+      termosCriadosEm:"2026-10-10T12:00:00Z",
+      assinaturaEm:"2026-10-10T13:00:00Z",quitacaoEm:"2026-10-10T13:30:00Z",
+      liberacaoCirurgicaEm:"2026-10-18T13:30:00Z",cirurgiaEscolhidaEm:"2026-10-19T13:00:00Z",
+      conclusaoEm:null,agendaTermosLiberada:true,
+    };
+    expect(resolverProgressao("percentual",inicio,d)).toBe("percentual");
+    expect(resolverProgressao("data",inicio,d)).toBe("data");
+    expect(resolverProgressao("percentual",inicio,{...d,parcelasPagas:4,parcelasNecessarias:4})).toBe("elegivel");
   });
 });
