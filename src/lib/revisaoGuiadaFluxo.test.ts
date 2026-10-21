@@ -19,7 +19,7 @@ describe("revisão guiada por fatos reais",()=>{
  });
  it("visibilidade e liberação são independentes, mesmo quando o Admin deseja exibir",()=>{
    expect(agendaDoFluxo("agenda_cirurgia",vazio)).toMatchObject({alvo:"cirurgia",liberada:false,podeMostrar:true});
-   expect(agendaDoFluxo("data",{...vazio,statusRevisaoFinanceira:"aprovada",custeioEscolhido:true})).toMatchObject({alvo:"termos",liberada:true});
+   expect(agendaDoFluxo("data",{...vazio,statusRevisaoFinanceira:"aprovada",custeioEscolhido:true,agendaTermosLiberada:true})).toMatchObject({alvo:"termos",liberada:true});
    expect(agendaDoFluxo("agenda_cirurgia",{...vazio,assinaturaConfirmada:true,quitacaoConfirmada:true,agendaCirurgicaLiberada:true})).toMatchObject({alvo:"cirurgia",liberada:true});
  });
  it("não considera saldo quitado com mero pagamento pendente",()=>{
