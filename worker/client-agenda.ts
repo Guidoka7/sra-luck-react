@@ -1,6 +1,7 @@
 import { regrasOperacionais } from "./regras-operacionais";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { carregarEtapaOperacional } from "./etapa-operacional";
+import { resolverProgressao, fluxoValido } from "../src/lib/fluxoEtapa";
 import { getCookie, verificarTokenSessao } from "./session";
 import { agoraSaoPaulo } from "./surgery-release";
 import { dataCivilValida } from "../src/lib/dataCivil";
@@ -31,26 +32,21 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
   if (!s) return json({ erro: "Sessão expirada." }, 401);
   const supabase = createServiceSupabaseClient(env);
   const { data: cliente } = await supabase.from("clientes")
-    .select("id,nome_completo,procedimento,valor_contrato,quantidade_parcelas,status_revisao_financeira,financeiro_confirmado_em,financeiro_saldo_restante,financeiro_taxa_cartao,financeiro_total_com_taxa,financeiro_formas_custeio,custeio_confirmado_em,status_financeiro,status_cirurgia,data_atingiu_percentual,liberacao_financeira_solicitada_em")
+    .select("id,nome_completo,procedimento,valor_contrato,quantidade_parcelas,status_revisao_financeira,financeiro_confirmado_em,financeiro_saldo_restante,financeiro_taxa_cartao,financeiro_total_com_taxa,financeiro_formas_custeio,custeio_confirmado_em,status_financeiro,status_cirurgia,data_atingiu_percentual,liberacao_financeira_solicitada_em,updated_at")
     .eq("id", s.clienteId)
     .single();
   if (!cliente) return json({ erro: "Cliente não encontrada." }, 404);
   // Apenas o identificador público da etapa; motivos e nomes dos administradores
   // permanecem restritos ao painel interno e ao histórico de auditoria.
   const direcaoInterna = await carregarEtapaOperacional(supabase, cliente.id);
-  const etapaOperacionalAtiva = direcaoInterna ? { etapa: direcaoInterna.etapa } : null;
 
   const { data: agendamentos } = await supabase.from("agendamentos")
-    .select("id,data_id,status,horario_termos,termos_assinados_em,comparecimento_status,comparecimento_em,quitacao_status,quitacao_em,previsao_cirurgia,previsao_cirurgia_confirmada_em,data_cirurgia,horario_cirurgia,valor_contrato,agenda_cirurgica_liberada_em,processo_concluido_em,created_at,datas(data)")
+    .select("id,data_id,status,horario_termos,termos_assinados_em,comparecimento_status,comparecimento_em,quitacao_status,quitacao_em,previsao_cirurgia,previsao_cirurgia_confirmada_em,data_cirurgia,horario_cirurgia,valor_contrato,agenda_cirurgica_liberada_em,cirurgia_escolhida_em,processo_concluido_em,created_at,datas(data)")
     .eq("cliente_id", cliente.id)
     .in("status", ["confirmado", "realizado"])
     .order("created_at", { ascending: false });
   let ativo: any = (agendamentos ?? []).find((a: any) => a.status === "confirmado") ?? null;
   const concluido = (agendamentos ?? []).find((a: any) => a.status === "realizado") ?? null;
-  // Se a conclusão foi formalizada depois do ajuste, ela prevalece.
-  const etapaOperacional = (agendamentos ?? []).some((a: any) => Boolean(a.processo_concluido_em))
-    ? null : etapaOperacionalAtiva;
-
   // A passagem do dia NÃO autoriza reagendamento: só uma ação explícita
   // do Admin ("Deixar a cliente escolher no app") publica o calendário.
   let retornoTermos: { motivo: "ausencia" | "sem_quitacao"; dataTermos: string | null } | null = null;
@@ -229,6 +225,38 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
     horarioCirurgia: a.horario_cirurgia ? String(a.horario_cirurgia).slice(0, 5) : null,
     status: a.status,
   } : null;
+
+  // A cliente só recebe o fluxo real selecionado, nunca a justificativa,
+  // o nome do administrador ou o aviso genérico de alteração.
+  // Eventos anteriores ao direcionamento não fazem etapas avançarem.
+  let etapaOperacional: { etapa: typeof direcaoInterna.etapa; fluxo: import("../src/lib/fluxoEtapa").FluxoReal } | null = null;
+  if (direcaoInterna && fluxoValido(direcaoInterna.fluxo) &&
+      !(agendamentos ?? []).some((a: any) => Boolean(a.processo_concluido_em))) {
+    let pagasAgora = 0;
+    if(direcaoInterna.fluxo==="percentual" || direcaoInterna.fluxo==="elegivel") {
+      const r = await supabase.from("boletos").select("status").eq("cliente_id",cliente.id);
+      pagasAgora = (r.data??[]).filter((b:any)=>b.status==="pago").length;
+    }
+    const a:any = ativo ?? concluido;
+    const fluxo=resolverProgressao(direcaoInterna.fluxo,direcaoInterna.em,{
+      parcelasPagas:pagasAgora,
+      parcelasIniciais:Number(direcaoInterna.marcoInicial??0),
+      parcelasNecessarias:0, // a progressão de elegibilidade também depende da RPC no aplicativo
+      solicitacaoEm:cliente.liberacao_financeira_solicitada_em,
+      revisaoStatus:cliente.status_revisao_financeira??null,
+      revisaoAtualizadaEm:cliente.updated_at??null,
+      custeioAtualizadoEm:solicitacao?.updated_at??null,
+      custeioStatus:solicitacao?.status??null,
+      termosCriadosEm:a?.created_at??null,
+      assinaturaEm:a?.comparecimento_em??a?.termos_assinados_em??null,
+      quitacaoEm:a?.quitacao_em??null,
+      liberacaoCirurgicaEm:a?.agenda_cirurgica_liberada_em??null,
+      cirurgiaEscolhidaEm:a?.cirurgia_escolhida_em??null,
+      conclusaoEm:a?.processo_concluido_em??null,
+      agendaTermosLiberada:Boolean(cliente.status_revisao_financeira==="aprovada" && solicitacao?.id),
+    });
+    if(fluxo) etapaOperacional={etapa:direcaoInterna.etapa,fluxo};
+  }
 
   return json({
     cliente: { id: cliente.id, nome: cliente.nome_completo, procedimento: cliente.procedimento },
