@@ -212,7 +212,10 @@ export function AgendaTab({
   const parcelasNecessarias = quantidadeParcelas ? Math.ceil((quantidadeParcelas * percentualContrato) / 100) : null;
   const hoje = hojeSaoPaulo();
   const estado = { agendamentoAtivo, agendamentoConcluido, podeAgendar, agendaLiberada, statusRevisaoFinanceira, custeioAprovado };
-  const aguardandoConfirmacoes = precisaReagendarTermos(agendamentoAtivo, hoje);
+  // A confirmação dos termos passa o registro para status "realizado"
+  // mesmo se a quitação ainda estiver pendente. Nesse caso também existe
+  // uma nova escolha de data; não se deve avançar para a agenda cirúrgica.
+  const aguardandoConfirmacoes = precisaReagendarTermos(agendamentoAtivo ?? agendamentoConcluido, hoje);
   const retornoPorPendencia = Boolean(!agendamentoAtivo && !agendamentoConcluido && snapshot?.retornoTermos
     && statusRevisaoFinanceira === "aprovada" && custeioAprovado);
   const precisaReagendar = aguardandoConfirmacoes || retornoPorPendencia;
@@ -317,7 +320,7 @@ export function AgendaTab({
   }
 
   if (precisaReagendar) {
-    const dataAnterior = agendamentoAtivo?.data ?? snapshot?.retornoTermos?.dataTermos ?? null;
+    const dataAnterior = agendamentoAtivo?.data ?? agendamentoConcluido?.data ?? snapshot?.retornoTermos?.dataTermos ?? null;
     cartao = (
       <CartaoEtapa
         tom="ambar"
@@ -326,7 +329,7 @@ export function AgendaTab({
         titulo="Reagendar assinatura dos termos"
         texto="A data da assinatura chegou e ainda não temos todas as confirmações necessárias dos termos e do pagamento do saldo restante. Escolha uma nova data no calendário abaixo. Se já realizou essas etapas, fale com a equipe para atualizar sua situação."
       >
-        {dataAnterior && <DataDestaque iso={dataAnterior} rotulo="Data anterior da assinatura" horario={agendamentoAtivo?.horario} />}
+        {dataAnterior && <DataDestaque iso={dataAnterior} rotulo="Data anterior da assinatura" horario={(agendamentoAtivo ?? agendamentoConcluido)?.horario} />}
         {ajuda}
       </CartaoEtapa>
     );
