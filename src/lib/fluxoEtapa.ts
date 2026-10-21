@@ -48,7 +48,7 @@ export function disponibilidadeFluxo(id: FluxoReal, x: FluxoContexto): string | 
     case "levantamento":
     case "levantamento_prazo5": return x.solicitacaoFinanceira && x.statusRevisaoFinanceira !== "aprovada" && x.statusRevisaoFinanceira !== "recusada" ? null : "É necessária uma solicitação de liberação em análise no financeiro.";
     case "ajuste": return x.statusRevisaoFinanceira === "recusada" ? null : "É necessário registrar a recusa ou ajuste real do levantamento.";
-    case "pagamento": return x.statusRevisaoFinanceira === "aprovada" ? null : "O levantamento precisa estar aprovado pelo financeiro.";
+    case "pagamento": return x.statusRevisaoFinanceira !== "aprovada" ? "O levantamento precisa estar aprovado pelo financeiro." : x.custeioEscolhido ? "A forma de pagamento já está registrada. O formulário original não permite uma segunda escolha sem revisão financeira." : null;
     case "custeio_analise": return !x.custeioEscolhido ? "A cliente precisa ter escolhido uma forma de pagamento no processo original." : x.custeioStatus === "aprovada" ? "A forma de pagamento já foi confirmada. Escolha a etapa seguinte disponível." : null;
     case "data": return x.statusRevisaoFinanceira === "aprovada" && x.custeioEscolhido && x.agendaTermosLiberada && !x.termosAtivos && !x.cirurgiaAgendada ? null : "A aprovação, a escolha do custeio e a liberação real da agenda de termos são necessárias; não pode haver compromisso ativo.";
     case "termos_agendados": return x.termosAtivos ? null : "É necessário agendamento real dos termos com data e horário.";
