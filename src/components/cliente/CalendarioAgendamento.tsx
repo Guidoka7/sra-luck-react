@@ -25,7 +25,6 @@ interface CalendarioAgendamentoProps {
   contexto?: "termos" | "cirurgia";
 }
 
-const HORARIOS_PADRAO = ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30"];
 const DIAS = ["D", "S", "T", "Q", "Q", "S", "S"];
 
 function parseDataLocal(iso: string): Date {
@@ -64,9 +63,11 @@ export function CalendarioAgendamento({ datas, onConfirmar, confirmando, bloquea
 
   const celulas = Array.from({ length: mesAtual.getDay() + getDaysInMonth(mesAtual) }, (_, index) => index < mesAtual.getDay() ? null : index - mesAtual.getDay() + 1);
   const entradaSelecionada = diaSelecionado ? porData.get(diaSelecionado) : null;
-  const horarios = entradaSelecionada?.horarios?.length
-    ? entradaSelecionada.horarios.filter((item) => (item.vagasRestantes ?? 1) > 0)
-    : HORARIOS_PADRAO.map((horario) => ({ id: entradaSelecionada?.id ?? horario, horario }));
+  // Nunca inventar horários no frontend. Só mostrar os slots publicados
+  // pelo Admin e enviados pelo backend com disponibilidade confirmada.
+  const horarios = (entradaSelecionada?.horarios ?? [])
+    .filter((item) => (item.vagasRestantes ?? 0) > 0)
+    .sort((a, b) => a.horario.localeCompare(b.horario));
   const slotSelecionado = horarios.find((item) => item.horario === horarioSelecionado) ?? null;
 
   function mudarMes(delta: 1 | -1) {
@@ -118,9 +119,22 @@ export function CalendarioAgendamento({ datas, onConfirmar, confirmando, bloquea
       {diaSelecionado && entradaSelecionada && (
         <div className="mt-3 border-t border-[#F0E6E3] pt-3">
           <div className="text-center text-[10px] font-light text-[#7A6B67]">{contexto === "cirurgia" ? "Escolha o horário da cirurgia" : "Escolha o horário da assinatura"}</div>
-          <div className="mt-[9px] grid grid-cols-3 gap-[6px]">
-            {horarios.map((item) => <button type="button" key={item.id} onClick={() => setHorarioSelecionado(item.horario)} className="rounded-[9px] border px-2 py-[8px] text-[9.5px] font-medium" style={item.horario === horarioSelecionado ? { background: "#6B1F2E", borderColor: "#6B1F2E", color: "#FFF" } : { background: "#FFF", borderColor: "#E9DAD6", color: "#6F5E5A" }}>{item.horario}</button>)}
-          </div>
+          {horarios.length === 0
+            ? <p className="mt-3 rounded-xl bg-[#FFF9EF] p-3 text-center text-[11px] text-[#8A6720]">Nenhum horário liberado para esta data. Escolha outro dia.</p>
+            : <div className="mt-[9px] grid grid-cols-3 gap-[7px]" role="group" aria-label="Horários disponíveis">
+                {horarios.map((item) => (
+                  <button
+                    type="button"
+                    key={`${item.id}-${item.horario}`}
+                    aria-pressed={item.horario === horarioSelecionado}
+                    onClick={() => setHorarioSelecionado(item.horario)}
+                    className="rounded-[11px] border px-2 py-[11px] text-[11px] font-semibold tabular-nums transition-colors"
+                    style={item.horario === horarioSelecionado
+                      ? { background: "#6B1F2E", borderColor: "#6B1F2E", color: "#FFF" }
+                      : { background: "#FFF", borderColor: "#E9DAD6", color: "#6F5E5A" }}
+                  >{item.horario}</button>
+                ))}
+              </div>}
           {horarioSelecionado && slotSelecionado && (
             <div className="mt-[11px] rounded-[12px] bg-[#F9F0EE] p-[11px] text-center">
               <div className="text-[10.2px] font-light text-[#7A6B67]">Você selecionou <b className="font-semibold text-[#7D2434]">{format(parseDataLocal(diaSelecionado), "d 'de' MMMM", { locale: ptBR })}</b> às <b className="font-semibold text-[#7D2434]">{horarioSelecionado}</b></div>
