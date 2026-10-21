@@ -10,6 +10,8 @@ import { AgendarCirurgiaModal, LiberacaoModal, QuitacaoModal, ResponsavelModal }
 import { TermsRescheduleModal } from "@/features/scheduling/TermsRescheduleModal";
 import { ConfirmModal } from "@/features/scheduling/V46Modal";
 import { RegistrarAtendimentoModal } from "@/features/scheduling/AtendimentoModals";
+import { EtapaOperacionalModal } from "@/features/scheduling/EtapaOperacionalModal";
+import { rotuloEtapaOperacional } from "@/lib/etapaOperacional";
 import { faseLiberacao } from "@/features/scheduling/jornada";
 import { estadoLiberacao } from "@/features/scheduling/v46Cards";
 import { formatarTaxa, formatarValor, normalizarFormas, validarLevantamento } from "@/features/scheduling/levantamento";
@@ -515,6 +517,16 @@ function DrawerConteudo(props: ClienteDrawerProps & {
     <section ref={contentRef} className={styles.content} id="client-drawer-content" role="region" aria-label={`Seção ${abaAtual[1]}`} tabIndex={0}>
       {aba === "process" && (c && cadastro && estagio && real
         ? <div className={`v46 ${styles.processWrap}`}>
+            <div style={{ display: "flex", alignItems: "center", gap: 9, justifyContent: "space-between", flexWrap: "wrap", margin: "0 0 11px", padding: "10px 12px", borderRadius: 11, border: "1px solid #E9D9DC", background: "#FFF9F9" }}>
+              <div>
+                <span style={{ display: "block", color: "#997C80", fontSize: 9, letterSpacing: ".08em", fontWeight: 800 }}>ETAPA DA JORNADA</span>
+                <strong style={{ color: "#7A2632", fontSize: 12 }}>{rotuloEtapaOperacional(real)}</strong>
+                {c.etapaOperacional && <small style={{ display: "block", color: "#93767E", fontSize: 10 }}>Direcionada manualmente · fatos do contrato preservados</small>}
+              </div>
+              <button className="secondary-btn" type="button" style={{ fontSize: 11, whiteSpace: "nowrap", minHeight: 37 }} onClick={() => setModal({ tipo: "etapaOperacional" })} disabled={Boolean(ocupado) || concluido}>
+                Alterar etapa
+              </button>
+            </div>
             <ProcessoTab c={c} cad={cad} cadastro={cadastro} real={real} estagio={estagio} concluido={concluido} hoje={hoje} ocupado={ocupado} form={form}
               eventos={eventos} executar={executar} abrirModal={setModal} irParaEstagio={(s) => { setEstagioSel(s); mudarAba("process"); }}
               registrarParcela={registrarParcela} temParcelaAberta={Boolean(proximoBoleto)} concluirLevantamento={concluirLevantamento}
@@ -539,6 +551,8 @@ function DrawerConteudo(props: ClienteDrawerProps & {
     {suspensao && <SuspensaoModal cad={cad} onClose={() => setSuspensao(false)} />}
 
     {c && <div className={`v46 ${styles.v46Layer}`}>
+      {modal?.tipo === "etapaOperacional" && central && <EtapaOperacionalModal cliente={c} etapaAtual={central.estagio}
+        onClose={() => setModal(null)} onDone={() => recarregar()} />}
       {modal?.tipo === "responsavel" && c.agendamentoId && <ResponsavelModal agendamentoId={c.agendamentoId} atual={c.termosResponsavel} sugestoes={sugestoesResponsavel} onClose={() => setModal(null)} onSalvo={recarregar} />}
       {modal?.tipo === "reagendar" && (c.agendamentoId || c.retornoTermos?.agendamentoId) && <TermsRescheduleModal agendamentoId={(c.agendamentoId || c.retornoTermos!.agendamentoId)} nome={c.nome} dataAtual={c.dataTermos ?? c.retornoTermos?.dataTermos ?? null} horarioAtual={c.horarioTermos} hoje={hoje} origemCancelada={!c.agendamentoId} onClose={() => setModal(null)} onDone={recarregar} />}
       {modal?.tipo === "quitacao" && c.agendamentoId && <QuitacaoModal c={c} saldo={c.custeioSaldo ?? cadastro?.financeiro_saldo_restante ?? null} onClose={() => setModal(null)} executar={executar} />}
