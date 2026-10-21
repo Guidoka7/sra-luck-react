@@ -63,7 +63,7 @@ export type AgendaData = {
   /** Última assinatura cancelada por ausência ou falta de quitação; não é um agendamento ativo. */
   retornoTermos?: { motivo: "ausencia" | "sem_quitacao"; dataTermos: string | null } | null;
   /** Direcionamento visual da jornada feito pela equipe, sem mutação financeira. */
-  etapaOperacional?: { etapa: EtapaOperacional; fluxo: FluxoReal } | null;
+  etapaOperacional?: { etapa: EtapaOperacional; fluxo: FluxoReal; exibicaoAgenda?: "auto" | "mostrar" | "ocultar" } | null;
   /** Registro de ausência/pendência feito; somente Admin pode definir quem reagenda. */
   erroDisponibilidadeTermos?: "horarios_nao_configurados" | "falha_consulta" | null;
   decisaoReagendamentoPendente?: boolean;
