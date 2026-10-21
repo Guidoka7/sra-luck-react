@@ -121,6 +121,20 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
     .eq("fechamento_manual", false)
     .gte("data", hoje)
     .order("data", { ascending: true });
+  // Jamais traduzir falta da coluna (migration pendente) para "sem vagas".
+  // Sem horários publicados não se deve permitir reserva em slot presumido.
+  const erroDisponibilidadeTermos: "horarios_nao_configurados" | "falha_consulta" | null =
+    erroDatasDisponiveis
+      ? (erroDatasDisponiveis.code === "42703" || /horarios_liberados/i.test(erroDatasDisponiveis.message ?? "")
+        ? "horarios_nao_configurados"
+        : "falha_consulta")
+      : null;
+  if (erroDisponibilidadeTermos) {
+    console.error("Agenda de termos indisponível para escolha; verificar a migração de horários.", {
+      codigo: erroDatasDisponiveis?.code,
+      tipo: erroDisponibilidadeTermos,
+    });
+  }
   const { data: agendamentosAtivos, error: erroOcupacaoTermos } = await supabase.from("agendamentos")
     .select("data_id,horario_termos").in("status", ["confirmado", "realizado"]);
   const ocupacao = new Map<string, number>();
@@ -224,6 +238,7 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
     },
     termosAguardandoNovaEscolha: Boolean(cliente.financeiro_confirmado_em) && !ativo,
     retornoTermos,
+    erroDisponibilidadeTermos,
     decisaoReagendamentoPendente,
     reagendamentoAdmin,
     financeiro: {
