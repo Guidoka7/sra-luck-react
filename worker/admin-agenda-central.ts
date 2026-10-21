@@ -1042,10 +1042,24 @@ async function registrarQuitacao(request: Request, env: Env, usuario: string) {
   if (!agendamentoId) return json({ erro: "Agendamento não informado." }, 400);
   if (typeof body.recebido !== "boolean") return json({ erro: "Informe explicitamente se a quitação foi recebida." }, 400);
   const recebido = body.recebido;
+  const referencia = typeof body.referencia === "string" ? body.referencia.trim() : "";
+  if (referencia && (referencia.length < 10 || referencia.length > 250))
+    return json({ erro: "A referência do comprovante precisa ter de 10 a 250 caracteres." }, 400);
   const db = createServiceSupabaseClient(env);
   const idempotencyKey = `central-v46:${agendamentoId}:${Date.now()}`;
   const { error } = await db.rpc("agenda_registrar_quitacao", { p_agendamento_id: agendamentoId, p_recebido: recebido, p_usuario: usuario, p_idempotency_key: idempotencyKey });
   if (error) return erroPadrao(error, ERROS_CIRURGIA);
+  if (referencia) {
+    const { error: auditoriaErro } = await db.from("logs_alteracoes").insert({
+      usuario, acao: "admin_referencia_comprovante_quitacao",
+      entidade: "agendamentos", entidade_id: agendamentoId,
+      detalhes: { referencia, recebido, origem: "assistente_jornada", registro_financeiro_rpc: true },
+    });
+    if (auditoriaErro) {
+      console.error("Quitação efetivada; referência complementar não gravada:", auditoriaErro);
+      return json({ ok: true, auditoriaReferenciaPendente: true, mensagem: "Quitação efetivada. A referência do comprovante precisa de revisão pela equipe." });
+    }
+  }
   return json({ ok: true });
 }
 
