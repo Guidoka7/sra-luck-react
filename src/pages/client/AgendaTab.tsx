@@ -214,9 +214,10 @@ export function AgendaTab({
     ? "A equipe está finalizando a configuração dos horários de assinatura. As datas cadastradas serão disponibilizadas aqui após essa atualização."
     : "Não foi possível consultar os horários neste momento. Tente novamente ou fale com nossa equipe.";
   const estado = { agendamentoAtivo, agendamentoConcluido, podeAgendar, agendaLiberada, statusRevisaoFinanceira, custeioAprovado };
-  // Prioridade para fatos reais: um agendamento/cirurgia existente não pode ser ocultado por uma direção manual anterior.
-  const haCompromissoReal = Boolean(agendamentoAtivo || agendamentoConcluido);
-  const fluxoManual = !haCompromissoReal && fluxoValido(snapshot?.etapaOperacional?.fluxo) ? snapshot!.etapaOperacional!.fluxo : null;
+  // O Admin pode voltar de cirurgia para parcelas sem cancelar a reserva:
+  // o direcionamento muda o passo mostrado, mas não altera fatos persistidos.
+  // O servidor valida os pré-requisitos do fluxo antes de autorizá-lo.
+  const fluxoManual = fluxoValido(snapshot?.etapaOperacional?.fluxo) ? snapshot!.etapaOperacional!.fluxo : null;
   const faseManual = fluxoManual ? etapaDoFluxo(fluxoManual) : null;
   const resumoFluxo = fluxoManual ? obterFluxo(fluxoManual) : null;
   // A data jamais dispara reagendamento sozinha. Somente uma ação administrativa
