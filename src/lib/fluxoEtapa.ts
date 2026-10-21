@@ -19,6 +19,28 @@ export const FLUXOS_REAIS = [
 ] as const;
 
 export type FluxoReal = (typeof FLUXOS_REAIS)[number]["id"];
+
+/**
+ * Prévia textual do próprio componente AgendaTab, para orientar a escolha
+ * administrativa sem falar de "alteração de etapa" à cliente.
+ * O texto dinâmico (parcelas, datas, prazo) é calculado na tela real.
+ */
+export const PREVIAS_CLIENTE_FLUXO = {
+  percentual: { titulo: "Continue com suas parcelas", texto: "Cada pagamento confirmado aproxima você da próxima etapa.", elemento: "Resumo de parcelas pagas e acesso ao Financeiro" },
+  elegivel: { titulo: "Você chegou lá! ✨", texto: "Você já confirmou as parcelas necessárias. Solicite a liberação financeira para iniciar o levantamento.", elemento: "Solicitação de liberação financeira existente" },
+  levantamento: { titulo: "Levantamento em andamento", texto: "Nossa equipe financeira está conferindo o seu contrato. Assim que terminar, você recebe um aviso.", elemento: "Agenda bloqueada até a conferência do financeiro" },
+  levantamento_prazo5: { titulo: "Conferência financeira em andamento", texto: "Nossa equipe está conferindo seu contrato. O prazo operacional para esta análise é de até 5 dias úteis.", elemento: "Prazo de análise de até 5 dias úteis e agenda bloqueada" },
+  ajuste: { titulo: "Precisamos de um ajuste", texto: "O levantamento financeiro encontrou um ponto a corrigir. Veja a orientação e, se precisar, fale com a equipe.", elemento: "Orientação do financeiro e atendimento da equipe" },
+  pagamento: { titulo: "Como vai quitar o saldo?", texto: "Seu levantamento foi aprovado! Escolha a forma de pagamento do saldo restante.", elemento: "Botão Escolher forma de pagamento" },
+  custeio_analise: { titulo: "Confirmando seu pagamento", texto: "Recebemos a forma de pagamento escolhida. Assim que o financeiro confirmar, as datas serão liberadas.", elemento: "Acompanhamento da análise, sem liberar calendário antes da aprovação" },
+  data: { titulo: "Escolha sua data", texto: "Toque em um dia disponível no calendário e escolha o horário da assinatura dos termos.", elemento: "Calendário original de datas e horários liberados pelo Admin" },
+  termos_agendados: { titulo: "Seu horário está reservado", texto: "Na data agendada será realizada a assinatura dos termos e a quitação do saldo restante.", elemento: "Data, horário e saldo real da assinatura registrada" },
+  prazo_cirurgia: { titulo: "Agenda cirúrgica em liberação", texto: "Com os termos assinados e a quitação confirmada, a agenda cirúrgica segue o prazo operacional.", elemento: "Prazo real de liberação da agenda cirúrgica" },
+  agenda_cirurgia: { titulo: "Escolha a data da cirurgia", texto: "Sua agenda cirúrgica está liberada. Escolha um dia disponível no calendário.", elemento: "Calendário cirúrgico original, com disponibilidade e limite de crédito" },
+  agenda_cirurgia_surgery: { titulo: "Escolha a data da cirurgia", texto: "Sua agenda cirúrgica está liberada. Escolha um dia disponível no calendário.", elemento: "Calendário cirúrgico original, com disponibilidade e limite de crédito" },
+  cirurgia: { titulo: "Tudo confirmado 💕", texto: "Sua data cirúrgica está registrada. Acompanhe os preparativos para o grande dia.", elemento: "Data cirúrgica confirmada e preparativos existentes" },
+} as const satisfies Record<FluxoReal, { titulo: string; texto: string; elemento: string }>;
+
 export type FluxoContexto = {
   parcelasPagas: number;
   parcelasNecessarias: number;
