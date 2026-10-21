@@ -552,6 +552,7 @@ function DrawerConteudo(props: ClienteDrawerProps & {
 
     {c && <div className={`v46 ${styles.v46Layer}`}>
       {modal?.tipo === "etapaOperacional" && central && <EtapaOperacionalModal cliente={c} etapaAtual={central.estagio}
+        painelParcelas={<div className={styles.root}><FinanceiroPanel cad={cad} modo="parcelas" /></div>}
         onClose={() => setModal(null)} onDone={() => recarregar()} />}
       {modal?.tipo === "responsavel" && c.agendamentoId && <ResponsavelModal agendamentoId={c.agendamentoId} atual={c.termosResponsavel} sugestoes={sugestoesResponsavel} onClose={() => setModal(null)} onSalvo={recarregar} />}
       {modal?.tipo === "reagendar" && (c.agendamentoId || c.retornoTermos?.agendamentoId) && <TermsRescheduleModal agendamentoId={(c.agendamentoId || c.retornoTermos!.agendamentoId)} nome={c.nome} dataAtual={c.dataTermos ?? c.retornoTermos?.dataTermos ?? null} horarioAtual={c.horarioTermos} hoje={hoje} origemCancelada={!c.agendamentoId} onClose={() => setModal(null)} onDone={recarregar} />}
