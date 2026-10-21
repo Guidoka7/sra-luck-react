@@ -42,6 +42,28 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
     .order("created_at", { ascending: false });
   let ativo: any = (agendamentos ?? []).find((a: any) => a.status === "confirmado") ?? null;
   const concluido = (agendamentos ?? []).find((a: any) => a.status === "realizado") ?? null;
+
+  // Após ausência/quitação recusada, o admin cancela a reserva e libera a
+  // próxima escolha. Preservamos o motivo da última reserva cancelada para o
+  // aviso de reagendamento, em vez de confundi-la com um primeiro agendamento.
+  let retornoTermos: { motivo: "ausencia" | "sem_quitacao"; dataTermos: string | null } | null = null;
+  if (!ativo && !concluido && cliente.status_revisao_financeira === "aprovada") {
+    const { data: cancelado, error: erroRetorno } = await supabase.from("agendamentos")
+      .select("id,comparecimento_status,quitacao_status,datas(data)")
+      .eq("cliente_id", cliente.id)
+      .eq("status", "cancelado")
+      .or("comparecimento_status.eq.nao_compareceu,quitacao_status.eq.nao_realizada")
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (!erroRetorno && cancelado) {
+      const antigo = cancelado as any;
+      retornoTermos = {
+        motivo: antigo.comparecimento_status === "nao_compareceu" ? "ausencia" : "sem_quitacao",
+        dataTermos: antigo.datas?.data ?? null,
+      };
+    }
+  }
   // A liberação automática após os 5 dias úteis é processada pelo cron do
   // banco (migration_065). Este GET é estritamente somente leitura.
   const agendamentoCorrente: any = ativo ?? concluido ?? null;
@@ -165,6 +187,7 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
       liberacaoFinanceiraSolicitadaEm: cliente.liberacao_financeira_solicitada_em ?? null,
     },
     termosAguardandoNovaEscolha: Boolean(cliente.financeiro_confirmado_em) && !ativo,
+    retornoTermos,
     financeiro: {
       statusRevisao: cliente.status_revisao_financeira ?? null,
       saldoRestante: cliente.financeiro_saldo_restante ?? null,
