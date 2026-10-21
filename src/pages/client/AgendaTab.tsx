@@ -10,6 +10,7 @@ import { EscolherFormaPagamento } from "@/components/cliente/EscolherFormaPagame
 import { AvisoRevisaoFinanceira } from "@/components/cliente/AvisoRevisaoFinanceira";
 import { etapaAgenda, passoDaTrilha, prazoLiberacaoDiasUteis, statusAgenda, termosJaAssinados, TRILHA_AGENDA, type EtapaAgenda } from "@/components/cliente/agenda/agendaEtapa";
 import { hojeSaoPaulo } from "@/lib/dataCivil";
+import { rotuloEtapaOperacional } from "@/lib/etapaOperacional";
 import type { AgendaData, FormaCusteio, StatusRevisaoFinanceira } from "@/lib/clienteAgenda";
 import { percentualNecessario } from "@/lib/utils";
 
@@ -213,6 +214,13 @@ export function AgendaTab({
     ? "A equipe está finalizando a configuração dos horários de assinatura. As datas cadastradas serão disponibilizadas aqui após essa atualização."
     : "Não foi possível consultar os horários neste momento. Tente novamente ou fale com nossa equipe.";
   const estado = { agendamentoAtivo, agendamentoConcluido, podeAgendar, agendaLiberada, statusRevisaoFinanceira, custeioAprovado };
+  const etapaDirecionada = snapshot?.etapaOperacional?.etapa ?? null;
+  const rotuloEtapaDirecionada = etapaDirecionada ? rotuloEtapaOperacional(etapaDirecionada) : null;
+  const passoDirecionado = etapaDirecionada === "preEligibility" ? 0
+    : etapaDirecionada === "financialReview" ? 1
+    : etapaDirecionada === "termsConfirmed" ? 3
+    : etapaDirecionada === "financialRelease" ? 4
+    : etapaDirecionada === "surgeryConfirmed" ? 4 : null;
   // A data jamais dispara reagendamento sozinha. Somente uma ação administrativa
   // expressa ("Deixar a cliente escolher no app") desbloqueia o calendário.
   const precisaReagendar = Boolean(!agendamentoAtivo && !agendamentoConcluido && snapshot?.retornoTermos);
@@ -220,7 +228,9 @@ export function AgendaTab({
   const reagendadoPeloAdmin = Boolean(agendamentoAtivo && snapshot?.reagendamentoAdmin);
   const aguardandoQuitacao = Boolean(!agendamentoAtivo && agendamentoConcluido && !agendamentoConcluido.dataCirurgia
     && agendamentoConcluido.quitacaoStatus != null && agendamentoConcluido.quitacaoStatus !== "paga");
-  const status = precisaReagendar
+  const status = etapaDirecionada
+    ? { label: "Etapa atualizada", bg: "#FFF7E8", color: "#8A6720", border: "#E9D7AD" }
+    : precisaReagendar
     ? { label: "Reagendamento liberado", bg: "#FFF7E8", color: "#8A6720", border: "#E9D7AD" }
     : aguardandoDecisaoAdmin || aguardandoQuitacao
       ? { label: "Aguardando a equipe", bg: "#FFF7E8", color: "#8A6720", border: "#E9D7AD" }
@@ -233,7 +243,8 @@ export function AgendaTab({
   const agendamentoAtual = agendamentoAtivo ?? agendamentoConcluido;
   const termosAssinados = !precisaReagendar && termosJaAssinados(agendamentoAtivo, agendamentoConcluido);
   const cirurgiaConfirmada = Boolean(agendamentoAtual?.dataCirurgia);
-  const tituloAgenda = cirurgiaConfirmada
+  const tituloAgenda = etapaDirecionada ? rotuloEtapaDirecionada!
+    : cirurgiaConfirmada
     ? "Seu grande dia já tem data!"
     : precisaReagendar
       ? "Reagendar assinatura dos termos"
@@ -247,7 +258,9 @@ export function AgendaTab({
           ? "Assinatura dos termos agendada"
           : "Seu próximo grande passo";
 
-  const copyAgenda = cirurgiaConfirmada
+  const copyAgenda = etapaDirecionada
+    ? "Nossa equipe atualizou a etapa de acompanhamento do seu processo. Seus pagamentos e agendamentos já confirmados permanecem registrados."
+    : cirurgiaConfirmada
     ? "Sua cirurgia está confirmada. Mais uma conquista no caminho para realizar o seu sonho."
     : precisaReagendar
       ? "A equipe liberou o reagendamento para você. Escolha abaixo a nova data e o horário."
@@ -364,6 +377,20 @@ export function AgendaTab({
       titulo="Estamos verificando o seu agendamento"
       texto="Nossa equipe está definindo o próximo passo da assinatura. Assim que houver uma orientação, as informações serão atualizadas aqui.">{ajuda}</CartaoEtapa>;
   }
+  // Direcionamento é uma orientação operacional, nunca uma confirmação de
+  // pagamento, assinatura ou cirurgia. Não esconder registros já existentes.
+  if (etapaDirecionada) {
+    cartao = (
+      <CartaoEtapa tom="ambar" etapa="levantamento"
+        rotulo="Agora · Etapa atualizada pela equipe"
+        titulo={rotuloEtapaDirecionada!}
+        texto="Sua equipe direcionou o acompanhamento para esta etapa. A alteração não cancela compromissos, não desfaz pagamentos e não confirma etapas pendentes. Confira com a equipe os próximos passos.">
+        {etapaDirecionada === "preEligibility" && onIrFinanceiro &&
+          <BotaoEtapa onClick={onIrFinanceiro}>Ver minhas parcelas</BotaoEtapa>}
+        {ajuda}
+      </CartaoEtapa>
+    );
+  }
 
   // Reagendamento exibe sempre a orientação acima da mesma agenda de termos.
   // Apenas dias FUTUROS com vagas são oferecidos; as regras financeiras e
@@ -371,7 +398,16 @@ export function AgendaTab({
   const datasReagendamento = datasDisponiveis.filter((d) => d.data > hoje && d.vagasRestantes > 0);
 
   // ── Agenda fixa da aba: o mesmo fluxo real, conforme a etapa ──
-  const agenda = aguardandoDecisaoAdmin || aguardandoQuitacao ? null : precisaReagendar ? (
+  const agenda = etapaDirecionada ? (
+    <Card className="rounded-[18px] border border-[#EBDAB2] bg-[#FFFCF7] p-[14px]">
+      <p className="p-4 text-[11px] leading-relaxed text-[#8A6720]">
+        O acompanhamento foi direcionado pela equipe. Novos agendamentos e confirmações dependem das condições reais do seu contrato.
+        {agendamentoAtivo?.data ? ` A assinatura anteriormente registrada permanece para ${brDate(agendamentoAtivo.data)}.` : ""}
+        {agendamentoAtual?.dataCirurgia ? ` A data cirúrgica registrada é ${brDate(agendamentoAtual.dataCirurgia)}.` : ""}
+      </p>
+      {ajuda}
+    </Card>
+  ) : aguardandoDecisaoAdmin || aguardandoQuitacao ? null : precisaReagendar ? (
     <Card className="rounded-[18px] border border-[#EBDAB2] bg-[#FFFCF7] p-[14px] shadow-[0_10px_26px_rgba(138,103,32,.08)]">
       {falhaDisponibilidade ? (
         <p role="status" className="p-5 text-center text-[11px] leading-[1.6] text-[#8A6720]">
@@ -442,7 +478,7 @@ export function AgendaTab({
         <p>{copyAgenda}</p>
       </div>
 
-      <TrilhaAgenda passo={passoDaTrilha(etapa)} />
+      <TrilhaAgenda passo={passoDirecionado ?? passoDaTrilha(etapa)} />
       {cartao}
 
       <div className="px-5 pt-5">
