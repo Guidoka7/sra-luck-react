@@ -36,6 +36,12 @@ end $$;
 create or replace function public.agenda_termos_proteger_horarios_publicados()
 returns trigger language plpgsql security definer set search_path=public as $$
 begin
+  if new.vagas_totais < (
+    select count(*) from public.agendamentos a
+    where a.data_id = new.id and a.status in ('confirmado','realizado')
+  ) then
+    raise exception using errcode='P0001', message='CAPACIDADE_INFERIOR_RESERVAS';
+  end if;
   if new.horarios_liberados is distinct from old.horarios_liberados and exists (
     select 1 from public.agendamentos a
     where a.data_id = new.id
@@ -51,7 +57,7 @@ $$;
 
 drop trigger if exists trg_datas_horarios_termos_protegidos on public.datas;
 create trigger trg_datas_horarios_termos_protegidos
-before update of horarios_liberados on public.datas
+before update of horarios_liberados, vagas_totais on public.datas
 for each row execute function public.agenda_termos_proteger_horarios_publicados();
 
 -- Toda reserva, independentemente de vir do app, do Admin, de remarcacao
