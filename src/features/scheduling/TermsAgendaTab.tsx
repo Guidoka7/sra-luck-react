@@ -37,6 +37,7 @@ export function TermsAgendaTab({ hoje, data, onData, sugestoesResponsavel, recar
     ? dados.calendario.find((item) => item.data === data) : undefined;
   const ocupados = diaConfigurado?.horariosOcupados ?? {};
   const liberadosOriginais = diaConfigurado?.horariosLiberados ?? HORARIOS_TERMOS;
+  const configuracaoPendente = Boolean(dados?.configuracaoHorariosPendente);
 
   useEffect(() => {
     setHorariosSelecionados(diaConfigurado ? [...liberadosOriginais] : [...HORARIOS_TERMOS]);
@@ -46,6 +47,10 @@ export function TermsAgendaTab({ hoje, data, onData, sugestoesResponsavel, recar
   async function acaoDia(acao: "liberar" | "bloquear", horarios = horariosSelecionados, msg?: string) {
     if (data < hoje) { toast.warning("Esta data já passou e está disponível somente para consulta."); return false; }
     if (ocupado) return false;
+    if (configuracaoPendente) {
+      toast.error("O banco ainda precisa da migração de horários. Não é possível liberar ou alterar vagas por enquanto.");
+      return false;
+    }
     if (acao === "liberar" && !horarios.length) {
       toast.warning("Libere pelo menos um horário entre 09:00 e 12:30.");
       return false;
@@ -84,7 +89,12 @@ export function TermsAgendaTab({ hoje, data, onData, sugestoesResponsavel, recar
       ? anteriores.filter((h) => h !== hora)
       : [...anteriores, hora].sort());
   }
-  const editorHorarios = data < hoje ? null : (
+  const editorHorarios = configuracaoPendente
+    ? <div className="mx-4 my-4 rounded-2xl border border-[#E9D7AD] bg-[#FFF9ED] p-4" role="alert">
+        <h3 className="text-[13px] font-bold text-[#8A6720]">Configuração de horários pendente</h3>
+        <p className="mt-1 text-[11px] leading-relaxed text-[#8A6720]">As datas cadastradas aparecem para consulta, mas a liberação dos horários está desativada até a atualização do banco. A equipe técnica precisa aplicar a migração de horários da Agenda de Termos.</p>
+      </div>
+    : data < hoje ? null : (
     <div className="mx-4 my-4 rounded-2xl border border-[#eadbd7] bg-[#fffaf8] p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -130,6 +140,9 @@ export function TermsAgendaTab({ hoje, data, onData, sugestoesResponsavel, recar
   };
 
   return <div className="ag-agenda terms-agenda">
+    {configuracaoPendente && <div className="callout danger" role="alert">
+      A Agenda de Termos está em modo de consulta: o banco ainda não possui a configuração de horários por data. As datas cadastradas estão preservadas, mas novos agendamentos devem permanecer bloqueados até a migração ser validada.
+    </div>}
     <div className="ag-resumo" aria-label="Resumo da Agenda de Termos">
       <div className="ag-resumo-item"><span>Assinaturas no mês</span><b>{doMes.length}</b></div>
       <div className="ag-resumo-item"><span>Datas abertas no app</span><b>{abertas}</b><small>{bloqueadas} fechadas</small></div>
@@ -142,7 +155,7 @@ export function TermsAgendaTab({ hoje, data, onData, sugestoesResponsavel, recar
       <div className="ag-panel ag-cal-panel">
         <AgendaCalendar selecionado={data} hoje={hoje} calendario={calendario} onSelecionar={onData} onMudarMes={(d) => onData(somarMeses(data, d))} />
       </div>
-      <DayPanel tipo="terms" data={data} hoje={hoje} dia={dia} ocupado={ocupado || !calendario}
+      <DayPanel tipo="terms" data={data} hoje={hoje} dia={dia} ocupado={ocupado || !calendario || configuracaoPendente}
         onAbrir={() => void acaoDia("liberar", horariosSelecionados)}
         onBloquear={() => { const n = statusDoDia(dia).usadas; if (n > 0) setConfirmarBloqueio(n); else void acaoDia("bloquear"); }}
         onCapacidade={() => {}}
