@@ -571,6 +571,7 @@ async function direcionarEtapaCliente(request: Request, env: Env, usuario: strin
   const motivo = typeof body.motivo === "string" ? body.motivo.trim() : "";
   const etapa = body.etapa;
   const fluxo = body.fluxo;
+  const exibicaoAgenda = body.exibicaoAgenda === "mostrar" || body.exibicaoAgenda === "ocultar" ? body.exibicaoAgenda : "auto";
   if (!/^[0-9a-fA-F-]{36}$/.test(clienteId)) return json({ erro: "Cliente inválida." }, 400);
   if (operacao !== "direcionar" && operacao !== "restaurar") return json({ erro: "Escolha uma operação válida." }, 400);
   if (operacao === "direcionar" && (!etapaOperacionalValida(etapa) || !fluxoValido(fluxo) || obterFluxo(fluxo).etapa !== etapa)) return json({ erro: "Selecione uma etapa e um fluxo real correspondente." }, 400);
@@ -610,7 +611,7 @@ async function direcionarEtapaCliente(request: Request, env: Env, usuario: strin
   const esperado = body.registroAnteriorId;
   if (esperado !== undefined && esperado !== (atual?.registroId ?? null))
     return json({ erro: "A etapa foi alterada por outra pessoa. Atualize o cadastro antes de confirmar." }, 409);
-  if (operacao === "direcionar" && atual?.etapa === etapa && atual?.fluxo === fluxo)
+  if (operacao === "direcionar" && atual?.etapa === etapa && atual?.fluxo === fluxo && (atual.exibicaoAgenda ?? "auto") === exibicaoAgenda)
     return json({ erro: "Esta já é a etapa e o fluxo definidos para a cliente." }, 409);
   if (operacao === "restaurar" && !atual)
     return json({ erro: "A cliente já segue a etapa calculada automaticamente." }, 409);
@@ -618,6 +619,7 @@ async function direcionarEtapaCliente(request: Request, env: Env, usuario: strin
   const { data: registro, error: erroRegistro } = await registrarEtapaOperacional(db, clienteId, usuario, {
     operacao, etapa: operacao === "direcionar" ? String(etapa) : null,
     fluxo:operacao === "direcionar" && fluxoValido(fluxo) ? fluxo : null,
+    exibicaoAgenda:operacao === "restaurar" ? "auto" : exibicaoAgenda,
     marcoInicial:operacao === "direcionar" && fluxoValido(fluxo) ? proximoMarcoDoFluxo(fluxo,dadosFluxo.marcos) : null,
     anterior: atual?.etapa ?? etapaCalculada, etapaCalculada, motivo,
   });
