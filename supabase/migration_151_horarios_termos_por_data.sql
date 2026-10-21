@@ -8,6 +8,29 @@ alter table public.datas
   add column if not exists horarios_liberados text[] not null
   default array['09:00','09:30','10:00','10:30','11:00','11:30','12:00','12:30']::text[];
 
+-- Há datas legadas com capacidade superior às oito janelas válidas.
+-- Ajuste conservador somente de datas futuras disponíveis. Se existir
+-- qualquer dia com mais de oito reservas, abortar toda a migration para
+-- revisão individual, sem apagar/cancelar nada.
+do $qa_capacidade$
+begin
+  if exists (
+    select 1 from public.datas d
+    where d.data >= (timezone('America/Sao_Paulo', now()))::date
+      and d.status = 'disponivel' and d.vagas_totais > 8
+      and (select count(*) from public.agendamentos a
+           where a.data_id = d.id and a.status in ('confirmado','realizado')) > 8
+  ) then
+    raise exception 'DATA_COM_MAIS_DE_OITO_RESERVAS: revisar antes da migracao';
+  end if;
+  update public.datas d
+  set vagas_totais = 8
+  where d.data >= (timezone('America/Sao_Paulo', now()))::date
+    and d.status = 'disponivel'
+    and d.vagas_totais > 8;
+end;
+$qa_capacidade$;
+
 comment on column public.datas.horarios_liberados is
   'Horarios de assinatura explicitamente publicados no Admin para esta data; capacidade maxima de uma reserva por horario.';
 
