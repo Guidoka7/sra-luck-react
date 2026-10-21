@@ -6,6 +6,8 @@ import { agoraSaoPaulo } from "./surgery-release";
 import { ADMIN_COOKIE_NAME, getCookie, verificarTokenAdmin } from "./session";
 import { percentualElegibilidade, requiredPaid } from "./agenda-elegibilidade";
 import { getAppAccessRequirements } from "./app-access";
+import { carregarEtapaOperacional, carregarEtapasOperacionais, registrarEtapaOperacional } from "./etapa-operacional";
+import { etapaOperacionalValida } from "../src/lib/etapaOperacional";
 
 /**
  * V46 — Central de acompanhamento. Construído em cima da "Agenda
@@ -207,9 +209,10 @@ async function visaoGeral(env: Env) {
   ]);
   if (erroAgendamentos) return json({ erro: publicError(erroAgendamentos) }, 500);
   // Leituras de apoio (somente exibição): falha aqui não derruba as filas.
-  const [retornos, disponibilidade] = await Promise.all([
+  const [retornos, disponibilidade, etapasOperacionais] = await Promise.all([
     carregarRetornos(db, safeIds).catch(() => new Map<string, RetornoTermos>()),
     carregarDisponibilidade(db, hoje).catch(() => null),
+    carregarEtapasOperacionais(db, safeIds),
   ]);
   const solicitacaoPorCliente = new Map<string, any>();
   for (const sl of solicitacoes ?? []) if (!solicitacaoPorCliente.has(sl.cliente_id)) solicitacaoPorCliente.set(sl.cliente_id, sl);
@@ -254,11 +257,16 @@ async function visaoGeral(env: Env) {
       dataTermos,
       liberacaoFinanceiraSolicitadaEm: cliente.liberacao_financeira_solicitada_em,
     }, hoje);
-    if (etapa === "concluido") continue; // processo concluído sai das filas operacionais.
-    const estagio: keyof typeof filas = etapa;
+    // Direcionamento modifica apenas a fila operacional, sem reabrir
+    // contrato concluído nem apagar fatos financeiros/cirúrgicos.
+    if (etapa === "concluido") continue;
+    const direcionamento = etapasOperacionais.get(cliente.id) ?? null;
+    const estagio: keyof typeof filas = direcionamento?.etapa ?? etapa;
 
     const cartao = {
       id: cliente.id,
+      etapaOperacional: direcionamento,
+      etapaCalculada: etapa,
       nome: cliente.nome_completo,
       cpf: cliente.cpf,
       procedimento: cliente.procedimento,
@@ -399,17 +407,22 @@ async function clienteCentral(env: Env, clienteId: string) {
     procedure: cliente.procedimento,
   }, undefined, opcoesAcessoApp());
 
-  const estagio = etapaCentral({
+  const etapaCalculada = etapaCentral({
     processoConcluidoEm: agendamento?.processo_concluido_em,
     dataCirurgia: agendamento?.data_cirurgia,
     dataTermos,
     liberacaoFinanceiraSolicitadaEm: cliente.liberacao_financeira_solicitada_em,
   }, agoraSaoPaulo().data);
+  const etapaOperacional = await carregarEtapaOperacional(db, clienteId);
+  const estagio = etapaCalculada === "concluido" ? "concluido" : etapaOperacional?.etapa ?? etapaCalculada;
 
   return json({
     estagio,
+    etapaCalculada,
     cartao: {
       id: cliente.id,
+      etapaOperacional,
+      etapaCalculada,
       nome: cliente.nome_completo,
       cpf: cliente.cpf,
       procedimento: cliente.procedimento,
@@ -434,6 +447,63 @@ async function clienteCentral(env: Env, clienteId: string) {
       ...camposLeitura(cliente, agendamento, proximaParcela, solicitacao ?? null, total),
     },
   });
+}
+
+// ----------------------------------------------------------------------------
+// Ajuste administrativo de etapa: operação explícita, auditável e reversível.
+// Não altera dados contratuais nem confirma marcos do processo.
+// ----------------------------------------------------------------------------
+async function direcionarEtapaCliente(request: Request, env: Env, usuario: string) {
+  const body = await parseBody(request);
+  const clienteId = typeof body.clienteId === "string" ? body.clienteId : "";
+  const operacao = body.operacao;
+  const motivo = typeof body.motivo === "string" ? body.motivo.trim() : "";
+  const etapa = body.etapa;
+  if (!/^[0-9a-fA-F-]{36}$/.test(clienteId)) return json({ erro: "Cliente inválida." }, 400);
+  if (operacao !== "direcionar" && operacao !== "restaurar") return json({ erro: "Escolha uma operação válida." }, 400);
+  if (operacao === "direcionar" && !etapaOperacionalValida(etapa)) return json({ erro: "Escolha uma etapa válida." }, 400);
+  if (motivo.length < 15 || motivo.length > 500) return json({ erro: "Descreva o motivo da alteração (15 a 500 caracteres)." }, 400);
+
+  const db = createServiceSupabaseClient(env);
+  const { data: cliente, error: errCliente } = await db.from("clientes")
+    .select("id,ativo,liberacao_financeira_solicitada_em")
+    .eq("id", clienteId).maybeSingle();
+  if (errCliente) return json({ erro: "Não foi possível consultar a cliente." }, 503);
+  if (!cliente) return json({ erro: "Cliente não encontrada." }, 404);
+  const { data: agendamentos, error: errAgenda } = await db.from("agendamentos")
+    .select("id,created_at,processo_concluido_em,data_cirurgia,datas(data)")
+    .eq("cliente_id", clienteId).in("status", ["confirmado","realizado"])
+    .order("created_at", { ascending: false }).limit(1);
+  if (errAgenda) return json({ erro: "Não foi possível consultar o processo." }, 503);
+  const ag = agendamentos?.[0];
+  const etapaCalculada = etapaCentral({
+    processoConcluidoEm: ag?.processo_concluido_em,
+    dataCirurgia: ag?.data_cirurgia,
+    dataTermos: one(ag?.datas)?.data,
+    liberacaoFinanceiraSolicitadaEm: cliente.liberacao_financeira_solicitada_em,
+  }, agoraSaoPaulo().data);
+  if (etapaCalculada === "concluido") return json({
+    erro: "O processo já foi concluído. Para reabrir o contrato é necessária uma tratativa específica, não apenas mudar a etapa."
+  }, 409);
+
+  const atual = await carregarEtapaOperacional(db, clienteId);
+  const esperado = body.registroAnteriorId;
+  if (esperado !== undefined && esperado !== (atual?.registroId ?? null))
+    return json({ erro: "A etapa foi alterada por outra pessoa. Atualize o cadastro antes de confirmar." }, 409);
+  if (operacao === "direcionar" && atual?.etapa === etapa)
+    return json({ erro: "Esta já é a etapa direcionada para a cliente." }, 409);
+  if (operacao === "restaurar" && !atual)
+    return json({ erro: "A cliente já segue a etapa calculada automaticamente." }, 409);
+
+  const { data: registro, error: erroRegistro } = await registrarEtapaOperacional(db, clienteId, usuario, {
+    operacao, etapa: operacao === "direcionar" ? String(etapa) : null,
+    anterior: atual?.etapa ?? etapaCalculada, etapaCalculada, motivo,
+  });
+  if (erroRegistro || !registro) {
+    console.error("Falha no registro do direcionamento operacional:", erroRegistro);
+    return json({ erro: "Não foi possível registrar a alteração. Nenhuma etapa foi modificada." }, 503);
+  }
+  return json({ ok: true, etapa: operacao === "direcionar" ? etapa : etapaCalculada, registroId: registro.id });
 }
 
 // ----------------------------------------------------------------------------
@@ -838,6 +908,14 @@ export async function adminAgendaCentral(request: Request, env: Env): Promise<Re
   }
   const usuario = `admin:${sessao.adminId}`;
 
+  if (path === "/api/admin/central/etapa-operacional" && request.method === "POST") {
+    const colaborador = await buscarColaboradorAdminAtivo(sessao.adminId, env).catch(() => null);
+    if (!colaborador || !temPermissaoAdmin(colaborador, PERMISSOES_ADMIN.CLIENTES_EDITAR)
+      || !temPermissaoAdmin(colaborador, PERMISSOES_ADMIN.AGENDA_GERENCIAR)) {
+      return json({ erro: "Apenas administradores autorizados a editar clientes e gerenciar a agenda podem direcionar etapas." }, 403);
+    }
+    return direcionarEtapaCliente(request, env, usuario);
+  }
   if (path === "/api/admin/central/visao-geral" && request.method === "GET") return visaoGeral(env);
   const clienteMatch = path.match(/^\/api\/admin\/central\/cliente\/([^/]+)$/);
   if (clienteMatch && request.method === "GET") return clienteCentral(env, decodeURIComponent(clienteMatch[1]));
