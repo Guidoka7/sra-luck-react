@@ -1,3 +1,4 @@
+import type { FluxoReal } from "@/lib/fluxoEtapa";
 import type { Cliente } from "@/types/database";
 import type { AgendaCirurgiaResponse, AgendaTermosResponse, CartaoCliente, EstagioDrawer, VisaoGeralResponse } from "./types";
 
@@ -32,9 +33,13 @@ export const centralApi = {
   reagendarTermosAgora: (agendamentoId: string, novaDataId: string, horario: string) =>
     post("/api/admin/central/termos/reagendar", { agendamentoId, novaDataId, horario }),
 
-  direcionarEtapa: (clienteId: string, etapa: string | null, motivo: string, registroAnteriorId: string | null) =>
+  opcoesDirecionamento: (clienteId: string) =>
+    get<{ opcoes: {id: FluxoReal; etapa: string; titulo: string; resumo: string; proximo: string; bloqueio: string | null}[]; etapaCalculada: string }>(
+      `/api/admin/central/etapa-operacional?clienteId=${encodeURIComponent(clienteId)}`
+    ),
+  direcionarEtapa: (clienteId: string, etapa: string | null, fluxo: FluxoReal | null, motivo: string, registroAnteriorId: string | null) =>
     post("/api/admin/central/etapa-operacional", {
-      clienteId, etapa, motivo, registroAnteriorId, operacao: etapa ? "direcionar" : "restaurar",
+      clienteId, etapa, fluxo, motivo, registroAnteriorId, operacao: etapa ? "direcionar" : "restaurar",
     }),
 
   confirmarPrevisao: (agendamentoId: string, previsao: string) => post("/api/admin/central/previsao", { agendamentoId, previsao }),
