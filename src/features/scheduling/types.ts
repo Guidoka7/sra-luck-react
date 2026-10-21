@@ -64,6 +64,9 @@ export interface DiaCalendario {
   vagasTotais: number;
   status: "disponivel" | "bloqueado";
   vagasOcupadas: number;
+  /** Só para datas de assinatura dos termos. */
+  horariosLiberados?: string[];
+  horariosOcupados?: Record<string, number>;
 }
 
 export interface ProximaAssinatura {
