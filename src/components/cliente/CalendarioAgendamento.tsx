@@ -27,6 +27,13 @@ interface CalendarioAgendamentoProps {
 
 const DIAS = ["D", "S", "T", "Q", "Q", "S", "S"];
 
+/** Horários do calendário precisam vir do backend; nunca gerar horários locais. */
+export function horariosAbertosDaData(entrada: DataDisponivel | null | undefined): HorarioDisponivel[] {
+  return (entrada?.horarios ?? [])
+    .filter((item) => (item.vagasRestantes ?? 0) > 0)
+    .sort((a, b) => a.horario.localeCompare(b.horario));
+}
+
 function parseDataLocal(iso: string): Date {
   const [ano, mes, dia] = iso.split("-").map(Number);
   return new Date(ano, mes - 1, dia);
@@ -65,9 +72,7 @@ export function CalendarioAgendamento({ datas, onConfirmar, confirmando, bloquea
   const entradaSelecionada = diaSelecionado ? porData.get(diaSelecionado) : null;
   // Nunca inventar horários no frontend. Só mostrar os slots publicados
   // pelo Admin e enviados pelo backend com disponibilidade confirmada.
-  const horarios = (entradaSelecionada?.horarios ?? [])
-    .filter((item) => (item.vagasRestantes ?? 0) > 0)
-    .sort((a, b) => a.horario.localeCompare(b.horario));
+  const horarios = horariosAbertosDaData(entradaSelecionada);
   const slotSelecionado = horarios.find((item) => item.horario === horarioSelecionado) ?? null;
 
   function mudarMes(delta: 1 | -1) {
