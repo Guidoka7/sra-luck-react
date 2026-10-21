@@ -33,8 +33,6 @@ interface AgendaTabProps {
   custeioAprovado: boolean;
   confirmando: boolean;
   onEscolherData: (dataId: string, horario: string) => void;
-  /** Reagenda uma reserva ainda ativa sem gerar um segundo agendamento. */
-  onReagendarTermos?: (dataId: string, horario: string, agendamentoId: string) => void;
   onCusteioSelecionado?: () => void | Promise<void>;
   onAgendaAtualizada?: () => void | Promise<void>;
   /** Chamado depois que a cliente solicita a liberação financeira, para
@@ -198,7 +196,6 @@ export function AgendaTab({
   custeioAprovado,
   confirmando,
   onEscolherData,
-  onReagendarTermos,
   onCusteioSelecionado,
   onAgendaAtualizada,
   onLiberacaoSolicitada,
