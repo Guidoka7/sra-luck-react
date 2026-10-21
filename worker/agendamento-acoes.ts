@@ -72,30 +72,10 @@ export async function clienteAgendamentoAcao(request: Request, env: Env): Promis
   const horario = typeof body?.horario === "string" ? body.horario : "";
   if (!dataId || !HORARIOS_VALIDOS.has(horario)) return json({ erro: "Escolha a nova data e o horário da assinatura." }, 400);
 
-  // Reagendamento sugerido automaticamente no dia dos termos: servidor
-  // revalida a reserva e seus marcos, inclusive se o snapshot da cliente ficou
-  // obsoleto após confirmação administrativa. O fluxo legado permanece igual.
-  const reagendamentoPendente = body?.origem === "pendencia_no_dia";
-  let dataAnterior: string | null = null;
-  let dataNova: string | null = null;
-  if (reagendamentoPendente) {
-    const a = agendamento as any;
-    const hoje = agoraSaoPaulo().data;
-    dataAnterior = a.datas?.data ?? null;
-    if (body.agendamentoId !== a.id || !dataAnterior || dataAnterior > hoje || a.data_cirurgia) {
-      return json({ erro: "A situação da assinatura mudou. Atualize a agenda antes de continuar." }, 409);
-    }
-    const assinaturaConfirmada = Boolean(a.termos_assinados_em || a.comparecimento_status === "compareceu");
-    if (assinaturaConfirmada && a.quitacao_status === "paga") {
-      return json({ erro: "Sua assinatura e quitação já foram confirmadas. Atualize sua agenda." }, 409);
-    }
-    const { data: novaData, error: erroNovaData } = await db.from("datas")
-      .select("data").eq("id", dataId).eq("status", "disponivel").maybeSingle();
-    if (erroNovaData) return json({ erro: "Não foi possível consultar as datas neste momento." }, 503);
-    dataNova = novaData?.data ?? null;
-    if (!dataNova || dataNova <= hoje || dataNova === dataAnterior) {
-      return json({ erro: "Escolha uma nova data futura disponível para a assinatura." }, 409);
-    }
+  // Data vencida ou ausência pendente não autoriza reagendamento automático.
+  // A equipe precisa decidir primeiro se libera o calendário no app.
+  if (body?.origem === "pendencia_no_dia") {
+    return json({ erro: "O reagendamento depende da orientação da equipe. Atualize sua agenda." }, 409);
   }
 
   const { data: id, error } = await db.rpc("remarcar_agendamento_termos", {
@@ -104,16 +84,6 @@ export async function clienteAgendamentoAcao(request: Request, env: Env): Promis
     p_horario_termos: horario,
   });
   if (error) return erroRpc(error);
-  if (reagendamentoPendente) {
-    const { error: erroLog } = await db.from("logs_alteracoes").insert({
-      usuario: `cliente:${sessao.clienteId}`,
-      acao: "reagendou_termos_pendentes",
-      entidade: "agendamentos",
-      entidade_id: id,
-      detalhes: { cliente_id: sessao.clienteId, data_anterior: dataAnterior, nova_data: dataNova, novo_horario: horario },
-    });
-    if (erroLog) console.error("Falha ao registrar auditoria do reagendamento:", erroLog);
-  }
   return json({ ok: true, agendamentoId: id, dataId, horario, status: "confirmado" });
 }
 
