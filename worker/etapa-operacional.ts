@@ -32,9 +32,11 @@ export async function carregarEtapasOperacionais(db: Db, clienteIds: string[]) {
       const motivo = (log.detalhes as Record<string, unknown> | null)?.motivo;
       const fluxo = (log.detalhes as Record<string, unknown> | null)?.fluxo;
       const marcoInicial = (log.detalhes as Record<string, unknown> | null)?.marcoInicial;
+      const exibicaoAgenda = (log.detalhes as Record<string, unknown> | null)?.exibicaoAgenda;
       resultado.set(id, etapaOperacionalValida(etapa) ? {
         etapa,
         ...(fluxoValido(fluxo) ? { fluxo, marcoInicial: String(marcoInicial ?? "") } : {}),
+        ...(exibicaoAgenda === "mostrar" || exibicaoAgenda === "ocultar" ? { exibicaoAgenda } : {}),
         motivo: typeof motivo === "string" ? motivo : "",
         em: String(log.created_at),
         usuario: String(log.usuario),
@@ -60,13 +62,14 @@ export async function carregarEtapaOperacional(db: Db, clienteId: string) {
   return {
     etapa: detalhes.etapa,
     ...(fluxoValido(detalhes?.fluxo) ? { fluxo: detalhes.fluxo, marcoInicial: String(detalhes.marcoInicial ?? "") } : {}),
+    ...(detalhes.exibicaoAgenda === "mostrar" || detalhes.exibicaoAgenda === "ocultar" ? { exibicaoAgenda: detalhes.exibicaoAgenda } : {}),
     motivo: typeof detalhes.motivo === "string" ? detalhes.motivo : "",
     em: String(data.created_at), usuario: String(data.usuario), registroId: String(data.id),
   } satisfies DirecionamentoEtapa;
 }
 
 export async function registrarEtapaOperacional(db: Db, clienteId: string, usuario: string, detalhes: {
-  etapa: string | null; fluxo: FluxoReal | null; marcoInicial: string | null; anterior: string; etapaCalculada: string; motivo: string; operacao: "direcionar" | "restaurar";
+  etapa: string | null; fluxo: FluxoReal | null; marcoInicial: string | null; exibicaoAgenda: "auto" | "mostrar" | "ocultar"; anterior: string; etapaCalculada: string; motivo: string; operacao: "direcionar" | "restaurar";
 }) {
   return db.from("logs_alteracoes").insert({
     usuario, acao: ACAO, entidade: ENTIDADE, entidade_id: clienteId, detalhes,
