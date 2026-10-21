@@ -60,6 +60,37 @@ export function podeMostrarFluxo(id: unknown, x: FluxoContexto): id is FluxoReal
   return fluxoValido(id) && disponibilidadeFluxo(id, x) === null;
 }
 
+/** Retoma etapas subsequentes somente quando surgem novos fatos DEPOIS da intervenção.
+ * Dados históricos anteriores continuam preservados, mas não pulam etapas.
+ */
+export function resolverProgressao(f: FluxoReal, em: string, eventos: {
+  parcelasPagas: number; parcelasIniciais: number; parcelasNecessarias: number;
+  solicitacaoEm?: string | null; revisaoStatus?: string | null; revisaoAtualizadaEm?: string | null;
+  custeioAtualizadoEm?: string | null; custeioStatus?: string | null;
+  termosCriadosEm?: string | null; assinaturaEm?: string | null; quitacaoEm?: string | null;
+  liberacaoCirurgicaEm?: string | null; cirurgiaEscolhidaEm?: string | null; conclusaoEm?: string | null;
+  agendaTermosLiberada: boolean;
+}): FluxoReal | null {
+  const depois=(data:string|null|undefined)=>Boolean(data && data > em);
+  if(depois(eventos.conclusaoEm)) return null;
+  const etapas: FluxoReal[]=["percentual","elegivel","levantamento","ajuste","pagamento","custeio_analise","data","termos_agendados","prazo_cirurgia","agenda_cirurgia","cirurgia"];
+  const indice= f==="agenda_cirurgia_surgery" ? 9 : etapas.indexOf(f);
+  let atual: FluxoReal=f;
+  const avanca=(id:FluxoReal, quando:boolean)=>{if(quando && etapas.indexOf(id)>indice) atual=id;};
+  if (f==="percentual" && eventos.parcelasPagas>eventos.parcelasIniciais
+    && eventos.parcelasPagas>=eventos.parcelasNecessarias) atual="elegivel";
+  avanca("levantamento",depois(eventos.solicitacaoEm));
+  avanca("pagamento",depois(eventos.revisaoAtualizadaEm) && eventos.revisaoStatus==="aprovada");
+  avanca("ajuste",depois(eventos.revisaoAtualizadaEm) && eventos.revisaoStatus==="recusada");
+  avanca("custeio_analise",depois(eventos.custeioAtualizadoEm));
+  avanca("data",depois(eventos.custeioAtualizadoEm) && eventos.agendaTermosLiberada);
+  avanca("termos_agendados",depois(eventos.termosCriadosEm));
+  avanca("prazo_cirurgia",depois(eventos.assinaturaEm) && depois(eventos.quitacaoEm));
+  avanca("agenda_cirurgia",depois(eventos.liberacaoCirurgicaEm));
+  avanca("cirurgia",depois(eventos.cirurgiaEscolhidaEm));
+  return atual;
+}
+
 export function proximoMarcoDoFluxo(f: FluxoReal, dados: {
   solicitacaoFinanceira: boolean; parcelasPagas: number;
   statusRevisaoFinanceira: string | null; custeioId: string | null;
