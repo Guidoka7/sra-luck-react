@@ -83,6 +83,8 @@ export interface ProximaAssinatura {
 export interface AgendaTermosResponse {
   ano: number;
   mes: number;
+  /** Sem a migration de horários, o calendário é exibido somente para consulta. */
+  configuracaoHorariosPendente?: boolean;
   calendario: DiaCalendario[];
   proximasAssinaturas: ProximaAssinatura[];
 }
