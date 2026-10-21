@@ -8,7 +8,7 @@ import { percentualElegibilidade, requiredPaid } from "./agenda-elegibilidade";
 import { getAppAccessRequirements } from "./app-access";
 import { carregarEtapaOperacional, carregarEtapasOperacionais, registrarEtapaOperacional } from "./etapa-operacional";
 import { etapaOperacionalValida } from "../src/lib/etapaOperacional";
-import { disponibilidadeFluxo, fluxoValido, obterFluxo, proximoMarcoDoFluxo, FLUXOS_REAIS, type FluxoContexto } from "../src/lib/fluxoEtapa";
+import { disponibilidadeFluxo, fluxoValido, obterFluxo, proximoMarcoDoFluxo, resolverProgressao, FLUXOS_REAIS, type FluxoContexto } from "../src/lib/fluxoEtapa";
 
 /**
  * V46 — Central de acompanhamento. Construído em cima da "Agenda
@@ -192,7 +192,7 @@ async function visaoGeral(env: Env) {
   const hoje = agoraSaoPaulo().data;
 
   const { data: clientes, error: erroClientes } = await db.from("clientes")
-    .select("id,nome_completo,cpf,data_nascimento,data_fechamento_contrato,procedimento,valor_contrato,quantidade_parcelas,status_revisao_financeira,financeiro_confirmado_em,data_atingiu_percentual,liberacao_financeira_solicitada_em,custeio_confirmado_em,status_cirurgia,ativo,acesso_app_liberado,acesso_app_liberado_em")
+    .select("id,nome_completo,cpf,data_nascimento,data_fechamento_contrato,procedimento,valor_contrato,quantidade_parcelas,status_revisao_financeira,financeiro_confirmado_em,data_atingiu_percentual,liberacao_financeira_solicitada_em,custeio_confirmado_em,status_cirurgia,ativo,acesso_app_liberado,acesso_app_liberado_em,updated_at")
     .eq("ativo", true)
     .order("nome_completo", { ascending: true });
   if (erroClientes) return json({ erro: publicError(erroClientes) }, 500);
@@ -206,7 +206,7 @@ async function visaoGeral(env: Env) {
       .in("status", ["confirmado", "realizado"])
       .order("created_at", { ascending: false }),
     db.from("boletos").select("cliente_id,status,data_vencimento").in("cliente_id", safeIds),
-    db.from("solicitacoes_liberacao_financeira").select("cliente_id,status,forma_custeio,saldo_restante,created_at").in("cliente_id", safeIds).order("created_at", { ascending: false }),
+    db.from("solicitacoes_liberacao_financeira").select("cliente_id,status,forma_custeio,saldo_restante,created_at,updated_at").in("cliente_id", safeIds).order("created_at", { ascending: false }),
   ]);
   if (erroAgendamentos) return json({ erro: publicError(erroAgendamentos) }, 500);
   // Leituras de apoio (somente exibição): falha aqui não derruba as filas.
@@ -261,7 +261,29 @@ async function visaoGeral(env: Env) {
     // Direcionamento modifica apenas a fila operacional, sem reabrir
     // contrato concluído nem apagar fatos financeiros/cirúrgicos.
     if (etapa === "concluido") continue;
-    const direcionamento = etapasOperacionais.get(cliente.id) ?? null;
+    const direcionamentoSalvo = etapasOperacionais.get(cliente.id) ?? null;
+    const solicitacaoAtual = solicitacaoPorCliente.get(cliente.id);
+    const fluxoAtual = direcionamentoSalvo?.fluxo
+      ? resolverProgressao(direcionamentoSalvo.fluxo,direcionamentoSalvo.em,{
+        parcelasPagas:parcelas.pagas,
+        parcelasIniciais:Number(direcionamentoSalvo.marcoInicial??parcelas.pagas),
+        parcelasNecessarias:minimo,
+        solicitacaoEm:cliente.liberacao_financeira_solicitada_em,
+        revisaoStatus:cliente.status_revisao_financeira,
+        revisaoAtualizadaEm:cliente.updated_at,
+        custeioAtualizadoEm:solicitacaoAtual?.updated_at,
+        custeioStatus:solicitacaoAtual?.status,
+        termosCriadosEm:agendamento?.created_at,
+        assinaturaEm:agendamento?.comparecimento_em ?? agendamento?.termos_assinados_em,
+        quitacaoEm:agendamento?.quitacao_em,
+        liberacaoCirurgicaEm:agendamento?.agenda_cirurgica_liberada_em,
+        cirurgiaEscolhidaEm:agendamento?.cirurgia_escolhida_em,
+        conclusaoEm:agendamento?.processo_concluido_em,
+        agendaTermosLiberada:cliente.status_revisao_financeira==="aprovada" && Boolean(solicitacaoAtual?.id),
+      }) : null;
+    const direcionamento = direcionamentoSalvo && fluxoAtual
+      ? {...direcionamentoSalvo,fluxo:fluxoAtual,etapa:obterFluxo(fluxoAtual).etapa}
+      : null;
     const estagio: keyof typeof filas = direcionamento?.etapa ?? etapa;
 
     const cartao = {
@@ -372,7 +394,7 @@ async function carregarDisponibilidade(db: ReturnType<typeof createServiceSupaba
 async function clienteCentral(env: Env, clienteId: string) {
   const db = createServiceSupabaseClient(env);
   const { data: cliente, error: erroCliente } = await db.from("clientes")
-    .select("id,nome_completo,cpf,data_nascimento,data_fechamento_contrato,procedimento,valor_contrato,quantidade_parcelas,status_revisao_financeira,financeiro_confirmado_em,data_atingiu_percentual,liberacao_financeira_solicitada_em,custeio_confirmado_em,status_cirurgia")
+    .select("id,nome_completo,cpf,data_nascimento,data_fechamento_contrato,procedimento,valor_contrato,quantidade_parcelas,status_revisao_financeira,financeiro_confirmado_em,data_atingiu_percentual,liberacao_financeira_solicitada_em,custeio_confirmado_em,status_cirurgia,updated_at")
     .eq("id", clienteId)
     .maybeSingle();
   if (erroCliente) return json({ erro: publicError(erroCliente) }, 500);
@@ -386,7 +408,7 @@ async function clienteCentral(env: Env, clienteId: string) {
       .order("created_at", { ascending: false })
       .limit(1),
     db.from("boletos").select("status,data_vencimento").eq("cliente_id", clienteId),
-    db.from("solicitacoes_liberacao_financeira").select("status,forma_custeio,saldo_restante,created_at").eq("cliente_id", clienteId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    db.from("solicitacoes_liberacao_financeira").select("status,forma_custeio,saldo_restante,created_at,updated_at").eq("cliente_id", clienteId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   const agendamento: any = (agendamentos ?? [])[0] ?? null;
   // Permite retomar, pelo drawer, a decisão sobre quem reagenda após ausência.
@@ -414,7 +436,24 @@ async function clienteCentral(env: Env, clienteId: string) {
     dataTermos,
     liberacaoFinanceiraSolicitadaEm: cliente.liberacao_financeira_solicitada_em,
   }, agoraSaoPaulo().data);
-  const etapaOperacional = await carregarEtapaOperacional(db, clienteId);
+  const direcaoSalva = await carregarEtapaOperacional(db, clienteId);
+  const fluxoEfetivo = direcaoSalva?.fluxo
+    ? resolverProgressao(direcaoSalva.fluxo,direcaoSalva.em,{
+      parcelasPagas:pagas,parcelasIniciais:Number(direcaoSalva.marcoInicial??pagas),parcelasNecessarias:minimo,
+      solicitacaoEm:cliente.liberacao_financeira_solicitada_em,
+      revisaoStatus:cliente.status_revisao_financeira,revisaoAtualizadaEm:cliente.updated_at,
+      custeioAtualizadoEm:solicitacao?.updated_at,custeioStatus:solicitacao?.status,
+      termosCriadosEm:agendamento?.created_at,
+      assinaturaEm:agendamento?.comparecimento_em??agendamento?.termos_assinados_em,
+      quitacaoEm:agendamento?.quitacao_em,
+      liberacaoCirurgicaEm:agendamento?.agenda_cirurgica_liberada_em,
+      cirurgiaEscolhidaEm:agendamento?.cirurgia_escolhida_em,
+      conclusaoEm:agendamento?.processo_concluido_em,
+      agendaTermosLiberada:cliente.status_revisao_financeira==="aprovada"&&Boolean(solicitacao?.id),
+    }) : null;
+  const etapaOperacional = direcaoSalva && fluxoEfetivo
+    ? {...direcaoSalva,fluxo:fluxoEfetivo,etapa:obterFluxo(fluxoEfetivo).etapa}
+    : null;
   const estagio = etapaCalculada === "concluido" ? "concluido" : etapaOperacional?.etapa ?? etapaCalculada;
 
   return json({
