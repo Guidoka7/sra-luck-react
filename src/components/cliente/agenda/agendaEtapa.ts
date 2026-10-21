@@ -1,7 +1,9 @@
-import type { StatusRevisaoFinanceira } from "@/lib/clienteAgenda";
+import type { AgendamentoAgenda, StatusRevisaoFinanceira } from "@/lib/clienteAgenda";
+import { hojeSaoPaulo } from "@/lib/dataCivil";
 export { prazoLiberacaoDiasUteis } from "@/lib/clienteAgenda";
 
-type AgendamentoResumo = { id: string; data: string; horario: string | null; dataCirurgia: string | null; termosAssinadosEm?: string | null } | null;
+type AgendamentoResumo = Pick<AgendamentoAgenda, "id" | "data" | "horario" | "dataCirurgia"> & Partial<Pick<AgendamentoAgenda, "termosAssinadosEm" | "comparecimentoStatus" | "quitacaoStatus">>;
+
 
 export interface EstadoAgendaInput {
   agendamentoAtivo: AgendamentoResumo;
@@ -34,9 +36,26 @@ export function deveMostrarEscolhaCusteio(statusRevisaoFinanceira: StatusRevisao
   return statusRevisaoFinanceira === "aprovada" && !custeioAprovado;
 }
 
-export function termosJaAssinados(agendamentoAtivo: AgendamentoResumo, agendamentoConcluido: AgendamentoResumo) {
+export function termosJaAssinados(agendamentoAtivo: AgendamentoResumo | null, agendamentoConcluido: AgendamentoResumo | null) {
   const atual = agendamentoAtivo ?? agendamentoConcluido;
-  return Boolean(atual?.termosAssinadosEm || (!agendamentoAtivo && agendamentoConcluido));
+  if (!atual) return false;
+  // Dados legados sem status continuam compatíveis. Quando o status existe,
+  // nunca avançar para cirurgia apenas com a assinatura ou apenas com quitação.
+  if (atual.quitacaoStatus != null && atual.quitacaoStatus !== "paga") return false;
+  return Boolean(atual.termosAssinadosEm || atual.comparecimentoStatus === "compareceu" || (!agendamentoAtivo && agendamentoConcluido));
+}
+
+/**
+ * A partir do dia civil marcado (fuso operacional de São Paulo), se qualquer
+ * confirmação estiver pendente, a cliente pode escolher outra data dos termos.
+ * Status reais vêm do GET autenticado; não deduzimos quitação pelo saldo em R$.
+ */
+export function precisaReagendarTermos(agendamento: AgendamentoResumo | null, hoje = hojeSaoPaulo()) {
+  if (!agendamento?.data || agendamento.data.slice(0, 10) > hoje || agendamento.dataCirurgia) return false;
+  // Não assumir falta de confirmação quando um snapshot legado não a informou.
+  if (agendamento.comparecimentoStatus == null || agendamento.quitacaoStatus == null) return false;
+  const assinaturaConfirmada = Boolean(agendamento.termosAssinadosEm || agendamento.comparecimentoStatus === "compareceu");
+  return !assinaturaConfirmada || agendamento.quitacaoStatus !== "paga";
 }
 
 export function etapaAgenda(input: EstadoAgendaInput & { liberacaoFinanceiraSolicitada: boolean }): EtapaAgenda {
