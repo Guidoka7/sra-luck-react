@@ -123,6 +123,18 @@ describe("AgendaTab — reagendamento de assinatura pendente", () => {
     expect(html).not.toContain("Agenda cirúrgica em liberação");
   });
 
+  it("oferece novo agendamento após assinatura realizada sem quitação confirmada", () => {
+    // A RPC administrativa marca status realizado ao confirmar comparecimento,
+    // antes da confirmação de quitação. A nova reserva usa agendar_data.
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props, agendamentoAtivo: null,
+      agendamentoConcluido: { ...ativo, termosAssinadosEm: "2026-10-21T13:00:00Z", comparecimentoStatus: "compareceu" as const },
+    }));
+    expect(html).toContain("Reagendar assinatura dos termos");
+    expect(html).toContain("Mês anterior");
+    expect(html).not.toContain("Agenda cirúrgica em liberação");
+  });
+
   it("reagenda quando só a quitação foi confirmada e os termos continuam pendentes", () => {
     const html = renderToStaticMarkup(createElement(AgendaTab, {
       ...props, agendamentoAtivo: { ...ativo, quitacaoStatus: "paga" as const },
