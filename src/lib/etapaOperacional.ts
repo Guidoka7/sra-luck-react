@@ -1,3 +1,4 @@
+import type { FluxoReal } from "@/lib/fluxoEtapa";
 /**
  * Etapa OPERACIONAL direcionada manualmente pela equipe. Ela NÃO altera
  * confirmações de pagamento, termo assinado, reserva cirúrgica ou contrato.
@@ -13,6 +14,9 @@ export const ETAPAS_OPERACIONAIS = [
 export type EtapaOperacional = (typeof ETAPAS_OPERACIONAIS)[number]["id"];
 export type DirecionamentoEtapa = {
   etapa: EtapaOperacional;
+  /** Subfluxo real do aplicativo; versões antigas podem não ter este campo. */
+  fluxo?: FluxoReal;
+  marcoInicial?: string;
   motivo: string;
   usuario: string;
   em: string;
