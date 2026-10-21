@@ -8,7 +8,7 @@ import { AgendaBloqueadaPercentual } from "@/components/cliente/AgendaBloqueadaP
 import { SolicitarLiberacaoFinanceira } from "@/components/cliente/SolicitarLiberacaoFinanceira";
 import { EscolherFormaPagamento } from "@/components/cliente/EscolherFormaPagamento";
 import { AvisoRevisaoFinanceira } from "@/components/cliente/AvisoRevisaoFinanceira";
-import { etapaAgenda, passoDaTrilha, prazoLiberacaoDiasUteis, precisaReagendarTermos, statusAgenda, termosJaAssinados, TRILHA_AGENDA, type EtapaAgenda } from "@/components/cliente/agenda/agendaEtapa";
+import { etapaAgenda, passoDaTrilha, prazoLiberacaoDiasUteis, statusAgenda, termosJaAssinados, TRILHA_AGENDA, type EtapaAgenda } from "@/components/cliente/agenda/agendaEtapa";
 import { hojeSaoPaulo } from "@/lib/dataCivil";
 import type { AgendaData, FormaCusteio, StatusRevisaoFinanceira } from "@/lib/clienteAgenda";
 import { percentualNecessario } from "@/lib/utils";
@@ -212,17 +212,22 @@ export function AgendaTab({
   const parcelasNecessarias = quantidadeParcelas ? Math.ceil((quantidadeParcelas * percentualContrato) / 100) : null;
   const hoje = hojeSaoPaulo();
   const estado = { agendamentoAtivo, agendamentoConcluido, podeAgendar, agendaLiberada, statusRevisaoFinanceira, custeioAprovado };
-  // A confirmação dos termos passa o registro para status "realizado"
-  // mesmo se a quitação ainda estiver pendente. Nesse caso também existe
-  // uma nova escolha de data; não se deve avançar para a agenda cirúrgica.
-  const aguardandoConfirmacoes = precisaReagendarTermos(agendamentoAtivo ?? agendamentoConcluido, hoje);
-  const retornoPorPendencia = Boolean(!agendamentoAtivo && !agendamentoConcluido && snapshot?.retornoTermos
-    && statusRevisaoFinanceira === "aprovada" && custeioAprovado);
-  const precisaReagendar = aguardandoConfirmacoes || retornoPorPendencia;
+  // A data jamais dispara reagendamento sozinha. Somente uma ação administrativa
+  // expressa ("Deixar a cliente escolher no app") desbloqueia o calendário.
+  const precisaReagendar = Boolean(!agendamentoAtivo && !agendamentoConcluido && snapshot?.retornoTermos);
+  const aguardandoDecisaoAdmin = Boolean(!agendamentoAtivo && !agendamentoConcluido && snapshot?.decisaoReagendamentoPendente);
+  const reagendadoPeloAdmin = Boolean(agendamentoAtivo && snapshot?.reagendamentoAdmin);
+  const aguardandoQuitacao = Boolean(!agendamentoAtivo && agendamentoConcluido && !agendamentoConcluido.dataCirurgia
+    && agendamentoConcluido.quitacaoStatus != null && agendamentoConcluido.quitacaoStatus !== "paga");
   const status = precisaReagendar
-    ? { label: "Reagendamento necessário", bg: "#FFF7E8", color: "#8A6720", border: "#E9D7AD" }
-    : statusAgenda(estado);
-  const etapa = precisaReagendar ? "termos_agendados" : etapaAgenda({ ...estado, liberacaoFinanceiraSolicitada });
+    ? { label: "Reagendamento liberado", bg: "#FFF7E8", color: "#8A6720", border: "#E9D7AD" }
+    : aguardandoDecisaoAdmin || aguardandoQuitacao
+      ? { label: "Aguardando a equipe", bg: "#FFF7E8", color: "#8A6720", border: "#E9D7AD" }
+      : reagendadoPeloAdmin
+        ? { label: "Assinatura reagendada", bg: "#EEF6F0", color: "#3F7D5B", border: "#D3E6D8" }
+        : statusAgenda(estado);
+  const etapa = precisaReagendar || aguardandoDecisaoAdmin || aguardandoQuitacao ? "termos_agendados"
+    : etapaAgenda({ ...estado, liberacaoFinanceiraSolicitada });
 
   const agendamentoAtual = agendamentoAtivo ?? agendamentoConcluido;
   const termosAssinados = !precisaReagendar && termosJaAssinados(agendamentoAtivo, agendamentoConcluido);
@@ -231,7 +236,11 @@ export function AgendaTab({
     ? "Seu grande dia já tem data!"
     : precisaReagendar
       ? "Reagendar assinatura dos termos"
-      : termosAssinados
+      : aguardandoDecisaoAdmin || aguardandoQuitacao
+        ? "Aguardando orientação da equipe"
+        : reagendadoPeloAdmin
+          ? "Assinatura dos termos reagendada"
+          : termosAssinados
         ? "Agenda cirúrgica"
         : agendamentoAtivo
           ? "Assinatura dos termos agendada"
@@ -240,8 +249,12 @@ export function AgendaTab({
   const copyAgenda = cirurgiaConfirmada
     ? "Sua cirurgia está confirmada. Mais uma conquista no caminho para realizar o seu sonho."
     : precisaReagendar
-      ? "Sua assinatura precisa de uma nova data. Escolha abaixo um dia e horário disponíveis para continuar sua jornada."
-      : termosAssinados
+      ? "A equipe liberou o reagendamento para você. Escolha abaixo a nova data e o horário."
+      : aguardandoDecisaoAdmin || aguardandoQuitacao
+        ? "Nossa equipe está verificando os próximos passos. Aguarde a orientação sobre o reagendamento."
+        : reagendadoPeloAdmin
+          ? "Nossa equipe definiu uma nova data para a assinatura. Confira as informações abaixo."
+          : termosAssinados
         ? "Acompanhe a liberação da agenda para escolher a data da sua cirurgia."
         : agendamentoAtivo
           ? "Você poderá escolher a data da sua cirurgia após a assinatura dos termos e a quitação do saldo restante do contrato."
@@ -320,19 +333,35 @@ export function AgendaTab({
   }
 
   if (precisaReagendar) {
-    const dataAnterior = agendamentoAtivo?.data ?? agendamentoConcluido?.data ?? snapshot?.retornoTermos?.dataTermos ?? null;
+    const dataAnterior = snapshot?.retornoTermos?.dataTermos ?? null;
     cartao = (
       <CartaoEtapa
         tom="ambar"
         etapa="termos_agendados"
         rotulo="Agora · Reagendamento"
         titulo="Reagendar assinatura dos termos"
-        texto="A data da assinatura chegou e ainda não temos todas as confirmações necessárias dos termos e do pagamento do saldo restante. Escolha uma nova data no calendário abaixo. Se já realizou essas etapas, fale com a equipe para atualizar sua situação."
+        texto="Nossa equipe liberou uma nova escolha de data para a assinatura dos termos. Selecione abaixo um dia e horário disponíveis para reagendar."
       >
-        {dataAnterior && <DataDestaque iso={dataAnterior} rotulo="Data anterior da assinatura" horario={(agendamentoAtivo ?? agendamentoConcluido)?.horario} />}
+        {dataAnterior && <DataDestaque iso={dataAnterior} rotulo="Data anterior da assinatura" />}
         {ajuda}
       </CartaoEtapa>
     );
+  }
+
+  if (reagendadoPeloAdmin && agendamentoAtivo) {
+    cartao = (
+      <CartaoEtapa tom="verde" etapa="termos_agendados" rotulo="Agora · Reagendamento confirmado"
+        titulo="Sua assinatura foi reagendada"
+        texto="Nossa equipe definiu uma nova data para a assinatura dos termos. Confira o dia e o horário confirmados abaixo.">
+        <DataDestaque iso={agendamentoAtivo.data} horario={agendamentoAtivo.horario} rotulo="Nova data da assinatura" />
+      </CartaoEtapa>
+    );
+  }
+  if (aguardandoDecisaoAdmin || aguardandoQuitacao) {
+    cartao = <CartaoEtapa tom="ambar" etapa="termos_agendados"
+      rotulo="Agora · Aguardando a equipe"
+      titulo="Estamos verificando o seu agendamento"
+      texto="Nossa equipe está definindo o próximo passo da assinatura. Assim que houver uma orientação, as informações serão atualizadas aqui.">{ajuda}</CartaoEtapa>;
   }
 
   // Reagendamento exibe sempre a orientação acima da mesma agenda de termos.
@@ -341,16 +370,14 @@ export function AgendaTab({
   const datasReagendamento = datasDisponiveis.filter((d) => d.data > hoje && d.vagasRestantes > 0);
 
   // ── Agenda fixa da aba: o mesmo fluxo real, conforme a etapa ──
-  const agenda = precisaReagendar ? (
+  const agenda = aguardandoDecisaoAdmin || aguardandoQuitacao ? null : precisaReagendar ? (
     <Card className="rounded-[18px] border border-[#EBDAB2] bg-[#FFFCF7] p-[14px] shadow-[0_10px_26px_rgba(138,103,32,.08)]">
-      {datasReagendamento.length > 0 && (!agendamentoAtivo || onReagendarTermos) ? (
+      {datasReagendamento.length > 0 ? (
         <CalendarioAgendamento
           datas={datasReagendamento}
           confirmando={confirmando}
           contexto="termos"
-          onConfirmar={(dataId, horario) => agendamentoAtivo
-            ? onReagendarTermos?.(dataId, horario, agendamentoAtivo.id)
-            : onEscolherData(dataId, horario)}
+          onConfirmar={onEscolherData}
         />
       ) : (
         <p className="p-5 text-center text-[11px] leading-[1.6] text-[#8A6720]">
@@ -365,7 +392,7 @@ export function AgendaTab({
       <SolicitarLiberacaoFinanceira termosAssinados onCirurgiaConfirmada={onAgendaAtualizada} snapshot={snapshot} />
     </div>
   ) : agendamentoAtivo ? (
-    <div className="animate-fadeUp">
+    reagendadoPeloAdmin ? null : <div className="animate-fadeUp">
       <SolicitarLiberacaoFinanceira ativo={agendaLiberada || statusRevisaoFinanceira === "aprovada"} onCirurgiaConfirmada={onAgendaAtualizada} snapshot={snapshot} ocultarResumoAssinatura />
     </div>
   ) : statusRevisaoFinanceira === "recusada" ? (
