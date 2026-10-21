@@ -12,8 +12,8 @@ type Status = { kind: "available" | "booked" | "closed"; remaining: number; sele
  * cliente no app (`/termos/devolver-escolha`). Usa a mesma disponibilidade
  * real da Agenda de Termos.
  */
-export function TermsRescheduleModal({ agendamentoId, nome, dataAtual, horarioAtual, hoje, onClose, onDone }: {
-  agendamentoId: string; nome: string; dataAtual: string | null; horarioAtual: string | null; hoje: string;
+export function TermsRescheduleModal({ agendamentoId, nome, dataAtual, horarioAtual, hoje, origemCancelada = false, onClose, onDone }: {
+  agendamentoId: string; nome: string; dataAtual: string | null; horarioAtual: string | null; hoje: string; origemCancelada?: boolean;
   onClose: () => void; onDone: () => void | Promise<void>;
 }) {
   const [modo, setModo] = useState<"admin" | "client">("admin");
@@ -36,9 +36,9 @@ export function TermsRescheduleModal({ agendamentoId, nome, dataAtual, horarioAt
   function status(iso: string): Status {
     const dia = calendario?.find((d) => d.data === iso);
     if (!dia || dia.status !== "disponivel" || iso < hoje) return { kind: "closed", remaining: 0, selectable: false };
-    const usadas = Math.max(0, dia.vagasOcupadas - (iso === dataAtual ? 1 : 0));
+    const usadas = Math.max(0, dia.vagasOcupadas - (!origemCancelada && iso === dataAtual ? 1 : 0));
     const livresHorario = (dia.horariosLiberados ?? []).filter((h) =>
-      (dia.horariosOcupados?.[h] ?? 0) === 0 || (iso === dataAtual && h === horarioAtual)).length;
+      (dia.horariosOcupados?.[h] ?? 0) === 0 || (!origemCancelada && iso === dataAtual && h === horarioAtual)).length;
     const restantes = Math.max(0, Math.min(dia.vagasTotais - usadas, livresHorario));
     if (dia.vagasTotais <= 0 || restantes <= 0) return { kind: "closed", remaining: 0, selectable: false };
     return { kind: usadas > 0 ? "booked" : "available", remaining: restantes, selectable: true };
@@ -54,7 +54,7 @@ export function TermsRescheduleModal({ agendamentoId, nome, dataAtual, horarioAt
   const diaSelecionado = calendario?.find((d) => d.data === selecionado);
   const horariosDisponiveis = (diaSelecionado?.horariosLiberados ?? [])
     .filter((h) => (diaSelecionado?.horariosOcupados?.[h] ?? 0) === 0
-      || (selecionado === dataAtual && h === horarioAtual))
+      || (!origemCancelada && selecionado === dataAtual && h === horarioAtual))
     .filter((h) => selecionado !== hoje || h > new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date()))
     .sort();
 
@@ -94,7 +94,7 @@ export function TermsRescheduleModal({ agendamentoId, nome, dataAtual, horarioAt
         <b>Escolher nova data agora</b><small>Você seleciona uma data disponível pelo administrativo.</small>
       </button>
       <button type="button" role="radio" aria-checked={modo === "client"} className={`rebook-mode${modo === "client" ? " active" : ""}`} onClick={() => setModo("client")}>
-        <b>Deixar a cliente escolher no app</b><small>Libera novamente a Agenda de Termos e remove a data atual.</small>
+        <b>Deixar a cliente escolher no app</b><small>{origemCancelada ? "Libera o calendário no app somente após a confirmação desta decisão." : "Libera novamente a Agenda de Termos e remove a data atual."}</small>
       </button>
     </div>
 
@@ -136,7 +136,7 @@ export function TermsRescheduleModal({ agendamentoId, nome, dataAtual, horarioAt
       </div>
     </> : <div className="rebook-client-choice">
       <span className="app-request-icon" aria-hidden="true">▣</span>
-      <div><b>Escolha livre no app</b><p>A data atual será liberada. A cliente verá somente datas abertas e com vagas cadastradas na Agenda de Termos principal.</p></div>
+      <div><b>Escolha livre no app</b><p>{origemCancelada ? "A ausência já foi registrada. Ao confirmar, o app exibirá a orientação de reagendamento e somente as datas e horários liberados." : "A data atual será liberada. A cliente verá somente datas abertas e com vagas cadastradas na Agenda de Termos principal."}</p></div>
     </div>}
   </V46Modal>;
 }
