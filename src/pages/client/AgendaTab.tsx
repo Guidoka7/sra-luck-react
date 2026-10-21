@@ -208,6 +208,10 @@ export function AgendaTab({
   const percentualContrato = percentualNecessario(quantidadeParcelas);
   const parcelasNecessarias = quantidadeParcelas ? Math.ceil((quantidadeParcelas * percentualContrato) / 100) : null;
   const hoje = hojeSaoPaulo();
+  const falhaDisponibilidade = snapshot?.erroDisponibilidadeTermos ?? null;
+  const mensagemIndisponibilidade = falhaDisponibilidade === "horarios_nao_configurados"
+    ? "A equipe está finalizando a configuração dos horários de assinatura. As datas cadastradas serão disponibilizadas aqui após essa atualização."
+    : "Não foi possível consultar os horários neste momento. Tente novamente ou fale com nossa equipe.";
   const estado = { agendamentoAtivo, agendamentoConcluido, podeAgendar, agendaLiberada, statusRevisaoFinanceira, custeioAprovado };
   // A data jamais dispara reagendamento sozinha. Somente uma ação administrativa
   // expressa ("Deixar a cliente escolher no app") desbloqueia o calendário.
@@ -369,7 +373,11 @@ export function AgendaTab({
   // ── Agenda fixa da aba: o mesmo fluxo real, conforme a etapa ──
   const agenda = aguardandoDecisaoAdmin || aguardandoQuitacao ? null : precisaReagendar ? (
     <Card className="rounded-[18px] border border-[#EBDAB2] bg-[#FFFCF7] p-[14px] shadow-[0_10px_26px_rgba(138,103,32,.08)]">
-      {datasReagendamento.length > 0 ? (
+      {falhaDisponibilidade ? (
+        <p role="status" className="p-5 text-center text-[11px] leading-[1.6] text-[#8A6720]">
+          {mensagemIndisponibilidade}
+        </p>
+      ) : datasReagendamento.length > 0 ? (
         <CalendarioAgendamento
           datas={datasReagendamento}
           confirmando={confirmando}
@@ -412,7 +420,9 @@ export function AgendaTab({
   ) : (
     <Card className="rounded-[18px] border border-[#CFE2D3] border-t-[3px] border-t-[#4F8A65] bg-[#FBFFFC] p-[14px] shadow-[0_10px_26px_rgba(63,125,91,.09)]">
       {/* As etapas já aparecem na trilha do topo; aqui fica só o calendário. */}
-      {datasDisponiveis.length === 0 ? (
+      {falhaDisponibilidade ? (
+        <p role="status" className="p-5 text-center text-[11px] leading-[1.6] text-[#8A6720]">{mensagemIndisponibilidade}</p>
+      ) : datasDisponiveis.length === 0 ? (
         <p className="p-5 text-center text-[11px] font-light leading-[1.5] text-[#698273]">Ainda não há datas disponíveis no momento. Fale com a nossa equipe para saber mais.</p>
       ) : (
         <CalendarioAgendamento datas={datasDisponiveis} onConfirmar={onEscolherData} confirmando={confirmando} />
