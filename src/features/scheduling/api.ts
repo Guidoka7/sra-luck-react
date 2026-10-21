@@ -32,6 +32,11 @@ export const centralApi = {
   reagendarTermosAgora: (agendamentoId: string, novaDataId: string, horario: string) =>
     post("/api/admin/central/termos/reagendar", { agendamentoId, novaDataId, horario }),
 
+  direcionarEtapa: (clienteId: string, etapa: string | null, motivo: string, registroAnteriorId: string | null) =>
+    post("/api/admin/central/etapa-operacional", {
+      clienteId, etapa, motivo, registroAnteriorId, operacao: etapa ? "direcionar" : "restaurar",
+    }),
+
   confirmarPrevisao: (agendamentoId: string, previsao: string) => post("/api/admin/central/previsao", { agendamentoId, previsao }),
   registrarComparecimento: (agendamentoId: string, compareceu: boolean) => post("/api/admin/central/comparecimento", { agendamentoId, compareceu }),
   registrarQuitacao: (agendamentoId: string, recebido: boolean) => post("/api/admin/central/quitacao", { agendamentoId, recebido }),
