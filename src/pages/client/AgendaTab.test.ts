@@ -76,7 +76,7 @@ describe("AgendaTab — após a assinatura", () => {
   });
 });
 
-describe("AgendaTab — direcionamento manual pela equipe", () => {
+describe("AgendaTab — subfluxos reais escolhidos pelo Admin", () => {
   const props = {
     ...base,
     datasDisponiveis: [],
@@ -95,39 +95,49 @@ describe("AgendaTab — direcionamento manual pela equipe", () => {
     quitacaoStatus: "paga" as const,
   };
 
-  it("retorna visualmente à etapa Pagando parcelas mesmo com cirurgia real, sem apagar a reserva", () => {
+  it("ao voltar para parcelas renderiza o financeiro original e NUNCA avisa sobre alteração administrativa", () => {
     const html = renderToStaticMarkup(createElement(AgendaTab, {
-      ...props,
-      agendamentoAtivo: cirurgia,
-      snapshot: {
-        etapaOperacional: {
-          etapa: "preEligibility", motivo: "Reajuste contratual e retorno ao financeiro",
-          usuario: "admin:teste", em: "2026-10-21T14:00:00Z", registroId: "log1",
-        },
-      } as never,
+      ...props, agendamentoAtivo: cirurgia,
+      snapshot: { etapaOperacional: { etapa: "preEligibility", fluxo: "percentual" } } as never,
     }));
-    expect(html).toContain("Pagando parcelas");
-    expect(html).toContain("Etapa atualizada pela equipe");
-    expect(html).toContain("10/12/2026");
-    expect(html).not.toContain("Tudo confirmado");
+    expect(html).toContain("Continue com suas parcelas");
+    expect(html).toContain("Ver minhas parcelas");
+    expect(html).not.toContain("Etapa atualizada pela equipe");
+    expect(html).not.toContain("O acompanhamento foi direcionado");
     expect(html).not.toContain("Seu grande dia já tem data");
-    expect(html).not.toContain('aria-label="Mês anterior"');
+    expect(html).not.toContain("cirurgia anteriormente registrada");
   });
 
-  it("ao avançar sem evidências não afirma cirurgia agendada", () => {
+  it("para levantamento exibe conferência original, não um cartão genérico", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props, snapshot: { etapaOperacional: { etapa: "financialReview", fluxo: "levantamento" } } as never,
+    }));
+    expect(html).toContain("Levantamento em andamento");
+    expect(html).toContain("Levantamento financeiro em andamento");
+    expect(html).not.toContain("Etapa atualizada pela equipe");
+    expect(html).not.toContain("Novos agendamentos e confirmações dependem");
+  });
+
+  it("quando a agenda real está liberada exibe opção do calendário dos termos", () => {
     const html = renderToStaticMarkup(createElement(AgendaTab, {
       ...props,
-      snapshot: {
-        etapaOperacional: {
-          etapa: "surgeryConfirmed", motivo: "Migração de processo previamente contratado",
-          usuario: "admin:teste", em: "2026-10-21T14:00:00Z", registroId: "log2",
-        },
-      } as never,
+      datasDisponiveis: [{ id:"dia1", data:"2099-04-05", vagasRestantes:1,
+        horarios:[{id:"dia1",horario:"09:00",vagasRestantes:1}] }],
+      snapshot: { etapaOperacional: { etapa: "termsConfirmed", fluxo: "data" } } as never,
     }));
-    expect(html).toContain("Cirurgia");
-    expect(html).toContain("Novos agendamentos e confirmações dependem");
-    expect(html).not.toContain("Cirurgia confirmada");
-    expect(html).not.toContain("Tudo confirmado");
+    expect(html).toContain("Agenda para escolha dos termos");
+    expect(html).toContain('aria-label="Mês anterior"');
+    expect(html).not.toContain("Etapa atualizada pela equipe");
+  });
+
+  it("registro antigo sem subfluxo não injeta informativo administrativo no app", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props, agendamentoAtivo: cirurgia,
+      snapshot: { etapaOperacional: { etapa: "preEligibility" } } as never,
+    }));
+    expect(html).toContain("Seu grande dia já tem data");
+    expect(html).not.toContain("Etapa atualizada pela equipe");
+    expect(html).not.toContain("O acompanhamento foi direcionado");
   });
 });
 
