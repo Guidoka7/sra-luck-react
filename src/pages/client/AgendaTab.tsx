@@ -343,6 +343,12 @@ export function AgendaTab({
     }
   }
 
+  if (fluxoManual === "levantamento_prazo5") {
+    cartao = <CartaoEtapa tom="ambar" etapa="levantamento" rotulo="Agora · Levantamento financeiro"
+      titulo="Conferência financeira em andamento"
+      texto="Nossa equipe está conferindo seu contrato. O prazo operacional para esta análise é de até 5 dias úteis. Assim que o levantamento for concluído, as próximas opções disponíveis aparecerão no aplicativo.">{ajuda}</CartaoEtapa>;
+  }
+
   if (precisaReagendar && !faseManual) {
     const dataAnterior = snapshot?.retornoTermos?.dataTermos ?? null;
     cartao = (
