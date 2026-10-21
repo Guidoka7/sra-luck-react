@@ -400,10 +400,7 @@ export function AgendaTab({
       <AvisoRevisaoFinanceira status="recusada" observacao={observacaoRevisaoFinanceira ?? null} />
     ) : faseManual === "pagamento" ? (
       <EscolherFormaPagamento datas={datasDisponiveis} onSelecionada={onCusteioSelecionado} snapshot={snapshot} parcelasNaoPagas={parcelasNaoPagas} abrirSinal={abrirPagamento} />
-    ) : faseManual === "custeio_analise" ? (
-      <AgendaBloqueadaPercentual percentual={percentualContrato} parcelasPagas={parcelasPagas}
-        parcelasNecessarias={parcelasNecessarias} datas={datasDisponiveis} etapa="levantamento" />
-    ) : faseManual === "data" ? (
+    ) : faseManual === "custeio_analise" ? null : faseManual === "data" ? (
       <Card className="rounded-[18px] border border-[#CFE2D3] bg-[#FBFFFC] p-[14px]">
         {falhaDisponibilidade ? <p role="status" className="p-5 text-center text-[11px] text-[#8A6720]">{mensagemIndisponibilidade}</p>
           : datasDisponiveis.length ? <CalendarioAgendamento datas={datasDisponiveis} onConfirmar={onEscolherData} confirmando={confirmando}/>
@@ -490,10 +487,10 @@ export function AgendaTab({
       <TrilhaAgenda passo={passoDaTrilha(etapa)} />
       {cartao}
 
-      <div className="px-5 pt-5">
+      {agenda && <div className="px-5 pt-5">
         <div className="pb-[9px] text-[9.5px] font-bold uppercase tracking-[.14em] text-[#A9837C]">Sua agenda</div>
         {agenda}
-      </div>
+      </div>}
     </div>
   );
 }
