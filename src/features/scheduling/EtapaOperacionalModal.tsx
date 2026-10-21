@@ -4,6 +4,7 @@ import { ETAPAS_OPERACIONAIS, impactoMudancaEtapa, rotuloEtapaOperacional, type 
 import { PREVIAS_CLIENTE_FLUXO, type FluxoReal } from "@/lib/fluxoEtapa";
 import { agendaDoFluxo, NOMES_PENDENCIA, pendenciasParaFluxo, type PendenciaFluxo } from "@/lib/revisaoGuiadaFluxo";
 import { formatarTaxa, formatarValor, validarLevantamento, normalizarFormas } from "./levantamento";
+import { hojeSaoPaulo } from "@/lib/dataCivil";
 import { centralApi, FORMAS_CUSTEIO, HORARIOS_CIRURGIA, HORARIOS_TERMOS, type FormaCusteio, type RequisitosJornada } from "./api";
 import type { AgendaCirurgiaResponse, AgendaTermosResponse, CartaoCliente, EstagioDrawer } from "./types";
 import { V46Modal } from "./V46Modal";
@@ -16,7 +17,7 @@ const small: React.CSSProperties = { fontSize:11,lineHeight:1.55,color:"#746267"
 const label: React.CSSProperties = { fontSize:11,fontWeight:700,color:"#6A4850" };
 const field: React.CSSProperties = { width:"100%",padding:"9px 11px",border:"1px solid #E6D6DA",borderRadius:10,background:"#FFF",fontSize:12,color:"#45383E" };
 const choice: React.CSSProperties = { border:"1px solid #E8D9DC",borderRadius:10,padding:"9px 11px",background:"#FFF",fontSize:11,color:"#672C3A",fontWeight:650 };
-const hojeISO = () => new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const hojeISO = () => hojeSaoPaulo();
 const proximoMes = (mes:string,delta:number) => {const [a,m]=mes.split("-").map(Number); const d=new Date(Date.UTC(a,m-1+delta,1));return d.toISOString().slice(0,7);};
 
 export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelParcelas}:{
