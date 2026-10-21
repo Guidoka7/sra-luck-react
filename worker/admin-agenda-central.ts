@@ -496,11 +496,11 @@ async function clienteCentral(env: Env, clienteId: string) {
 async function consultarOpcoesEtapa(env: Env, clienteId: string) {
   const db = createServiceSupabaseClient(env);
   const [clienteRes, boletosRes, agRes, solicitacaoRes, liberaRes] = await Promise.all([
-    db.from("clientes").select("id,quantidade_parcelas,liberacao_financeira_solicitada_em,status_revisao_financeira,financeiro_saldo_restante").eq("id", clienteId).maybeSingle(),
+    db.from("clientes").select("id,valor_contrato,quantidade_parcelas,liberacao_financeira_solicitada_em,status_revisao_financeira,financeiro_saldo_restante,financeiro_taxa_cartao,financeiro_formas_custeio").eq("id", clienteId).maybeSingle(),
     db.from("boletos").select("id,status").eq("cliente_id", clienteId),
-    db.from("agendamentos").select("id,status,comparecimento_status,quitacao_status,termos_assinados_em,agenda_cirurgica_liberada_em,data_cirurgia,processo_concluido_em,created_at,datas(data)")
+    db.from("agendamentos").select("id,status,comparecimento_status,quitacao_status,termos_assinados_em,agenda_cirurgica_liberada_em,data_cirurgia,processo_concluido_em,previsao_cirurgia,previsao_cirurgia_confirmada_em,created_at,datas(data)")
       .eq("cliente_id", clienteId).in("status", ["confirmado","realizado"]).order("created_at", { ascending: false }),
-    db.from("solicitacoes_liberacao_financeira").select("id,status").eq("cliente_id",clienteId).order("created_at",{ascending:false}).limit(1).maybeSingle(),
+    db.from("solicitacoes_liberacao_financeira").select("id,status,forma_custeio").eq("cliente_id",clienteId).order("created_at",{ascending:false}).limit(1).maybeSingle(),
     db.rpc("agenda_liberada", {p_cliente_id:clienteId}),
   ]);
   if (clienteRes.error || boletosRes.error || agRes.error || solicitacaoRes.error || liberaRes.error)
@@ -544,6 +544,20 @@ async function consultarOpcoesEtapa(env: Env, clienteId: string) {
   },agoraSaoPaulo().data);
   return {
     x, marcos, etapaCalculada,
+    requisitos: {
+      ...x,
+      agendamentoId: ag?.id ?? null,
+      clienteId,
+      cartaDeCredito: Number(cliente.valor_contrato ?? 0),
+      saldoRestante: cliente.financeiro_saldo_restante ?? null,
+      taxaCartao: cliente.financeiro_taxa_cartao ?? null,
+      formasCusteio: Array.isArray(cliente.financeiro_formas_custeio) ? cliente.financeiro_formas_custeio : [],
+      formaCusteioEscolhida: solicitacaoRes.data?.forma_custeio ?? null,
+      previsaoCirurgia: ag?.previsao_cirurgia ?? null,
+      previsaoConfirmada: Boolean(ag?.previsao_cirurgia_confirmada_em),
+      dataTermos: one(ag?.datas)?.data ?? null,
+      dataCirurgia: ag?.data_cirurgia ?? null,
+    },
     opcoes:FLUXOS_REAIS.map((f)=>({
       ...f, bloqueio:disponibilidadeFluxo(f.id,x),
     })),
@@ -612,6 +626,61 @@ async function direcionarEtapaCliente(request: Request, env: Env, usuario: strin
     return json({ erro: "Não foi possível registrar a alteração. Nenhuma etapa foi modificada." }, 503);
   }
   return json({ ok: true, etapa: operacao === "direcionar" ? etapa : etapaCalculada, registroId: registro.id });
+}
+
+// Somente ações reais: cada operação chama RPCs existentes, com todas as
+// verificações de elegibilidade/capacidade no banco. Nunca "confirma" etapas
+// pela simples movimentação visual.
+async function registrarSolicitacaoPelaEquipe(request: Request, env: Env, usuario: string) {
+  const body = await parseBody(request);
+  const id = typeof body.clienteId === "string" ? body.clienteId : "";
+  if (!/^[0-9a-fA-F-]{36}$/.test(id)) return json({ erro: "Cliente inválida." }, 400);
+  const db = createServiceSupabaseClient(env);
+  const { data: anterior, error: erroConsulta } = await db.from("clientes")
+    .select("liberacao_financeira_solicitada_em").eq("id",id).maybeSingle();
+  if (erroConsulta || !anterior) return json({ erro: "Não foi possível consultar a cliente." }, 503);
+  if (anterior.liberacao_financeira_solicitada_em) return json({ erro: "A solicitação já foi registrada." },409);
+  // RPC original confere percentual mínimo e realiza a gravação idempotente.
+  const { error } = await db.rpc("cliente_solicitar_liberacao_financeira",{p_cliente_id:id});
+  if (error) return erroPadrao(error, ERROS_CIRURGIA);
+  const { error: erroLog } = await db.from("logs_alteracoes").insert({
+    usuario, acao:"admin_solicitou_liberacao_financeira",entidade:"clientes",
+    entidade_id:id,detalhes:{origem:"assistente_jornada",confirmacao_explicita:true},
+  });
+  if (erroLog) console.error("Solicitação registrada; auditoria administrativa complementar falhou:",erroLog);
+  return json({ok:true});
+}
+
+async function agendarTermosPelaEquipe(request: Request, env: Env, usuario: string) {
+  const body = await parseBody(request);
+  const clienteId = typeof body.clienteId === "string" ? body.clienteId : "";
+  const dataId = typeof body.dataId === "string" ? body.dataId : "";
+  const horario = typeof body.horario === "string" ? body.horario : "";
+  if (!/^[0-9a-fA-F-]{36}$/.test(clienteId) || !/^[0-9a-fA-F-]{36}$/.test(dataId)
+    || !["09:00","09:30","10:00","10:30","11:00","11:30","12:00","12:30"].includes(horario))
+    return json({erro:"Selecione data e horário válidos para a assinatura."},400);
+  const db = createServiceSupabaseClient(env);
+  const requisitos = await consultarOpcoesEtapa(env,clienteId);
+  const motivo = disponibilidadeFluxo("data",requisitos.x);
+  if(motivo) return json({erro:motivo},409);
+  if (requisitos.requisitos.saldoRestante === null) return json({erro:"Saldo financeiro não conferido."},409);
+  const { data: agendamentoId, error } = await db.rpc("agendar_data",{
+    p_cliente_id:clienteId,p_data_id:dataId,p_horario_termos:horario,
+    p_valor_contrato:requisitos.requisitos.cartaDeCredito,
+  });
+  if(error) return erroPadrao(error,{
+    ...ERROS_CIRURGIA,
+    HORARIO_ESGOTADO:"Horário ocupado. Escolha outro.",
+    HORARIO_NAO_LIBERADO:"Horário não liberado pela agenda.",
+    DATA_INDISPONIVEL:"Data indisponível.",
+    CLIENTE_JA_AGENDADA:"A cliente já possui assinatura agendada.",
+  });
+  const {error:erroLog}=await db.from("logs_alteracoes").insert({
+    usuario,acao:"admin_agendou_termos",entidade:"agendamentos",entidade_id:agendamentoId,
+    detalhes:{cliente_id:clienteId,data_id:dataId,horario,origem:"assistente_jornada"},
+  });
+  if(erroLog) console.error("Agendamento efetivado; falhou auditoria complementar:",erroLog);
+  return json({ok:true,agendamentoId});
 }
 
 // ----------------------------------------------------------------------------
@@ -1027,10 +1096,23 @@ export async function adminAgendaCentral(request: Request, env: Env): Promise<Re
       if (!/^[0-9a-fA-F-]{36}$/.test(clienteId)) return json({ erro:"Cliente inválida." },400);
       try {
         const d=await consultarOpcoesEtapa(env,clienteId);
-        return json({opcoes:d.opcoes, etapaCalculada:d.etapaCalculada});
+        return json({opcoes:d.opcoes, etapaCalculada:d.etapaCalculada, requisitos:d.requisitos});
       } catch {return json({erro:"Não foi possível consultar os fluxos."},503);}
     }
     return direcionarEtapaCliente(request, env, usuario);
+  }
+  if (path === "/api/admin/central/etapa-operacional/solicitacao" && request.method === "POST") {
+    const colaborador = await buscarColaboradorAdminAtivo(sessao.adminId,env).catch(()=>null);
+    if (!colaborador || !temPermissaoAdmin(colaborador,PERMISSOES_ADMIN.CLIENTES_EDITAR))
+      return json({erro:"Permissão de edição de clientes necessária."},403);
+    return registrarSolicitacaoPelaEquipe(request,env,usuario);
+  }
+  if (path === "/api/admin/central/etapa-operacional/agendar-termos" && request.method === "POST") {
+    const colaborador = await buscarColaboradorAdminAtivo(sessao.adminId,env).catch(()=>null);
+    if (!colaborador || !temPermissaoAdmin(colaborador,PERMISSOES_ADMIN.CLIENTES_EDITAR)
+      || !temPermissaoAdmin(colaborador,PERMISSOES_ADMIN.AGENDA_GERENCIAR))
+      return json({erro:"Permissão de gerenciar agenda necessária."},403);
+    return agendarTermosPelaEquipe(request,env,usuario);
   }
   if (path === "/api/admin/central/visao-geral" && request.method === "GET") return visaoGeral(env);
   const clienteMatch = path.match(/^\/api\/admin\/central\/cliente\/([^/]+)$/);
