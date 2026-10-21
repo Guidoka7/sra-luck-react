@@ -713,10 +713,27 @@ async function abrirBloquearData(request: Request, env: Env, tabela: "datas" | "
       payload.vagas_totais = Number.isFinite(vagas) && vagas > 0 ? Math.max(1, Math.floor(vagas)) : 1;
     }
   }
-  const { data: atualizado, error } = await db.from(tabela).upsert(payload, { onConflict: "data" }).select("*").maybeSingle();
+  // No calendário de termos, UPDATE explícito mantém os horários salvos
+  // quando o Admin fecha o dia. Upsert parcial poderia restaurar o default.
+  let atualizado: any;
+  let error: any;
+  if (tabela === "datas") {
+    const existente = await db.from("datas").select("id").eq("data", data).maybeSingle();
+    if (existente.error) return json({ erro: "Não foi possível verificar esta data." }, 503);
+    const salvo = existente.data
+      ? await db.from("datas").update(payload).eq("id", existente.data.id).select("*").maybeSingle()
+      : await db.from("datas").insert(payload).select("*").maybeSingle();
+    atualizado = salvo.data;
+    error = salvo.error;
+  } else {
+    const salvo = await db.from(tabela).upsert(payload, { onConflict: "data" }).select("*").maybeSingle();
+    atualizado = salvo.data;
+    error = salvo.error;
+  }
   if (error) {
-    if (String(error.message).includes("HORARIO_COM_AGENDAMENTO"))
-      return json({ erro: "Há assinaturas agendadas em horários que você tentou desabilitar. Mantenha esses horários liberados." }, 409);
+    const motivo = String(error.message ?? "");
+    if (motivo.includes("HORARIO_COM_AGENDAMENTO") || motivo.includes("CAPACIDADE_INFERIOR_RESERVAS"))
+      return json({ erro: "Esta data já possui agendamentos que precisam permanecer liberados. Confira os horários ocupados." }, 409);
     return json({ erro: publicError(error) }, 500);
   }
   return json({ ok: true, data: atualizado });
