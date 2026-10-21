@@ -62,7 +62,7 @@ export type AgendaData = {
   retornoTermos?: { motivo: "ausencia" | "sem_quitacao"; dataTermos: string | null } | null;
   agendamentoAtivo: AgendamentoAgenda | null;
   agendamentoConcluido: AgendamentoAgenda | null;
-  datasDisponiveis: { id: string; data: string; vagasRestantes: number }[];
+  datasDisponiveis: { id: string; data: string; vagasRestantes: number; horarios?: { id: string; horario: string; vagasRestantes: number }[] }[];
   datasCirurgiaDisponiveis?: { id: string; data: string; vagasRestantes: number }[];
   agendaCirurgicaLiberada: boolean;
   agendaCirurgicaLiberarEm: string | null;
