@@ -163,14 +163,16 @@ html.dark .client-app .sl-clube-aguarde {
   outline-offset: 5px;
 }
 .client-app .sl-clube-aguarde__nucleo .sl-marca {
+  z-index: 1;
   width: 164px;
   margin: 0;
+  pointer-events: none;
   filter: var(--marca-sombra);
 }
 .client-app .sl-clube-aguarde__onda {
   position: absolute;
   inset: -2px;
-  z-index: -1;
+  z-index: 0;
   border: 1.5px solid rgba(255, 222, 169, .94);
   border-radius: inherit;
   box-shadow: 0 0 28px rgba(255, 218, 167, .35);
