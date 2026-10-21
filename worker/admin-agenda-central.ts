@@ -688,7 +688,7 @@ async function abrirBloquearData(request: Request, env: Env, tabela: "datas" | "
   const acao = body.acao;
   const vagas = Number(body.vagasTotais);
   const horariosPermitidos = ["09:00","09:30","10:00","10:30","11:00","11:30","12:00","12:30"];
-  const horas = body.horariosLiberados;
+  const horas: string[] = Array.isArray(body.horariosLiberados) ? body.horariosLiberados as string[] : [];
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return json({ erro: "Informe uma data válida." }, 400);
   if (data < agoraSaoPaulo().data) return json({ erro: "Esta data já passou e não pode mais ser alterada." }, 409);
   if (acao !== "liberar" && acao !== "bloquear") return json({ erro: "A ação deve ser liberar ou bloquear." }, 400);
