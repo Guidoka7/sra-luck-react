@@ -1,4 +1,5 @@
 import { etapaOperacionalValida, type DirecionamentoEtapa } from "../src/lib/etapaOperacional";
+import { fluxoValido, type FluxoReal } from "../src/lib/fluxoEtapa";
 import { createServiceSupabaseClient } from "./supabase";
 
 /**
@@ -29,8 +30,11 @@ export async function carregarEtapasOperacionais(db: Db, clienteIds: string[]) {
       if (!id || resultado.has(id)) continue;
       const etapa = (log.detalhes as Record<string, unknown> | null)?.etapa;
       const motivo = (log.detalhes as Record<string, unknown> | null)?.motivo;
+      const fluxo = (log.detalhes as Record<string, unknown> | null)?.fluxo;
+      const marcoInicial = (log.detalhes as Record<string, unknown> | null)?.marcoInicial;
       resultado.set(id, etapaOperacionalValida(etapa) ? {
         etapa,
+        ...(fluxoValido(fluxo) ? { fluxo, marcoInicial: String(marcoInicial ?? "") } : {}),
         motivo: typeof motivo === "string" ? motivo : "",
         em: String(log.created_at),
         usuario: String(log.usuario),
@@ -55,13 +59,14 @@ export async function carregarEtapaOperacional(db: Db, clienteId: string) {
   if (!data || !etapaOperacionalValida(detalhes?.etapa)) return null;
   return {
     etapa: detalhes.etapa,
+    ...(fluxoValido(detalhes?.fluxo) ? { fluxo: detalhes.fluxo, marcoInicial: String(detalhes.marcoInicial ?? "") } : {}),
     motivo: typeof detalhes.motivo === "string" ? detalhes.motivo : "",
     em: String(data.created_at), usuario: String(data.usuario), registroId: String(data.id),
   } satisfies DirecionamentoEtapa;
 }
 
 export async function registrarEtapaOperacional(db: Db, clienteId: string, usuario: string, detalhes: {
-  etapa: string | null; anterior: string; etapaCalculada: string; motivo: string; operacao: "direcionar" | "restaurar";
+  etapa: string | null; fluxo: FluxoReal | null; marcoInicial: string | null; anterior: string; etapaCalculada: string; motivo: string; operacao: "direcionar" | "restaurar";
 }) {
   return db.from("logs_alteracoes").insert({
     usuario, acao: ACAO, entidade: ENTIDADE, entidade_id: clienteId, detalhes,
