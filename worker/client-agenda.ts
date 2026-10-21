@@ -1,5 +1,6 @@
 import { regrasOperacionais } from "./regras-operacionais";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { carregarEtapaOperacional } from "./etapa-operacional";
 import { getCookie, verificarTokenSessao } from "./session";
 import { agoraSaoPaulo } from "./surgery-release";
 import { dataCivilValida } from "../src/lib/dataCivil";
@@ -34,6 +35,7 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
     .eq("id", s.clienteId)
     .single();
   if (!cliente) return json({ erro: "Cliente não encontrada." }, 404);
+  const etapaOperacional = await carregarEtapaOperacional(supabase, cliente.id);
 
   const { data: agendamentos } = await supabase.from("agendamentos")
     .select("id,data_id,status,horario_termos,termos_assinados_em,comparecimento_status,comparecimento_em,quitacao_status,quitacao_em,previsao_cirurgia,previsao_cirurgia_confirmada_em,data_cirurgia,horario_cirurgia,valor_contrato,agenda_cirurgica_liberada_em,created_at,datas(data)")
@@ -238,6 +240,7 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
     },
     termosAguardandoNovaEscolha: Boolean(cliente.financeiro_confirmado_em) && !ativo,
     retornoTermos,
+    etapaOperacional,
     erroDisponibilidadeTermos,
     decisaoReagendamentoPendente,
     reagendamentoAdmin,
