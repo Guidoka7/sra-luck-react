@@ -1,0 +1,69 @@
+import { etapaOperacionalValida, type DirecionamentoEtapa } from "../src/lib/etapaOperacional";
+import { createServiceSupabaseClient } from "./supabase";
+
+/**
+ * Audit trail append-only: nenhuma coluna de contrato/parcelas/agendamentos
+ * é alterada pelo direcionamento. O último evento vence, inclusive restauração.
+ */
+const ACAO = "direcionou_etapa_operacional";
+const ENTIDADE = "clientes";
+type Db = ReturnType<typeof createServiceSupabaseClient>;
+
+export async function carregarEtapasOperacionais(db: Db, clienteIds: string[]) {
+  const resultado = new Map<string, DirecionamentoEtapa | null>();
+  if (!clienteIds.length) return resultado;
+  // Evita IN excessivo em bases grandes; preserva os últimos registros por cliente.
+  for (let i = 0; i < clienteIds.length; i += 150) {
+    const lote = clienteIds.slice(i, i + 150);
+    const { data, error } = await db.from("logs_alteracoes")
+      .select("id,entidade_id,usuario,acao,created_at,detalhes")
+      .eq("entidade", ENTIDADE)
+      .eq("acao", ACAO)
+      .in("entidade_id", lote)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(10000);
+    if (error) throw error;
+    for (const log of data ?? []) {
+      const id = String(log.entidade_id ?? "");
+      if (!id || resultado.has(id)) continue;
+      const etapa = (log.detalhes as Record<string, unknown> | null)?.etapa;
+      const motivo = (log.detalhes as Record<string, unknown> | null)?.motivo;
+      resultado.set(id, etapaOperacionalValida(etapa) ? {
+        etapa,
+        motivo: typeof motivo === "string" ? motivo : "",
+        em: String(log.created_at),
+        usuario: String(log.usuario),
+        registroId: String(log.id),
+      } : null);
+    }
+  }
+  return resultado;
+}
+
+export async function carregarEtapaOperacional(db: Db, clienteId: string) {
+  const { data, error } = await db.from("logs_alteracoes")
+    .select("id,usuario,created_at,detalhes")
+    .eq("entidade", ENTIDADE)
+    .eq("entidade_id", clienteId)
+    .eq("acao", ACAO)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(1).maybeSingle();
+  if (error) throw error;
+  const detalhes = data?.detalhes as Record<string, unknown> | undefined;
+  if (!data || !etapaOperacionalValida(detalhes?.etapa)) return null;
+  return {
+    etapa: detalhes.etapa,
+    motivo: typeof detalhes.motivo === "string" ? detalhes.motivo : "",
+    em: String(data.created_at), usuario: String(data.usuario), registroId: String(data.id),
+  } satisfies DirecionamentoEtapa;
+}
+
+export async function registrarEtapaOperacional(db: Db, clienteId: string, usuario: string, detalhes: {
+  etapa: string | null; anterior: string; etapaCalculada: string; motivo: string; operacao: "direcionar" | "restaurar";
+}) {
+  return db.from("logs_alteracoes").insert({
+    usuario, acao: ACAO, entidade: ENTIDADE, entidade_id: clienteId, detalhes,
+  }).select("id").single();
+}
