@@ -53,7 +53,7 @@ begin
     and status in ('confirmado','realizado')
   order by created_at desc limit 1 for update;
   v_hora := p_horario::time;
-  v_assinado_em := (p_data::timestamp + v_hora) at time zone 'America/Sao_Paulo';
+  v_assinado_em := (p_data + v_hora) at time zone 'America/Sao_Paulo';
   if found then
     if v_atual.termos_assinados_em is not null then
        raise exception 'ASSINATURA_JA_CONFIRMADA';
