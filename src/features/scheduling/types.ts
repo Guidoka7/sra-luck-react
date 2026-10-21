@@ -1,3 +1,4 @@
+import type { DirecionamentoEtapa } from "@/lib/etapaOperacional";
 export type EstagioCentral = "preEligibility" | "financialReview" | "termsConfirmed" | "financialRelease" | "surgeryConfirmed";
 export type EstagioDrawer = EstagioCentral | "concluido";
 
@@ -6,6 +7,10 @@ export type StatusQuitacao = "pendente" | "paga" | "nao_realizada";
 
 export interface CartaoCliente {
   id: string;
+  /** Etapa da fila após eventual direcionamento pela equipe. */
+  etapaOperacional?: DirecionamentoEtapa | null;
+  /** Etapa derivada exclusivamente dos fatos registrados. */
+  etapaCalculada?: EstagioDrawer;
   nome: string;
   cpf: string | null;
   procedimento: string | null;
