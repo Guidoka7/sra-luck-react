@@ -10,7 +10,7 @@ import { EscolherFormaPagamento } from "@/components/cliente/EscolherFormaPagame
 import { AvisoRevisaoFinanceira } from "@/components/cliente/AvisoRevisaoFinanceira";
 import { etapaAgenda, passoDaTrilha, prazoLiberacaoDiasUteis, statusAgenda, termosJaAssinados, TRILHA_AGENDA, type EtapaAgenda } from "@/components/cliente/agenda/agendaEtapa";
 import { hojeSaoPaulo } from "@/lib/dataCivil";
-import { etapaDoFluxo, obterFluxo, fluxoValido } from "@/lib/fluxoEtapa";
+import { etapaDoFluxo, fluxoValido, PREVIAS_CLIENTE_FLUXO } from "@/lib/fluxoEtapa";
 import type { AgendaData, FormaCusteio, StatusRevisaoFinanceira } from "@/lib/clienteAgenda";
 import { percentualNecessario } from "@/lib/utils";
 
@@ -219,7 +219,7 @@ export function AgendaTab({
   // O servidor valida os pré-requisitos do fluxo antes de autorizá-lo.
   const fluxoManual = fluxoValido(snapshot?.etapaOperacional?.fluxo) ? snapshot!.etapaOperacional!.fluxo : null;
   const faseManual = fluxoManual ? etapaDoFluxo(fluxoManual) : null;
-  const resumoFluxo = fluxoManual ? obterFluxo(fluxoManual) : null;
+  const previaManual = fluxoManual ? PREVIAS_CLIENTE_FLUXO[fluxoManual] : null;
   // A data jamais dispara reagendamento sozinha. Somente uma ação administrativa
   // expressa ("Deixar a cliente escolher no app") desbloqueia o calendário.
   const precisaReagendar = Boolean(!agendamentoAtivo && !agendamentoConcluido && snapshot?.retornoTermos);
@@ -242,7 +242,7 @@ export function AgendaTab({
   const agendamentoAtual = agendamentoAtivo ?? agendamentoConcluido;
   const termosAssinados = !precisaReagendar && termosJaAssinados(agendamentoAtivo, agendamentoConcluido);
   const cirurgiaConfirmada = Boolean(agendamentoAtual?.dataCirurgia);
-  const tituloAgenda = resumoFluxo ? resumoFluxo.titulo
+  const tituloAgenda = previaManual ? previaManual.titulo
     : cirurgiaConfirmada
     ? "Seu grande dia já tem data!"
     : precisaReagendar
@@ -257,7 +257,7 @@ export function AgendaTab({
           ? "Assinatura dos termos agendada"
           : "Seu próximo grande passo";
 
-  const copyAgenda = resumoFluxo ? resumoFluxo.resumo
+  const copyAgenda = previaManual ? previaManual.texto
     : cirurgiaConfirmada
     ? "Sua cirurgia está confirmada. Mais uma conquista no caminho para realizar o seu sonho."
     : precisaReagendar
