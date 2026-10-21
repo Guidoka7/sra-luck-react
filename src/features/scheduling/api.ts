@@ -59,7 +59,11 @@ export const centralApi = {
 
   registrarSolicitacaoFinanceira: (clienteId: string) =>
     post("/api/admin/central/etapa-operacional/solicitacao", { clienteId }),
-  agendarTermosJornada: (clienteId: string, dataId: string, horario: string) =>
+  registrarCusteioJornada: (clienteId: string, formaCusteio: FormaCusteio, referencia: string) =>
+    post("/api/admin/central/etapa-operacional/custeio", { clienteId, formaCusteio, referencia }),
+  registrarAssinaturaHistorica: (clienteId: string, assinaturaEm: string, horario: string, previsao: string, referencia: string) =>
+    post("/api/admin/central/etapa-operacional/assinatura-historica", { clienteId, assinaturaEm, horario, previsao, referencia }),
+    agendarTermosJornada: (clienteId: string, dataId: string, horario: string) =>
     post("/api/admin/central/etapa-operacional/agendar-termos", { clienteId, dataId, horario }),
 
   confirmarPrevisao: (agendamentoId: string, previsao: string) => post("/api/admin/central/previsao", { agendamentoId, previsao }),
