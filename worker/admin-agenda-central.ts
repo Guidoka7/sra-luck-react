@@ -297,7 +297,7 @@ async function visaoGeral(env: Env) {
   return json({ hoje, filas, disponibilidade });
 }
 
-type RetornoTermos = { motivo: "ausencia" | "sem_quitacao"; em: string; dataTermos: string | null };
+type RetornoTermos = { agendamentoId: string; motivo: "ausencia" | "sem_quitacao"; em: string; dataTermos: string | null };
 
 /**
  * Último agendamento de termos cancelado por ausência ou saldo não quitado
@@ -306,7 +306,7 @@ type RetornoTermos = { motivo: "ausencia" | "sem_quitacao"; em: string; dataTerm
  */
 async function carregarRetornos(db: ReturnType<typeof createServiceSupabaseClient>, clienteIds: string[]) {
   const { data, error } = await db.from("agendamentos")
-    .select("cliente_id,comparecimento_status,comparecimento_em,quitacao_status,quitacao_em,updated_at,datas(data)")
+    .select("id,cliente_id,comparecimento_status,comparecimento_em,quitacao_status,quitacao_em,updated_at,datas(data)")
     .in("cliente_id", clienteIds)
     .eq("status", "cancelado")
     .or("comparecimento_status.eq.nao_compareceu,quitacao_status.eq.nao_realizada")
@@ -317,6 +317,7 @@ async function carregarRetornos(db: ReturnType<typeof createServiceSupabaseClien
     if (mapa.has(a.cliente_id)) continue;
     const ausencia = a.comparecimento_status === "nao_compareceu";
     mapa.set(a.cliente_id, {
+      agendamentoId: a.id,
       motivo: ausencia ? "ausencia" : "sem_quitacao",
       em: String((ausencia ? a.comparecimento_em : a.quitacao_em) ?? a.updated_at ?? ""),
       dataTermos: one<any>(a.datas)?.data ?? null,
