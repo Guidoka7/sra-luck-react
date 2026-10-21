@@ -60,6 +60,10 @@ export type AgendaData = {
   solicitacaoLiberacaoFinanceira: SolicitacaoLiberacaoFinanceira | null;
   /** Última assinatura cancelada por ausência ou falta de quitação; não é um agendamento ativo. */
   retornoTermos?: { motivo: "ausencia" | "sem_quitacao"; dataTermos: string | null } | null;
+  /** Registro de ausência/pendência feito; somente Admin pode definir quem reagenda. */
+  decisaoReagendamentoPendente?: boolean;
+  /** Nova reserva de termos realizada diretamente pelo Admin. */
+  reagendamentoAdmin?: boolean;
   agendamentoAtivo: AgendamentoAgenda | null;
   agendamentoConcluido: AgendamentoAgenda | null;
   datasDisponiveis: { id: string; data: string; vagasRestantes: number; horarios?: { id: string; horario: string; vagasRestantes: number }[] }[];
