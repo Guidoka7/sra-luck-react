@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { apiJson } from "../lib/api";
 import { primeiroNome } from "../lib/utils";
 import { CelebracaoData } from "@/components/cliente/CelebracaoData";
@@ -179,25 +178,6 @@ export function AgendaPage() {
     }
   }
 
-  async function reagendarTermos(dataId: string, horario: string, agendamentoId: string) {
-    if (confirmando) return;
-    setConfirmando(true);
-    setErro(null);
-    try {
-      await apiJson("/api/cliente/agendamento/reagendar", {
-        method: "POST",
-        body: JSON.stringify({ dataId, horario, agendamentoId, origem: "pendencia_no_dia" }),
-      });
-      await carregar(true);
-      toast.success("Nova data da assinatura confirmada.");
-    } catch (error) {
-      setErro(error instanceof Error ? error.message : "Não foi possível reagendar sua assinatura.");
-      await carregar(true);
-    } finally {
-      setConfirmando(false);
-    }
-  }
-
   const abrirDestino = useCallback((destino: string | null | undefined) => {
     const alvo = abaDoDestino(destino);
     if (!alvo) return;
@@ -342,7 +322,6 @@ export function AgendaPage() {
             custeioAprovado={custeioAprovado}
             confirmando={confirmando}
             onEscolherData={escolherData}
-            onReagendarTermos={reagendarTermos}
             onCusteioSelecionado={recarregarSilencioso}
             onAgendaAtualizada={recarregarSilencioso}
             onLiberacaoSolicitada={recarregarSilencioso}
