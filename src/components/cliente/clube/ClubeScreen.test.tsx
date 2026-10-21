@@ -11,7 +11,9 @@ describe("Clube de Vantagens em desenvolvimento", () => {
     expect(html).toContain("Estamos preparando algo");
     expect(html).toContain("especial");
     expect(html).not.toMatch(/Resgatar|Extrato|Meus pontos|Missões|Indicações|Solicitar meu voucher/);
-    expect(html).not.toContain("<button");
+    expect(html).toContain('aria-label="Marca oficial Sra. Luck"');
+    expect(html).toContain('aria-label="Reproduzir brilho da marca Sra. Luck"');
+    expect(html.match(/<button/g)).toHaveLength(1);
   });
 
   it("mantém a navegação de retorno quando aberta por Mais", () => {
