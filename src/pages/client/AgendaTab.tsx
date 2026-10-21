@@ -219,6 +219,7 @@ export function AgendaTab({
   // O servidor valida os pré-requisitos do fluxo antes de autorizá-lo.
   const fluxoManual = fluxoValido(snapshot?.etapaOperacional?.fluxo) ? snapshot!.etapaOperacional!.fluxo : null;
   const faseManual = fluxoManual ? etapaDoFluxo(fluxoManual) : null;
+  const exibicaoAgenda = fluxoManual ? snapshot?.etapaOperacional?.exibicaoAgenda ?? "auto" : "auto";
   const previaManual = fluxoManual ? PREVIAS_CLIENTE_FLUXO[fluxoManual] : null;
   // A data jamais dispara reagendamento sozinha. Somente uma ação administrativa
   // expressa ("Deixar a cliente escolher no app") desbloqueia o calendário.
@@ -488,9 +489,16 @@ export function AgendaTab({
       <TrilhaAgenda passo={passoDaTrilha(etapa)} />
       {cartao}
 
-      {agenda && <div className="px-5 pt-5">
+      {exibicaoAgenda !== "ocultar" && (agenda || exibicaoAgenda === "mostrar") && <div className="px-5 pt-5">
         <div className="pb-[9px] text-[9.5px] font-bold uppercase tracking-[.14em] text-[#A9837C]">Sua agenda</div>
-        {agenda}
+        {agenda ?? <div className="rounded-[16px] border border-[#E9D6D9] bg-[#FBF8F7] p-4">
+          <p className="text-[12px] font-semibold text-[#7D2434]">
+            {fluxoManual === "prazo_cirurgia" ? "Agenda cirúrgica em liberação" : "Agenda temporariamente bloqueada"}
+          </p>
+          <p className="mt-2 text-[11px] leading-relaxed text-[#8A7774]">
+            O calendário ficará disponível quando as confirmações e os requisitos desta etapa forem concluídos.
+          </p>
+        </div>}
       </div>}
     </div>
   );
