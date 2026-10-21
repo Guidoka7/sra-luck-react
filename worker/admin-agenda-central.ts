@@ -630,6 +630,54 @@ async function direcionarEtapaCliente(request: Request, env: Env, usuario: strin
   return json({ ok: true, etapa: operacao === "direcionar" ? etapa : etapaCalculada, registroId: registro.id });
 }
 
+// Registra a escolha do custeio pela equipe no MESMO cadastro usado pelo
+// formulário da cliente. Nunca marca saldo como pago. A quitação exige RPC
+// específica do financeiro, que concilia parcelas e preserva auditoria.
+async function escolherCusteioPelaEquipe(request: Request,env: Env,usuario:string) {
+  const body=await parseBody(request);
+  const clienteId=typeof body.clienteId==="string"?body.clienteId:"";
+  const forma=typeof body.formaCusteio==="string"?body.formaCusteio:"";
+  const referencia=typeof body.referencia==="string"?body.referencia.trim():"";
+  if(!/^[0-9a-fA-F-]{36}$/.test(clienteId)) return json({erro:"Cliente inválida."},400);
+  if(!["cartao","pix","cheques","boleto_100"].includes(forma)) return json({erro:"Escolha uma forma de quitação válida."},400);
+  if(referencia.length<8||referencia.length>250) return json({erro:"Informe uma referência verificável da escolha (8 a 250 caracteres)."},400);
+  const db=createServiceSupabaseClient(env);
+  const {data:cliente,error:erroCliente}=await db.from("clientes")
+    .select("id,status_revisao_financeira,financeiro_saldo_restante,financeiro_taxa_cartao,financeiro_formas_custeio")
+    .eq("id",clienteId).maybeSingle();
+  if(erroCliente||!cliente)return json({erro:"Não foi possível consultar a situação financeira."},503);
+  if(cliente.status_revisao_financeira!=="aprovada"||cliente.financeiro_saldo_restante==null)
+    return json({erro:"Conclua primeiro o levantamento financeiro com saldo e formas permitidas."},409);
+  const permitidas=Array.isArray(cliente.financeiro_formas_custeio)?cliente.financeiro_formas_custeio:[];
+  if(!permitidas.includes(forma)) return json({erro:"Esta forma não foi autorizada no levantamento."},409);
+  const {data:existente,error:erroExistente}=await db.from("solicitacoes_liberacao_financeira")
+    .select("id,forma_custeio,status").eq("cliente_id",clienteId)
+    .in("status",["pendente","em_analise","aprovada"])
+    .order("created_at",{ascending:false}).limit(1).maybeSingle();
+  if(erroExistente)return json({erro:"Não foi possível verificar escolhas anteriores."},503);
+  if(existente)return existente.forma_custeio===forma
+    ? json({ok:true,id:existente.id,jaRegistrada:true})
+    : json({erro:"Já existe uma escolha de custeio vigente. Revise-a no financeiro antes de substituí-la."},409);
+  const saldo=Math.round(Number(cliente.financeiro_saldo_restante)*100)/100;
+  if(!Number.isFinite(saldo)||saldo<0)return json({erro:"Saldo financeiro inválido. Revise o levantamento."},409);
+  const taxa=forma==="cartao"?Number(cliente.financeiro_taxa_cartao??5.4):0;
+  if(!Number.isFinite(taxa)||taxa<0||taxa>100)return json({erro:"Taxa de cartão inválida."},409);
+  const total=Math.round(saldo*(1+taxa/100)*100)/100;
+  const observacao="Forma de quitação informada à equipe. Referência: "+referencia+". Pagamento ainda depende de confirmação financeira.";
+  const {data:registro,error}=await db.from("solicitacoes_liberacao_financeira").insert({
+    cliente_id:clienteId,forma_custeio:forma,saldo_restante:saldo,taxa_cartao:taxa,
+    total_com_taxa:total,status:"aprovada",observacao,
+  }).select("id").single();
+  if(error||!registro){console.error("Falha na escolha de custeio pela equipe:",error);return json({erro:"Não foi possível registrar a forma de quitação."},503);}
+  const {error:erroLog}=await db.from("logs_alteracoes").insert({
+    usuario,acao:"admin_registrou_forma_custeio",entidade:"solicitacoes_liberacao_financeira",
+    entidade_id:registro.id,detalhes:{cliente_id:clienteId,forma_custeio:forma,referencia,
+      saldo_restante:saldo,taxa_cartao:taxa,quitacao_confirmada:false,origem:"assistente_jornada"},
+  });
+  if(erroLog)console.error("Custeio gravado; log complementar falhou:",erroLog);
+  return json({ok:true,id:registro.id,quitacaoConfirmada:false});
+}
+
 // Somente ações reais: cada operação chama RPCs existentes, com todas as
 // verificações de elegibilidade/capacidade no banco. Nunca "confirma" etapas
 // pela simples movimentação visual.
@@ -1102,6 +1150,11 @@ export async function adminAgendaCentral(request: Request, env: Env): Promise<Re
       } catch {return json({erro:"Não foi possível consultar os fluxos."},503);}
     }
     return direcionarEtapaCliente(request, env, usuario);
+  }
+  if(path==="/api/admin/central/etapa-operacional/custeio"&&request.method==="POST"){
+    const semPermissao=await exigirPermissaoFinanceira(sessao.adminId,env);
+    if(semPermissao)return semPermissao;
+    return escolherCusteioPelaEquipe(request,env,usuario);
   }
   if (path === "/api/admin/central/etapa-operacional/solicitacao" && request.method === "POST") {
     const colaborador = await buscarColaboradorAdminAtivo(sessao.adminId,env).catch(()=>null);
