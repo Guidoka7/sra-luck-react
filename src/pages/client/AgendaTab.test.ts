@@ -128,8 +128,31 @@ describe("AgendaTab — subfluxos reais escolhidos pelo Admin", () => {
         horarios:[{id:"dia1",horario:"09:00",vagasRestantes:1}] }],
       snapshot: { etapaOperacional: { etapa: "termsConfirmed", fluxo: "data" } } as never,
     }));
-    expect(html).toContain("Agenda para escolha dos termos");
+    expect(html).toContain("Escolha sua data");
     expect(html).toContain('aria-label="Mês anterior"');
+    expect(html).not.toContain("Etapa atualizada pela equipe");
+  });
+
+  it("ocultar agenda retira calendário sem mudar a etapa ou comprovantes", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props,
+      datasDisponiveis: [{id:"d",data:"2099-04-05",vagasRestantes:1,
+        horarios:[{id:"d",horario:"09:00",vagasRestantes:1}]}],
+      snapshot: {etapaOperacional:{etapa:"termsConfirmed",fluxo:"data",exibicaoAgenda:"ocultar"}} as never,
+    }));
+    expect(html).toContain("Escolha sua data");
+    expect(html).not.toContain('aria-label="Mês anterior"');
+    expect(html).not.toContain(">Sua agenda<");
+  });
+
+  it("exibir agenda bloqueada informa a pendência mas não publica datas clicáveis", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props,
+      agendaLiberada:false,
+      snapshot: {etapaOperacional:{etapa:"financialReview",fluxo:"custeio_analise",exibicaoAgenda:"mostrar"}} as never,
+    }));
+    expect(html).toContain("Agenda temporariamente bloqueada");
+    expect(html).not.toContain('aria-label="Mês anterior"');
     expect(html).not.toContain("Etapa atualizada pela equipe");
   });
 
