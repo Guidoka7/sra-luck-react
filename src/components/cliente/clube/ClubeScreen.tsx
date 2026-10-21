@@ -52,7 +52,7 @@ export function ClubeScreen({ onVoltar }: ClubeScreenProps) {
       >
         <div className="sl-clube-aguarde__luz" aria-hidden="true" />
 
-        <div className="sl-clube-aguarde__arte" aria-hidden="true">
+        <div className="sl-clube-aguarde__arte">
           <span className="sl-clube-aguarde__halo" />
           <span className="sl-clube-aguarde__orbita sl-clube-aguarde__orbita--externa" />
           <span className="sl-clube-aguarde__orbita sl-clube-aguarde__orbita--tracejada" />
@@ -69,7 +69,7 @@ export function ClubeScreen({ onVoltar }: ClubeScreenProps) {
             animate={reduzirMovimento ? undefined : { y: [0, -5, 0] }}
             whileHover={reduzirMovimento ? undefined : { scale: 1.035 }}
             whileTap={reduzirMovimento ? undefined : { scale: 0.96 }}
-            transition={reduzirMovimento ? undefined : { duration: 5.4, ease: "easeInOut", repeat: Infinity }}
+            transition={reduzirMovimento ? undefined : { y: { duration: 5.4, ease: "easeInOut", repeat: Infinity }, scale: { type: "spring", stiffness: 310, damping: 24 } }}
           >
             <MarcaSraLuck className="sl-clube-aguarde__marca" alt="Marca oficial Sra. Luck" />
             <AnimatePresence initial={false}>
