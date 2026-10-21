@@ -39,7 +39,7 @@ begin
     end if;
     if v_novo <> v_ddl then execute v_novo; end if;
   end loop;
-end
+end;
 $mig_horarios$;
 
 
