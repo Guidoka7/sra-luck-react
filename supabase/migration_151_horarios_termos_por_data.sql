@@ -65,11 +65,12 @@ declare
   v_dia_ocupadas integer;
 begin
   if new.status <> 'confirmado' then return new; end if;
-  if tg_op = 'UPDATE'
-    and new.data_id is not distinct from old.data_id
-    and new.horario_termos is not distinct from old.horario_termos
-    and old.status = 'confirmado'
-  then return new; end if;
+  if tg_op = 'UPDATE' then
+    if new.data_id is not distinct from old.data_id
+      and new.horario_termos is not distinct from old.horario_termos
+      and old.status = 'confirmado'
+    then return new; end if;
+  end if;
 
   v_horario := left(new.horario_termos::text, 5);
   select * into v_data from public.datas where id = new.data_id for update;
@@ -79,7 +80,7 @@ begin
   then
     raise exception using errcode='P0001', message='DATA_INDISPONIVEL';
   end if;
-  if not (v_horario = any(v_data.horarios_liberados)) then
+  if v_horario is null or not (v_horario = any(v_data.horarios_liberados)) then
     raise exception using errcode='P0001', message='HORARIO_NAO_LIBERADO';
   end if;
   if v_data.data = (timezone('America/Sao_Paulo', now()))::date
