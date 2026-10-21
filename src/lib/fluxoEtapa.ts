@@ -6,6 +6,7 @@ export const FLUXOS_REAIS = [
   { id: "percentual", etapa: "preEligibility", titulo: "Pagando parcelas", resumo: "Exibir parcelas pagas e o acesso ao Financeiro.", proximo: "Após a elegibilidade, solicitar liberação financeira." },
   { id: "elegivel", etapa: "preEligibility", titulo: "Solicitar liberação financeira", resumo: "Exibir a solicitação de liberação já existente no aplicativo.", proximo: "Após a solicitação, o levantamento seguirá para conferência." },
   { id: "levantamento", etapa: "financialReview", titulo: "Conferência do financeiro", resumo: "Mostrar levantamento em andamento e manter a agenda bloqueada.", proximo: "Após aprovação real, apresentar escolha do pagamento." },
+  { id: "levantamento_prazo5", etapa: "financialReview", titulo: "Prazo de até 5 dias úteis", resumo: "Mostrar o prazo operacional de até cinco dias úteis da revisão financeira, com a agenda bloqueada.", proximo: "Após a conclusão do levantamento, a cliente segue para as opções de pagamento liberadas." },
   { id: "ajuste", etapa: "financialReview", titulo: "Ajuste no levantamento", resumo: "Exibir orientação de correção da revisão financeira.", proximo: "Reenvio e nova conferência pelas ações existentes." },
   { id: "pagamento", etapa: "financialReview", titulo: "Escolha da forma de pagamento", resumo: "Exibir as opções reais de quitação do saldo restante.", proximo: "Depois da escolha, a agenda de termos dependerá da liberação real." },
   { id: "custeio_analise", etapa: "financialReview", titulo: "Confirmação da forma de pagamento", resumo: "Mostrar pagamento em análise, sem antecipar aprovação.", proximo: "A agenda de termos será liberada somente com os requisitos cumpridos." },
@@ -34,6 +35,7 @@ export type FluxoContexto = {
 export const fluxoValido = (v: unknown): v is FluxoReal => typeof v === "string" && FLUXOS_REAIS.some(f => f.id === v);
 export function etapaDoFluxo(f: FluxoReal): EtapaAgenda {
   if (f === "prazo_cirurgia" || f === "agenda_cirurgia" || f === "agenda_cirurgia_surgery") return "termos_assinados";
+  if (f === "levantamento_prazo5") return "levantamento";
   return f as EtapaAgenda;
 }
 export const obterFluxo = (id: FluxoReal) => FLUXOS_REAIS.find(x => x.id === id)!;
@@ -42,7 +44,8 @@ export function disponibilidadeFluxo(id: FluxoReal, x: FluxoContexto): string | 
   switch(id) {
     case "percentual": return null;
     case "elegivel": return x.parcelasPagas >= x.parcelasNecessarias ? null : "A elegibilidade por parcelas ainda não foi atingida.";
-    case "levantamento": return x.solicitacaoFinanceira && x.statusRevisaoFinanceira !== "aprovada" && x.statusRevisaoFinanceira !== "recusada" ? null : "É necessária uma solicitação de liberação em análise no financeiro.";
+    case "levantamento":
+    case "levantamento_prazo5": return x.solicitacaoFinanceira && x.statusRevisaoFinanceira !== "aprovada" && x.statusRevisaoFinanceira !== "recusada" ? null : "É necessária uma solicitação de liberação em análise no financeiro.";
     case "ajuste": return x.statusRevisaoFinanceira === "recusada" ? null : "É necessário registrar a recusa ou ajuste real do levantamento.";
     case "pagamento": return x.statusRevisaoFinanceira === "aprovada" ? null : "O levantamento precisa estar aprovado pelo financeiro.";
     case "custeio_analise": return x.custeioEscolhido ? null : "A cliente precisa ter escolhido uma forma de pagamento no processo original.";
@@ -77,7 +80,7 @@ export function resolverProgressao(f: FluxoReal, em: string, eventos: {
   if (atual==="percentual" && eventos.parcelasPagas>eventos.parcelasIniciais
     && eventos.parcelasPagas>=eventos.parcelasNecessarias) atual="elegivel";
   if (atual==="elegivel" && depois(eventos.solicitacaoEm)) atual="levantamento";
-  if (atual==="levantamento" && depois(eventos.revisaoAtualizadaEm)) {
+  if ((atual==="levantamento" || atual==="levantamento_prazo5") && depois(eventos.revisaoAtualizadaEm)) {
     if (eventos.revisaoStatus==="aprovada") atual="pagamento";
     if (eventos.revisaoStatus==="recusada") atual="ajuste";
   }
@@ -99,7 +102,7 @@ export function proximoMarcoDoFluxo(f: FluxoReal, dados: {
 }): string {
   if (f === "percentual") return String(dados.parcelasPagas);
   if (f === "elegivel") return String(dados.solicitacaoFinanceira);
-  if (f === "levantamento" || f === "ajuste") return String(dados.statusRevisaoFinanceira);
+  if (f === "levantamento" || f === "levantamento_prazo5" || f === "ajuste") return String(dados.statusRevisaoFinanceira);
   if (f === "pagamento" || f === "custeio_analise") return String(dados.custeioId);
   if (f === "data") return String(dados.agendamentoId);
   if (f === "termos_agendados") return String(dados.assinaturaConfirmada && dados.quitacaoConfirmada);
