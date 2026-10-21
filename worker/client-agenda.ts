@@ -2,6 +2,8 @@ import { regrasOperacionais } from "./regras-operacionais";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { carregarEtapaOperacional } from "./etapa-operacional";
 import { resolverProgressao, fluxoValido } from "../src/lib/fluxoEtapa";
+import type { EtapaOperacional } from "../src/lib/etapaOperacional";
+import { requiredPaid } from "./agenda-elegibilidade";
 import { getCookie, verificarTokenSessao } from "./session";
 import { agoraSaoPaulo } from "./surgery-release";
 import { dataCivilValida } from "../src/lib/dataCivil";
@@ -229,19 +231,20 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
   // A cliente só recebe o fluxo real selecionado, nunca a justificativa,
   // o nome do administrador ou o aviso genérico de alteração.
   // Eventos anteriores ao direcionamento não fazem etapas avançarem.
-  let etapaOperacional: { etapa: typeof direcaoInterna.etapa; fluxo: import("../src/lib/fluxoEtapa").FluxoReal } | null = null;
+  let etapaOperacional: { etapa: EtapaOperacional; fluxo: import("../src/lib/fluxoEtapa").FluxoReal } | null = null;
   if (direcaoInterna && fluxoValido(direcaoInterna.fluxo) &&
       !(agendamentos ?? []).some((a: any) => Boolean(a.processo_concluido_em))) {
     let pagasAgora = 0;
+    let totalParcelas = Number(cliente.quantidade_parcelas ?? 12);
     if(direcaoInterna.fluxo==="percentual" || direcaoInterna.fluxo==="elegivel") {
       const r = await supabase.from("boletos").select("status").eq("cliente_id",cliente.id);
-      pagasAgora = (r.data??[]).filter((b:any)=>b.status==="pago").length;
+      if (!r.error) { pagasAgora = (r.data??[]).filter((b:any)=>b.status==="pago").length; totalParcelas = (r.data??[]).length || totalParcelas; }
     }
     const a:any = ativo ?? concluido;
     const fluxo=resolverProgressao(direcaoInterna.fluxo,direcaoInterna.em,{
       parcelasPagas:pagasAgora,
       parcelasIniciais:Number(direcaoInterna.marcoInicial??0),
-      parcelasNecessarias:0, // a progressão de elegibilidade também depende da RPC no aplicativo
+      parcelasNecessarias:requiredPaid(totalParcelas),
       solicitacaoEm:cliente.liberacao_financeira_solicitada_em,
       revisaoStatus:cliente.status_revisao_financeira??null,
       revisaoAtualizadaEm:cliente.updated_at??null,
