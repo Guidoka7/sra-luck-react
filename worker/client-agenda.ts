@@ -241,6 +241,8 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
       if (!r.error) { pagasAgora = (r.data??[]).filter((b:any)=>b.status==="pago").length; totalParcelas = (r.data??[]).length || totalParcelas; }
     }
     const a:any = ativo ?? concluido;
+    const resultadoLibera = await supabase.rpc("agenda_liberada", { p_cliente_id:cliente.id });
+    const liberadaConformeBanco = !resultadoLibera.error && resultadoLibera.data === true;
     const fluxo=resolverProgressao(direcaoInterna.fluxo,direcaoInterna.em,{
       parcelasPagas:pagasAgora,
       parcelasIniciais:Number(direcaoInterna.marcoInicial??0),
@@ -256,7 +258,7 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
       liberacaoCirurgicaEm:a?.agenda_cirurgica_liberada_em??null,
       cirurgiaEscolhidaEm:a?.cirurgia_escolhida_em??null,
       conclusaoEm:a?.processo_concluido_em??null,
-      agendaTermosLiberada:Boolean(cliente.status_revisao_financeira==="aprovada" && solicitacao?.id),
+      agendaTermosLiberada:liberadaConformeBanco,
     });
     if(fluxo) etapaOperacional={etapa:direcaoInterna.etapa,fluxo};
   }
