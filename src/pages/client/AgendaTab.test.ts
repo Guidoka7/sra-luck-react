@@ -2,8 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AgendaTab } from "./AgendaTab";
-import { deveMostrarEscolhaCusteio, etapaAgenda, passoDaTrilha, precisaReagendarTermos, statusAgenda } from "@/components/cliente/agenda/agendaEtapa";
-import { afterEach, beforeEach, vi } from "vitest";
+import { deveMostrarEscolhaCusteio, etapaAgenda, passoDaTrilha, statusAgenda } from "@/components/cliente/agenda/agendaEtapa";
 
 const base = {
   agendamentoAtivo: null,
@@ -77,96 +76,93 @@ describe("AgendaTab — após a assinatura", () => {
   });
 });
 
-describe("AgendaTab — reagendamento de assinatura pendente", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-10-21T16:00:00.000Z")); // 13h em São Paulo
-  });
-  afterEach(() => vi.useRealTimers());
-
+describe("AgendaTab — reagendamento controlado pela equipe", () => {
   const props = {
     ...base,
     agendaLiberada: true,
     custeioAprovado: true,
-    datasDisponiveis: [{ id: "nova-data", data: "2026-10-24", vagasRestantes: 2 }],
+    datasDisponiveis: [{ id: "nova-data", data: "2099-10-24", vagasRestantes: 2, horarios: [
+      { id: "nova-data", horario: "09:00", vagasRestantes: 1 },
+      { id: "nova-data", horario: "09:30", vagasRestantes: 1 },
+    ] }],
     quantidadeParcelas: 12,
     parcelasPagas: 12,
     liberacaoFinanceiraSolicitada: true,
     confirmando: false,
     onEscolherData: () => {},
-    onReagendarTermos: () => {},
   };
   const ativo = {
     id: "termos-original",
     data: "2026-10-21",
-    horario: "10:00",
+    horario: "09:30",
     dataCirurgia: null,
     termosAssinadosEm: null,
     comparecimentoStatus: "pendente" as const,
     quitacaoStatus: "pendente" as const,
   };
 
-  it("exibe aviso de reagendamento acima do calendário quando chega o dia sem as duas confirmações", () => {
+  it("mantém o primeiro agendamento confirmado mesmo quando a data chegou ou passou", () => {
     const html = renderToStaticMarkup(createElement(AgendaTab, { ...props, agendamentoAtivo: ativo }));
-    expect(html).toContain("Reagendar assinatura dos termos");
-    expect(html).toContain("ainda não temos todas as confirmações necessárias");
-    expect(html).toContain("outubro 2026");
-    expect(html).not.toContain("Seu horário está reservado");
-    expect(html.indexOf("Agora · Reagendamento")).toBeLessThan(html.indexOf("Mês anterior"));
-  });
-
-  it("reagenda quando apenas a assinatura foi confirmada, mas falta quitação", () => {
-    const html = renderToStaticMarkup(createElement(AgendaTab, {
-      ...props, agendamentoAtivo: { ...ativo, termosAssinadosEm: "2026-10-21T13:00:00Z", comparecimentoStatus: "compareceu" as const },
-    }));
-    expect(html).toContain("Reagendar assinatura dos termos");
-    expect(html).not.toContain("Agenda cirúrgica em liberação");
-  });
-
-  it("oferece novo agendamento após assinatura realizada sem quitação confirmada", () => {
-    // A RPC administrativa marca status realizado ao confirmar comparecimento,
-    // antes da confirmação de quitação. A nova reserva usa agendar_data.
-    const html = renderToStaticMarkup(createElement(AgendaTab, {
-      ...props, agendamentoAtivo: null,
-      agendamentoConcluido: { ...ativo, termosAssinadosEm: "2026-10-21T13:00:00Z", comparecimentoStatus: "compareceu" as const },
-    }));
-    expect(html).toContain("Reagendar assinatura dos termos");
-    expect(html).toContain("Mês anterior");
-    expect(html).not.toContain("Agenda cirúrgica em liberação");
-  });
-
-  it("reagenda quando só a quitação foi confirmada e os termos continuam pendentes", () => {
-    const html = renderToStaticMarkup(createElement(AgendaTab, {
-      ...props, agendamentoAtivo: { ...ativo, quitacaoStatus: "paga" as const },
-    }));
-    expect(html).toContain("Reagendar assinatura dos termos");
-  });
-
-  it("não solicita reagendamento antes da data agendada", () => {
-    const html = renderToStaticMarkup(createElement(AgendaTab, {
-      ...props, agendamentoAtivo: { ...ativo, data: "2026-10-24" },
-    }));
     expect(html).toContain("Seu horário está reservado");
+    expect(html).toContain("Assinatura dos termos agendada");
     expect(html).not.toContain("Agora · Reagendamento");
+    expect(html).not.toContain("Reagendar assinatura dos termos");
   });
 
-  it("mantém a etapa cirúrgica quando assinatura e quitação foram confirmadas", () => {
-    const html = renderToStaticMarkup(createElement(AgendaTab, {
-      ...props, agendamentoAtivo: { ...ativo, termosAssinadosEm: "2026-10-21T13:00:00Z", comparecimentoStatus: "compareceu" as const, quitacaoStatus: "paga" as const },
-    }));
-    expect(html).not.toContain("Agora · Reagendamento");
-    expect(html).toContain("Agenda cirúrgica");
-  });
-
-  it("exibe novo calendário após cancelamento por ausência ou saldo não quitado", () => {
+  it("aguarda orientação após registro de ausência, sem liberar calendário antes da decisão", () => {
     const html = renderToStaticMarkup(createElement(AgendaTab, {
       ...props,
-      agendamentoAtivo: null,
-      snapshot: { retornoTermos: { motivo: "sem_quitacao", dataTermos: "2026-10-20" } } as never,
+      snapshot: { decisaoReagendamentoPendente: true } as never,
+    }));
+    expect(html).toContain("Estamos verificando o seu agendamento");
+    expect(html).not.toContain("Reagendar assinatura dos termos");
+    expect(html).not.toContain('aria-label="Mês anterior"');
+  });
+
+  it("somente depois da decisão explícita de liberar no app exibe calendário e aviso", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props,
+      snapshot: { retornoTermos: { motivo: "ausencia", dataTermos: "2026-10-21" } } as never,
     }));
     expect(html).toContain("Reagendar assinatura dos termos");
+    expect(html).toContain("Nossa equipe liberou uma nova escolha de data");
     expect(html).toContain("Data anterior da assinatura");
-    expect(html).toContain("outubro 2026");
+    expect(html).toContain('aria-label="Mês anterior"');
+  });
+
+  it("depois do reagendamento feito pelo Admin exibe apenas a nova confirmação", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props,
+      agendamentoAtivo: { ...ativo, data: "2099-10-24", horario: "12:00" },
+      snapshot: { reagendamentoAdmin: true } as never,
+    }));
+    expect(html).toContain("Sua assinatura foi reagendada");
+    expect(html).toContain("Nova data da assinatura");
+    expect(html).toContain("12:00");
+    expect(html).not.toContain("Reagendar assinatura dos termos");
+    expect(html).not.toContain('aria-label="Mês anterior"');
+  });
+
+  it("não oferece nova escolha quando a assinatura ocorreu e só falta a quitação", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props, agendamentoConcluido: {
+        ...ativo, termosAssinadosEm: "2026-10-21T12:30:00Z", comparecimentoStatus: "compareceu" as const,
+      },
+    }));
+    expect(html).toContain("Estamos verificando o seu agendamento");
+    expect(html).not.toContain('aria-label="Mês anterior"');
+  });
+
+  it("segue para etapa cirúrgica após as duas confirmações", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props,
+      agendamentoConcluido: {
+        ...ativo, termosAssinadosEm: "2026-10-21T12:30:00Z",
+        comparecimentoStatus: "compareceu" as const, quitacaoStatus: "paga" as const,
+      },
+    }));
+    expect(html).toContain("Agenda cirúrgica");
+    expect(html).not.toContain("Reagendar assinatura dos termos");
   });
 });
 
@@ -226,14 +222,3 @@ describe("AgendaTab — etapa atual do fluxo", () => {
   });
 });
 
-describe("Critério de reagendamento por data civil de São Paulo", () => {
-  it("considera os dois eventos e impede alerta prematuro, mesmo com a mesma data", () => {
-    const a = { id: "a", data: "2026-10-22", horario: "09:00", dataCirurgia: null, termosAssinadosEm: null, comparecimentoStatus: "pendente" as const, quitacaoStatus: "pendente" as const };
-    expect(precisaReagendarTermos(a, "2026-10-21")).toBe(false);
-    expect(precisaReagendarTermos(a, "2026-10-22")).toBe(true);
-    expect(precisaReagendarTermos({ ...a, comparecimentoStatus: "compareceu", termosAssinadosEm: "2026-10-22T12:00:00Z" }, "2026-10-22")).toBe(true);
-    expect(precisaReagendarTermos({ ...a, comparecimentoStatus: "compareceu", quitacaoStatus: "paga" }, "2026-10-22")).toBe(false);
-    expect(precisaReagendarTermos({ ...a, dataCirurgia: "2026-11-15" }, "2026-10-23")).toBe(false);
-    expect(precisaReagendarTermos(null, "2026-10-22")).toBe(false);
-  });
-});
