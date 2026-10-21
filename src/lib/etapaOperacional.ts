@@ -17,6 +17,8 @@ export type DirecionamentoEtapa = {
   /** Subfluxo real do aplicativo; versões antigas podem não ter este campo. */
   fluxo?: FluxoReal;
   marcoInicial?: string;
+  /** Apenas apresentação. Jamais libera vagas ou altera status financeiro. */
+  exibicaoAgenda?: "auto" | "mostrar" | "ocultar";
   motivo: string;
   usuario: string;
   em: string;
