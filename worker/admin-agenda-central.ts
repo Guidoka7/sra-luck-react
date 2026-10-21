@@ -572,9 +572,34 @@ async function liberarTermosParaNovaEscolha(request: Request, env: Env, usuario:
   const body = await parseBody(request);
   const agendamentoId = typeof body.agendamentoId === "string" ? body.agendamentoId : "";
   if (!agendamentoId) return json({ erro: "Agendamento não informado." }, 400);
+  const db = createServiceSupabaseClient(env);
+  const { data: original, error: erroOriginal } = await db.from("agendamentos")
+    .select("id,cliente_id,status,comparecimento_status,quitacao_status")
+    .eq("id", agendamentoId).maybeSingle();
+  if (erroOriginal) return json({ erro: "Não foi possível consultar o agendamento." }, 503);
+  if (!original) return json({ erro: "Agendamento não encontrado." }, 404);
+  if (original.status === "cancelado" &&
+      (original.comparecimento_status === "nao_compareceu" || original.quitacao_status === "nao_realizada")) {
+    const { data: outro } = await db.from("agendamentos").select("id").eq("cliente_id", original.cliente_id)
+      .in("status", ["confirmado", "realizado"]).limit(1).maybeSingle();
+    if (outro) return json({ erro: "Já existe um agendamento posterior. Atualize a agenda." }, 409);
+    const { data: existente } = await db.from("logs_alteracoes").select("id")
+      .eq("entidade", "agendamentos").eq("entidade_id", agendamentoId)
+      .eq("acao", "liberou_termos_para_nova_escolha").limit(1).maybeSingle();
+    if (!existente) {
+      const { error: erroLog } = await db.from("logs_alteracoes").insert({
+        usuario, acao: "liberou_termos_para_nova_escolha",
+        entidade: "agendamentos", entidade_id: agendamentoId,
+        detalhes: { cliente_id: original.cliente_id, motivo: original.comparecimento_status === "nao_compareceu" ? "ausencia" : "sem_quitacao", origem: "decisao_admin" },
+      });
+      if (erroLog) return json({ erro: "Não foi possível registrar a autorização para reagendamento." }, 503);
+    }
+    return json({ ok: true, escolhaLiberada: true });
+  }
+  if (original.status !== "confirmado") return json({ erro: "Este agendamento não permite nova escolha." }, 409);
   const { error } = await rpcAction(env, usuario, "agenda_liberar_termos_para_nova_escolha", { p_agendamento_id: agendamentoId });
   if (error) return erroPadrao(error, ERROS_CIRURGIA);
-  return json({ ok: true });
+  return json({ ok: true, escolhaLiberada: true });
 }
 
 async function reagendarTermosAgora(request: Request, env: Env, usuario: string) {
@@ -584,15 +609,55 @@ async function reagendarTermosAgora(request: Request, env: Env, usuario: string)
   const horario = typeof body.horario === "string" ? body.horario : "";
   if (!agendamentoAtualId || !novaDataId || !horario) return json({ erro: "Informe agendamento, nova data e horário." }, 400);
   const db = createServiceSupabaseClient(env);
-  const { data, error } = await db.rpc("agenda_reagendar_termos_agora", { p_agendamento_atual_id: agendamentoAtualId, p_nova_data_id: novaDataId, p_horario_termos: horario, p_usuario: usuario });
-  if (error) {
-    return erroPadrao(error, {
+  const { data: original, error: erroOriginal } = await db.from("agendamentos")
+    .select("id,cliente_id,status,comparecimento_status,quitacao_status,valor_contrato,termos_responsavel")
+    .eq("id", agendamentoAtualId).maybeSingle();
+  if (erroOriginal) return json({ erro: "Não foi possível consultar o agendamento." }, 503);
+  if (!original) return json({ erro: "Agendamento não encontrado." }, 404);
+  const canceladoPorPendencia = original.status === "cancelado" &&
+    (original.comparecimento_status === "nao_compareceu" || original.quitacao_status === "nao_realizada");
+  if (original.status !== "confirmado" && !canceladoPorPendencia)
+    return json({ erro: "Este agendamento não permite reagendamento." }, 409);
+
+  // Na ausência, a RPC de comparecimento já cancelou a reserva. Reutilizamos
+  // agendar_data, que valida capacidade/horários e cria nova reserva com lock.
+  // Se ainda confirmado, a RPC existente faz o cancelamento e a nova reserva.
+  const resultado = canceladoPorPendencia
+    ? await db.rpc("agendar_data", {
+      p_cliente_id: original.cliente_id,
+      p_data_id: novaDataId,
+      p_valor_contrato: original.valor_contrato,
+      p_horario_termos: horario,
+    })
+    : await db.rpc("agenda_reagendar_termos_agora", {
+      p_agendamento_atual_id: agendamentoAtualId, p_nova_data_id: novaDataId,
+      p_horario_termos: horario, p_usuario: usuario,
+    });
+  if (resultado.error) {
+    return erroPadrao(resultado.error, {
       ...ERROS_CIRURGIA,
       CLIENTE_JA_AGENDADA: "A cliente já possui um agendamento confirmado.",
       VAGAS_ESGOTADAS: "As vagas dessa data acabaram de se esgotar.",
     });
   }
-  return json({ ok: true, novoAgendamentoId: data });
+  if (canceladoPorPendencia) {
+    const novoId = resultado.data;
+    if (original.termos_responsavel) {
+      const { error: erroResponsavel } = await db.rpc("agenda_definir_responsavel_termos", {
+        p_agendamento_id: novoId, p_responsavel: original.termos_responsavel, p_usuario: usuario,
+      });
+      if (erroResponsavel) console.error("Não foi possível herdar o responsável no reagendamento:", erroResponsavel);
+    }
+    const { error: erroLog } = await db.from("logs_alteracoes").insert({
+      usuario, acao: "reagendou_termos", entidade: "agendamentos", entidade_id: novoId,
+      detalhes: { cliente_id: original.cliente_id, agendamento_anterior_id: agendamentoAtualId, nova_data_id: novaDataId, novo_horario: horario, motivo: "decisao_admin_pos_ausencia" },
+    });
+    if (erroLog) {
+      console.error("Nova reserva criada, mas a auditoria de reagendamento falhou:", erroLog);
+      return json({ erro: "A reserva foi criada, mas a auditoria falhou. Atualize a agenda antes de tentar novamente." }, 503);
+    }
+  }
+  return json({ ok: true, novoAgendamentoId: resultado.data });
 }
 
 async function confirmarPrevisao(request: Request, env: Env, usuario: string) {
