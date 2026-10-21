@@ -630,6 +630,43 @@ async function direcionarEtapaCliente(request: Request, env: Env, usuario: strin
   return json({ ok: true, etapa: operacao === "direcionar" ? etapa : etapaCalculada, registroId: registro.id });
 }
 
+// Certifica assinatura já ocorrida, somente com referência documental e
+// a nova RPC 152 (validada antes em QA). Não registra quitação financeira.
+async function certificarAssinaturaHistorica(request:Request,env:Env,usuario:string){
+  const body=await parseBody(request);
+  const clienteId=typeof body.clienteId==="string"?body.clienteId:"";
+  const data=typeof body.assinaturaEm==="string"?body.assinaturaEm:"";
+  const horario=typeof body.horario==="string"?body.horario:"";
+  const previsao=typeof body.previsao==="string"?body.previsao:"";
+  const referencia=typeof body.referencia==="string"?body.referencia.trim():"";
+  if(!/^[0-9a-fA-F-]{36}$/.test(clienteId)||!/^\\d{4}-\\d{2}-\\d{2}$/.test(data)
+    ||!/^\\d{4}-\\d{2}-\\d{2}$/.test(previsao)
+    ||!["09:00","09:30","10:00","10:30","11:00","11:30","12:00","12:30"].includes(horario))
+    return json({erro:"Informe cliente, data real dos termos, horário e previsão válidos."},400);
+  const hoje=agoraSaoPaulo().data;
+  if(data>hoje||previsao<hoje||previsao<data)
+    return json({erro:"Assinatura histórica deve ter ocorrido até hoje; previsão cirúrgica não pode ser anterior à data atual."},400);
+  if(referencia.length<12||referencia.length>300)
+    return json({erro:"Informe a referência verificável do documento assinado (12 a 300 caracteres)."},400);
+  const db=createServiceSupabaseClient(env);
+  const {data:id,error}=await db.rpc("agenda_registrar_assinatura_historica",{
+    p_cliente_id:clienteId,p_data:data,p_horario:horario,p_previsao:previsao,
+    p_referencia:referencia,p_usuario:usuario,
+  });
+  if(error){
+    const m=String(error.message??"");
+    if(error.code==="PGRST202"||/agenda_registrar_assinatura_historica/.test(m)&&/schema cache|not found/.test(m))
+      return json({erro:"Registro histórico aguarda validação e aplicação da migração 152 em QA."},503);
+    if(/ASSINATURA_JA_CONFIRMADA/.test(m))return json({erro:"Assinatura já confirmada. Revise o histórico antes de alterar."},409);
+    if(/AGENDAMENTO_EXISTENTE_EM_OUTRA_DATA/.test(m))return json({erro:"Há agendamento registrado em outra data. Revise ou reagende o compromisso antes de lançar o histórico."},409);
+    if(/LEVANTAMENTO_NAO_CONCLUIDO|FORMA_QUITACAO_NAO_ESCOLHIDA/.test(m))
+      return json({erro:"Conclua o levantamento e a escolha do custeio primeiro."},409);
+    console.error("Falha na certificação histórica:",error);
+    return json({erro:"Não foi possível certificar a assinatura. Confira data, previsão e teto mensal."},409);
+  }
+  return json({ok:true,agendamentoId:id,quitacaoConfirmada:false});
+}
+
 // Registra a escolha do custeio pela equipe no MESMO cadastro usado pelo
 // formulário da cliente. Nunca marca saldo como pago. A quitação exige RPC
 // específica do financeiro, que concilia parcelas e preserva auditoria.
@@ -1150,6 +1187,13 @@ export async function adminAgendaCentral(request: Request, env: Env): Promise<Re
       } catch {return json({erro:"Não foi possível consultar os fluxos."},503);}
     }
     return direcionarEtapaCliente(request, env, usuario);
+  }
+  if(path==="/api/admin/central/etapa-operacional/assinatura-historica"&&request.method==="POST"){
+    const colaborador=await buscarColaboradorAdminAtivo(sessao.adminId,env).catch(()=>null);
+    if(!colaborador||!temPermissaoAdmin(colaborador,PERMISSOES_ADMIN.CLIENTES_EDITAR)
+      ||!temPermissaoAdmin(colaborador,PERMISSOES_ADMIN.AGENDA_GERENCIAR))
+      return json({erro:"Permissão administrativa para gestão de cliente e agenda necessária."},403);
+    return certificarAssinaturaHistorica(request,env,usuario);
   }
   if(path==="/api/admin/central/etapa-operacional/custeio"&&request.method==="POST"){
     const semPermissao=await exigirPermissaoFinanceira(sessao.adminId,env);
