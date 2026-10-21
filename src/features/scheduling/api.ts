@@ -1,3 +1,18 @@
+export type RequisitosJornada = {
+  parcelasPagas: number; parcelasNecessarias: number;
+  solicitacaoFinanceira: boolean;
+  statusRevisaoFinanceira: "pendente" | "aprovada" | "recusada" | null;
+  custeioEscolhido: boolean; custeioStatus: string | null;
+  agendaTermosLiberada: boolean; termosAtivos: boolean;
+  assinaturaConfirmada: boolean; quitacaoConfirmada: boolean;
+  agendaCirurgicaLiberada: boolean; cirurgiaAgendada: boolean;
+  agendamentoId: string | null; clienteId: string;
+  cartaDeCredito: number; saldoRestante: number | null;
+  taxaCartao: number | null; formasCusteio: string[];
+  formaCusteioEscolhida: string | null; previsaoCirurgia: string | null;
+  previsaoConfirmada: boolean; dataTermos: string | null; dataCirurgia: string | null;
+};
+
 import type { FluxoReal } from "@/lib/fluxoEtapa";
 import type { Cliente } from "@/types/database";
 import type { AgendaCirurgiaResponse, AgendaTermosResponse, CartaoCliente, EstagioDrawer, VisaoGeralResponse } from "./types";
@@ -34,13 +49,18 @@ export const centralApi = {
     post("/api/admin/central/termos/reagendar", { agendamentoId, novaDataId, horario }),
 
   opcoesDirecionamento: (clienteId: string) =>
-    get<{ opcoes: {id: FluxoReal; etapa: string; titulo: string; resumo: string; proximo: string; bloqueio: string | null}[]; etapaCalculada: string }>(
+    get<{ opcoes: {id: FluxoReal; etapa: string; titulo: string; resumo: string; proximo: string; bloqueio: string | null}[]; etapaCalculada: string; requisitos: RequisitosJornada }>(
       `/api/admin/central/etapa-operacional?clienteId=${encodeURIComponent(clienteId)}`
     ),
-  direcionarEtapa: (clienteId: string, etapa: string | null, fluxo: FluxoReal | null, motivo: string, registroAnteriorId: string | null) =>
+  direcionarEtapa: (clienteId: string, etapa: string | null, fluxo: FluxoReal | null, motivo: string, registroAnteriorId: string | null, exibicaoAgenda: "auto" | "mostrar" | "ocultar" = "auto") =>
     post("/api/admin/central/etapa-operacional", {
-      clienteId, etapa, fluxo, motivo, registroAnteriorId, operacao: etapa ? "direcionar" : "restaurar",
+      clienteId, etapa, fluxo, motivo, registroAnteriorId, exibicaoAgenda, operacao: etapa ? "direcionar" : "restaurar",
     }),
+
+  registrarSolicitacaoFinanceira: (clienteId: string) =>
+    post("/api/admin/central/etapa-operacional/solicitacao", { clienteId }),
+  agendarTermosJornada: (clienteId: string, dataId: string, horario: string) =>
+    post("/api/admin/central/etapa-operacional/agendar-termos", { clienteId, dataId, horario }),
 
   confirmarPrevisao: (agendamentoId: string, previsao: string) => post("/api/admin/central/previsao", { agendamentoId, previsao }),
   registrarComparecimento: (agendamentoId: string, compareceu: boolean) => post("/api/admin/central/comparecimento", { agendamentoId, compareceu }),
