@@ -145,7 +145,7 @@ export function TermsAgendaTab({ hoje, data, onData, sugestoesResponsavel, recar
     </div>}
     <div className="ag-resumo" aria-label="Resumo da Agenda de Termos">
       <div className="ag-resumo-item"><span>Assinaturas no mês</span><b>{doMes.length}</b></div>
-      <div className="ag-resumo-item"><span>Datas abertas no app</span><b>{abertas}</b><small>{bloqueadas} fechadas</small></div>
+      <div className="ag-resumo-item"><span>{configuracaoPendente ? "Datas cadastradas" : "Datas abertas no app"}</span><b>{abertas}</b><small>{bloqueadas} fechadas</small></div>
       <div className="ag-resumo-item"><span>Ocupação das datas abertas</span><b>{ocupacao}%</b><small>{usadas} de {cap} vagas</small></div>
       <div className={`ag-resumo-item${semResponsavel ? " is-alerta" : ""}`}><span>Sem responsável</span><b>{semResponsavel}</b><small>próximas assinaturas</small></div>
     </div>
