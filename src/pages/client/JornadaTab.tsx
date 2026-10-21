@@ -1,12 +1,13 @@
-import { deriveJourneySteps, type JourneyStepsInput } from "@/lib/journeySteps";
+import { deriveJourneySteps, destacarFluxoNaJornada, type JourneyStepsInput } from "@/lib/journeySteps";
 import type { EtapaOperacional } from "@/lib/etapaOperacional";
+import type { FluxoReal } from "@/lib/fluxoEtapa";
 import { MarcaSraLuck } from "@/components/cliente/MarcaSraLuck";
 import { JourneyStepsView } from "@/components/journey/JourneyStepsView";
 import type { NotificacaoCliente } from "@/lib/clientNotifications";
 import { LOGO_SRC } from "@/assets/brand";
 
 interface JornadaTabProps extends JourneyStepsInput {
-  etapaOperacional?: { etapa: EtapaOperacional } | null;
+  etapaOperacional?: { etapa: EtapaOperacional; fluxo: FluxoReal } | null;
   notificacoesCompactas: NotificacaoCliente[];
   onVerNotificacoes: () => void;
   /** Quando aberta como subtela do Mais, mostra o botão de voltar. */
@@ -14,7 +15,7 @@ interface JornadaTabProps extends JourneyStepsInput {
 }
 
 export function JornadaTab(props: JornadaTabProps) {
-  const passos = deriveJourneySteps(props);
+  const passos = destacarFluxoNaJornada(deriveJourneySteps(props), props.etapaOperacional?.fluxo);
 
   return (
     <div className="sl-tab pb-[10px]">
