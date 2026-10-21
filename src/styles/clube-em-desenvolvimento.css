@@ -115,26 +115,23 @@ html.dark .client-app .sl-clube-aguarde {
   border-color: rgba(255, 233, 214, .14);
   animation: sl-clube-girar-inverso 55s linear infinite;
 }
-/* Marca oficial nas máscaras originais do app, em acabamento dourado/champanhe. */
+/* Presente minimalista, em ouro champanhe, sobre vidro marsala. */
 .client-app .sl-clube-aguarde__nucleo {
-  --marca-simbolo: linear-gradient(160deg, #ffecd0 0%, #e3ae72 100%);
-  --marca-assinatura: linear-gradient(165deg, #fff7e8 0%, #eed1aa 100%);
-  --marca-sombra: drop-shadow(0 2px 9px rgba(244, 197, 145, .22));
   position: relative;
   z-index: 1;
   display: grid;
   place-items: center;
   flex: none;
-  width: 188px;
-  height: 116px;
+  width: 137px;
+  height: 137px;
   padding: 0;
   appearance: none;
-  border: 1px solid rgba(254, 223, 186, .63);
-  border-radius: 39px;
+  border: 1px solid rgba(254, 223, 186, .65);
+  border-radius: 50%;
   background:
-    radial-gradient(ellipse 90% 110% at 35% 15%, rgba(255, 252, 232, .28), transparent 65%),
-    linear-gradient(150deg, rgba(248, 208, 176, .19), rgba(121, 46, 66, .35));
-  box-shadow: 0 0 0 9px rgba(245, 195, 155, .048), 0 16px 38px rgba(31, 5, 14, .25), inset 0 1px rgba(255, 255, 255, .27);
+    radial-gradient(circle at 35% 24%, rgba(255, 252, 232, .29), transparent 62%),
+    linear-gradient(150deg, rgba(248, 208, 176, .24), rgba(121, 46, 66, .34));
+  box-shadow: 0 0 0 10px rgba(245, 195, 155, .045), 0 16px 38px rgba(31, 5, 14, .25), inset 0 1px rgba(255, 255, 255, .26);
   color: #f6dfbc;
   cursor: pointer;
   touch-action: manipulation;
@@ -144,6 +141,7 @@ html.dark .client-app .sl-clube-aguarde {
 .client-app .sl-clube-aguarde__nucleo::after {
   content: "";
   position: absolute;
+  z-index: 2;
   inset: 1px;
   border-radius: inherit;
   pointer-events: none;
@@ -162,12 +160,15 @@ html.dark .client-app .sl-clube-aguarde {
   outline: 2px solid #fff0cf;
   outline-offset: 5px;
 }
-.client-app .sl-clube-aguarde__nucleo .sl-marca {
+.client-app .sl-clube-aguarde__presente {
+  position: relative;
   z-index: 1;
-  width: 164px;
-  margin: 0;
+  display: block;
+  width: 88px;
+  height: 99px;
+  overflow: visible;
   pointer-events: none;
-  filter: var(--marca-sombra);
+  filter: drop-shadow(0 4px 10px rgba(39, 8, 21, .21));
 }
 .client-app .sl-clube-aguarde__onda {
   position: absolute;
