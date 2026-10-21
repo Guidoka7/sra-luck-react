@@ -1,4 +1,5 @@
-import { motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { MarcaSraLuck } from "@/components/cliente/MarcaSraLuck";
 import "@/styles/clube-em-desenvolvimento.css";
@@ -16,6 +17,7 @@ interface ClubeScreenProps {
 
 export function ClubeScreen({ onVoltar }: ClubeScreenProps) {
   const reduzirMovimento = useReducedMotion();
+  const [pulsoMarca, setPulsoMarca] = useState(0);
 
   return (
     <div className="sl-tab sl-clube-aguarde pb-8">
@@ -58,17 +60,32 @@ export function ClubeScreen({ onVoltar }: ClubeScreenProps) {
           <span className="sl-clube-aguarde__ponto sl-clube-aguarde__ponto--um" />
           <span className="sl-clube-aguarde__ponto sl-clube-aguarde__ponto--dois" />
           <span className="sl-clube-aguarde__ponto sl-clube-aguarde__ponto--tres" />
-          <motion.span
+          <motion.button
+            type="button"
+            aria-label="Reproduzir brilho da marca Sra. Luck"
+            title="Toque para iluminar a marca"
             className="sl-clube-aguarde__nucleo"
-            animate={reduzirMovimento ? undefined : { y: [0, -6, 0], rotate: [-2, 2, -2] }}
-            transition={reduzirMovimento ? undefined : { duration: 6, ease: "easeInOut", repeat: Infinity }}
+            onClick={() => setPulsoMarca((valor) => valor + 1)}
+            animate={reduzirMovimento ? undefined : { y: [0, -5, 0] }}
+            whileHover={reduzirMovimento ? undefined : { scale: 1.035 }}
+            whileTap={reduzirMovimento ? undefined : { scale: 0.96 }}
+            transition={reduzirMovimento ? undefined : { duration: 5.4, ease: "easeInOut", repeat: Infinity }}
           >
-            <svg className="sl-clube-aguarde__icone" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-              <path d="M32 8c3.4 13.7 8.3 18.6 22 22-13.7 3.4-18.6 8.3-22 22-3.4-13.7-8.3-18.6-22-22 13.7-3.4 18.6-8.3 22-22Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-              <path d="M49 7v12M43 13h12M12 46v9M7.5 50.5h9" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" opacity=".7" />
-              <circle cx="32" cy="30" r="2.8" fill="currentColor" opacity=".9" />
-            </svg>
-          </motion.span>
+            <MarcaSraLuck className="sl-clube-aguarde__marca" alt="Marca oficial Sra. Luck" />
+            <AnimatePresence initial={false}>
+              {!reduzirMovimento && pulsoMarca > 0 && (
+                <motion.span
+                  key={pulsoMarca}
+                  aria-hidden="true"
+                  className="sl-clube-aguarde__onda"
+                  initial={{ scale: 0.76, opacity: 0.85 }}
+                  animate={{ scale: 1.95, opacity: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 1.1, ease: "easeOut" }}
+                />
+              )}
+            </AnimatePresence>
+          </motion.button>
         </div>
 
         <motion.div
