@@ -68,7 +68,7 @@ export const centralApi = {
 
   confirmarPrevisao: (agendamentoId: string, previsao: string) => post("/api/admin/central/previsao", { agendamentoId, previsao }),
   registrarComparecimento: (agendamentoId: string, compareceu: boolean) => post("/api/admin/central/comparecimento", { agendamentoId, compareceu }),
-  registrarQuitacao: (agendamentoId: string, recebido: boolean) => post("/api/admin/central/quitacao", { agendamentoId, recebido }),
+  registrarQuitacao: (agendamentoId: string, recebido: boolean, referencia?: string) => post("/api/admin/central/quitacao", { agendamentoId, recebido, referencia }),
   tentarLiberarCirurgia: (agendamentoId: string) => post("/api/admin/central/liberar-tentativa", { agendamentoId }),
 
   ajustarPrazo: (agendamentoId: string, diasUteis: 1 | 3 | 5) => post("/api/admin/central/prazo/ajustar", { agendamentoId, diasUteis }),
