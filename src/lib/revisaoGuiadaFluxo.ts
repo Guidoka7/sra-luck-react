@@ -14,6 +14,7 @@ export interface FatosFluxo {
   solicitacaoFinanceira: boolean;
   statusRevisaoFinanceira: "pendente" | "aprovada" | "recusada" | null;
   custeioEscolhido: boolean;
+  agendaTermosLiberada?: boolean;
   termosAtivos: boolean;
   assinaturaConfirmada: boolean;
   quitacaoConfirmada: boolean;
@@ -70,7 +71,7 @@ export function agendaDoFluxo(fluxo: FluxoReal, x: FatosFluxo): {
   const corte=CORTE[fluxo];
   if(corte<3) return {alvo:"termos",liberada:false,motivo:"Agenda de termos bloqueada até aprovação financeira e definição do custeio.",podeMostrar:true};
   if(corte<=4) {
-    const liberada=x.statusRevisaoFinanceira==="aprovada" && x.custeioEscolhido && !x.termosAtivos;
+    const liberada=x.statusRevisaoFinanceira==="aprovada" && x.custeioEscolhido && ("agendaTermosLiberada" in x ? x.agendaTermosLiberada === true : false) && !x.termosAtivos;
     return {alvo:"termos",liberada,motivo:liberada?"Datas de assinatura autorizadas pela configuração original.":"Agenda dos termos bloqueada até a confirmação financeira.",podeMostrar:true};
   }
   const liberada=x.assinaturaConfirmada && x.quitacaoConfirmada && x.agendaCirurgicaLiberada && !x.cirurgiaAgendada;
