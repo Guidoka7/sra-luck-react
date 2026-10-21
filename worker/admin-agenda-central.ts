@@ -659,6 +659,8 @@ async function certificarAssinaturaHistorica(request:Request,env:Env,usuario:str
       return json({erro:"Registro histórico aguarda validação e aplicação da migração 152 em QA."},503);
     if(/ASSINATURA_JA_CONFIRMADA/.test(m))return json({erro:"Assinatura já confirmada. Revise o histórico antes de alterar."},409);
     if(/AGENDAMENTO_EXISTENTE_EM_OUTRA_DATA/.test(m))return json({erro:"Há agendamento registrado em outra data. Revise ou reagende o compromisso antes de lançar o histórico."},409);
+    if(/HORARIO_HISTORICO_(DIVERGENTE|OCUPADO)/.test(m))
+      return json({erro:"O horário informado diverge da reserva real ou já existe outra assinatura nesse horário. Confira o histórico."},409);
     if(/LEVANTAMENTO_NAO_CONCLUIDO|FORMA_QUITACAO_NAO_ESCOLHIDA/.test(m))
       return json({erro:"Conclua o levantamento e a escolha do custeio primeiro."},409);
     console.error("Falha na certificação histórica:",error);
