@@ -399,7 +399,9 @@ function DrawerConteudo(props: ClienteDrawerProps & {
       ? [b("Ver Financeiro", () => mudarAba("finance"))]
       : [b("Ver Financeiro", () => mudarAba("finance")), b("Registrar parcela paga", registrarParcela, "primary", !proximoBoleto)];
     // A confirmação do levantamento fica no próprio bloco da Etapa 2.
-    if (estagio === "financialReview") return [b("Ver Financeiro", () => mudarAba("finance"))];
+    if (estagio === "financialReview") return c.retornoTermos?.agendamentoId
+      ? [b("Ver Financeiro", () => mudarAba("finance")), b("Definir reagendamento", () => setModal({ tipo: "reagendar" }), "primary")]
+      : [b("Ver Financeiro", () => mudarAba("finance"))];
     if (estagio === "termsConfirmed") return c.termosResponsavel
       ? [b("Ver Agenda de Termos", () => irParaAgenda("terms", c.dataTermos)), b("Reagendar", () => setModal({ tipo: "reagendar" }), "primary", !c.agendamentoId)]
       : [b("Reagendar", () => setModal({ tipo: "reagendar" }), "secondary", !c.agendamentoId), b("Definir responsável", () => setModal({ tipo: "responsavel" }), "primary", !c.agendamentoId)];
@@ -538,7 +540,7 @@ function DrawerConteudo(props: ClienteDrawerProps & {
 
     {c && <div className={`v46 ${styles.v46Layer}`}>
       {modal?.tipo === "responsavel" && c.agendamentoId && <ResponsavelModal agendamentoId={c.agendamentoId} atual={c.termosResponsavel} sugestoes={sugestoesResponsavel} onClose={() => setModal(null)} onSalvo={recarregar} />}
-      {modal?.tipo === "reagendar" && c.agendamentoId && <TermsRescheduleModal agendamentoId={c.agendamentoId} nome={c.nome} dataAtual={c.dataTermos} horarioAtual={c.horarioTermos} hoje={hoje} onClose={() => setModal(null)} onDone={recarregar} />}
+      {modal?.tipo === "reagendar" && (c.agendamentoId || c.retornoTermos?.agendamentoId) && <TermsRescheduleModal agendamentoId={(c.agendamentoId || c.retornoTermos!.agendamentoId)} nome={c.nome} dataAtual={c.dataTermos ?? c.retornoTermos?.dataTermos ?? null} horarioAtual={c.horarioTermos} hoje={hoje} origemCancelada={!c.agendamentoId} onClose={() => setModal(null)} onDone={recarregar} />}
       {modal?.tipo === "quitacao" && c.agendamentoId && <QuitacaoModal c={c} saldo={c.custeioSaldo ?? cadastro?.financeiro_saldo_restante ?? null} onClose={() => setModal(null)} executar={executar} />}
       {modal?.tipo === "liberacao" && c.agendamentoId && eLib && <LiberacaoModal c={c} estado={eLib} onClose={() => setModal(null)} executar={executar} />}
       {modal?.tipo === "agendarCirurgia" && <AgendarCirurgiaModal clientes={[c]} hoje={hoje} onClose={() => setModal(null)} onAgendado={recarregar} />}
