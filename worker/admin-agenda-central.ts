@@ -95,6 +95,10 @@ const ERROS_CIRURGIA = {
   VAGAS_ESGOTADAS: "As vagas dessa data acabaram de se esgotar.",
   HORARIO_OCUPADO: "Esse horário acabou de ser ocupado nessa data.",
   HORARIO_INVALIDO: "Escolha um horário válido.",
+  HORARIO_NAO_LIBERADO: "Esse horário não está liberado para a data.",
+  HORARIO_ESGOTADO: "O horário já foi reservado por outra cliente.",
+  HORARIO_ENCERRADO: "Esse horário já passou. Escolha um horário futuro.",
+  HORARIO_COM_AGENDAMENTO: "Não é possível fechar um horário com uma assinatura agendada.",
   TETO_MENSAL_EXCEDIDO: "O teto mensal em carta de crédito para cirurgias já foi atingido nesse mês. Escolha uma data em outro mês.",
   CIRURGIA_NAO_AGENDADA: "A cirurgia ainda não foi agendada.",
   PREVISAO_INVALIDA: "A previsão precisa ser igual ou posterior à data dos termos e não pode estar no passado.",
@@ -437,10 +441,10 @@ async function agendaTermos(url: URL, env: Env) {
   const proximo = mes === 12 ? `${ano + 1}-01-01` : `${ano}-${String(mes + 1).padStart(2, "0")}-01`;
 
   const [{ data: datas, error: erroDatas }, { data: agendamentos, error: erroAgendamentos }] = await Promise.all([
-    db.from("datas").select("id,data,vagas_totais,status,fechamento_manual").gte("data", inicio).lt("data", proximo).order("data", { ascending: true }),
+    db.from("datas").select("id,data,vagas_totais,status,fechamento_manual,horarios_liberados").gte("data", inicio).lt("data", proximo).order("data", { ascending: true }),
     db.from("agendamentos")
       .select("id,cliente_id,data_id,horario_termos,termos_responsavel,status,clientes(nome_completo,cpf,procedimento),datas!inner(data)")
-      .eq("status", "confirmado")
+      .in("status", ["confirmado", "realizado"])
       .gte("datas.data", "2000-01-01"),
   ]);
   if (erroDatas) return json({ erro: publicError(erroDatas) }, 500);
@@ -460,9 +464,16 @@ async function agendaTermos(url: URL, env: Env) {
     vagasTotais: d.vagas_totais,
     status: d.fechamento_manual ? "bloqueado" : d.status,
     vagasOcupadas: (porData.get(d.id) ?? []).length,
+    horariosLiberados: Array.isArray(d.horarios_liberados) ? d.horarios_liberados : [],
+    horariosOcupados: (porData.get(d.id) ?? []).reduce((acc: Record<string, number>, a: any) => {
+      const hora = String(a.horario_termos ?? "").slice(0, 5);
+      acc[hora] = (acc[hora] ?? 0) + 1;
+      return acc;
+    }, {}),
   }));
 
   const proximasAssinaturas = (agendamentos ?? [])
+    .filter((a: any) => a.status === "confirmado")
     .map((a: any) => {
       const cliente = one(a.clientes);
       const dataAgendada = one(a.datas)?.data ?? null;
@@ -676,19 +687,38 @@ async function abrirBloquearData(request: Request, env: Env, tabela: "datas" | "
   const data = typeof body.data === "string" ? body.data : "";
   const acao = body.acao;
   const vagas = Number(body.vagasTotais);
+  const horariosPermitidos = ["09:00","09:30","10:00","10:30","11:00","11:30","12:00","12:30"];
+  const horas = body.horariosLiberados;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return json({ erro: "Informe uma data válida." }, 400);
   if (data < agoraSaoPaulo().data) return json({ erro: "Esta data já passou e não pode mais ser alterada." }, 409);
   if (acao !== "liberar" && acao !== "bloquear") return json({ erro: "A ação deve ser liberar ou bloquear." }, 400);
   const bloquear = acao === "bloquear";
+  if (tabela === "datas" && !bloquear) {
+    if (!Array.isArray(horas) || !horas.length || horas.some((h: unknown) => typeof h !== "string" || !horariosPermitidos.includes(h))
+      || new Set(horas).size !== horas.length) {
+      return json({ erro: "Escolha pelo menos um horário válido entre 09:00 e 12:30." }, 400);
+    }
+  }
   const db = createServiceSupabaseClient(env);
   const payload: Record<string, unknown> = {
     data,
     status: "disponivel",
     fechamento_manual: bloquear,
   };
-  if (!bloquear) payload.vagas_totais = Number.isFinite(vagas) && vagas > 0 ? Math.max(1, Math.floor(vagas)) : 1;
+  if (!bloquear) {
+    if (tabela === "datas") {
+      payload.horarios_liberados = [...horas].sort();
+      payload.vagas_totais = horas.length;
+    } else {
+      payload.vagas_totais = Number.isFinite(vagas) && vagas > 0 ? Math.max(1, Math.floor(vagas)) : 1;
+    }
+  }
   const { data: atualizado, error } = await db.from(tabela).upsert(payload, { onConflict: "data" }).select("*").maybeSingle();
-  if (error) return json({ erro: publicError(error) }, 500);
+  if (error) {
+    if (String(error.message).includes("HORARIO_COM_AGENDAMENTO"))
+      return json({ erro: "Há assinaturas agendadas em horários que você tentou desabilitar. Mantenha esses horários liberados." }, 409);
+    return json({ erro: publicError(error) }, 500);
+  }
   return json({ ok: true, data: atualizado });
 }
 
