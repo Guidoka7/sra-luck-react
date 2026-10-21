@@ -272,6 +272,7 @@ async function visaoGeral(env: Env) {
       parcelasPagas: parcelas.pagas,
       parcelasFaltantes: faltam,
       agendamentoId: agendamento?.id ?? null,
+      retornoTermos,
       dataTermos,
       horarioTermos: agendamento?.horario_termos ? String(agendamento.horario_termos).slice(0, 5) : null,
       termosResponsavel: agendamento?.termos_responsavel ?? null,
@@ -380,6 +381,10 @@ async function clienteCentral(env: Env, clienteId: string) {
     db.from("solicitacoes_liberacao_financeira").select("status,forma_custeio,saldo_restante,created_at").eq("cliente_id", clienteId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   const agendamento: any = (agendamentos ?? [])[0] ?? null;
+  // Permite retomar, pelo drawer, a decisão sobre quem reagenda após ausência.
+  const retornoTermos = !agendamento
+    ? (await carregarRetornos(db, [clienteId]).catch(() => new Map<string, RetornoTermos>())).get(clienteId) ?? null
+    : null;
   const dataTermos = agendamento ? one(agendamento.datas)?.data ?? null : null;
   const total = (boletos ?? []).length || cliente.quantidade_parcelas || 0;
   const pagas = (boletos ?? []).filter((b: any) => b.status === "pago").length;
