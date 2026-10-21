@@ -61,6 +61,9 @@ begin
     -- Não substituir silenciosamente um horário contratado de outra data.
     if (select d.data from public.datas d where d.id=v_atual.data_id) <> p_data
     then raise exception 'AGENDAMENTO_EXISTENTE_EM_OUTRA_DATA'; end if;
+    if v_atual.horario_termos is not null and
+       left(v_atual.horario_termos::text,5) <> p_horario
+    then raise exception 'HORARIO_HISTORICO_DIVERGENTE'; end if;
     update public.agendamentos
     set status='realizado',comparecimento_status='compareceu',
         comparecimento_em=v_assinado_em,termos_assinados_em=v_assinado_em,
@@ -74,6 +77,11 @@ begin
       values (p_data,'bloqueado',8,true,array[]::text[])
       returning id into v_data_id;
     end if;
+    if exists (
+      select 1 from public.agendamentos a
+      where a.data_id=v_data_id and a.status in ('confirmado','realizado')
+        and a.horario_termos=v_hora
+    ) then raise exception 'HORARIO_HISTORICO_OCUPADO'; end if;
     insert into public.agendamentos(
       cliente_id,data_id,valor_contrato,status,horario_termos,
       comparecimento_status,comparecimento_em,termos_assinados_em,quitacao_status
