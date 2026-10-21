@@ -79,7 +79,7 @@ export function JornadaBoard({ dados, etapa, selecionadoId, onAbrirCliente, onAc
 
   const colunas = useMemo(() => ETAPAS.map((e) => {
     const todos = dados.filas[e.id]
-      .filter((c) => e.id !== "preEligibility" || filtrarPorParcelasFaltantes(c, filtroParcelas))
+      .filter((c) => e.id !== "preEligibility" || c.etapaOperacional?.etapa === "preEligibility" || filtrarPorParcelasFaltantes(c, filtroParcelas))
       .filter((c) => !termo || `${c.nome} ${c.cpf ?? ""} ${(c.cpf ?? "").replace(/\D/g, "")} ${c.procedimento ?? ""}`.toLocaleLowerCase("pt-BR").includes(termo))
       .map((c) => ({ c, s: situacao(c, e.id, hoje, ctx) }));
     const itens = todos.filter((x) => quem === "todos" || x.s.responsavel === quem);
@@ -186,6 +186,7 @@ export function JornadaBoard({ dados, etapa, selecionadoId, onAbrirCliente, onAc
                 <button type="button" className="ag-cartao-main" onClick={() => onAbrirCliente(c.id, e.id)} aria-label={`Abrir ${c.nome}: ${s.texto}`}>
                   <strong className="ag-cartao-nome">{c.nome}</strong>
                   <span className="ag-cartao-sit">{s.texto}</span>
+                  {c.etapaOperacional && <span style={{ color: "#875A33", fontSize: 10, fontWeight: 800 }}>Etapa ajustada manualmente</span>}
                   {s.prazo && <small className={`ag-cartao-prazo${s.atrasado ? " is-late" : ""}`}>{s.prazo}</small>}
                 </button>
                 {s.acao && <button type="button" className={`ag-btn is-pequeno ag-cartao-acao${s.atrasado ? " is-primario" : ""}`} onClick={() => onAcao(c, e.id, s.acao!.id)}>{s.acao.rotulo}</button>}
@@ -198,7 +199,7 @@ export function JornadaBoard({ dados, etapa, selecionadoId, onAbrirCliente, onAc
                 {espera.map(({ c, s }) => <li key={c.id} className={selecionadoId === c.id ? "is-selected" : undefined}>
                   <button type="button" className="ag-lista-main" onClick={() => onAbrirCliente(c.id, e.id)} aria-label={`Abrir ${c.nome}: ${s.texto}. ${ROTULO_RESPONSAVEL[s.responsavel]}.`}>
                     <span className="ag-lista-nome"><i className={`ag-ponto is-${s.responsavel}`} title={ROTULO_RESPONSAVEL[s.responsavel]} aria-hidden="true" /><strong>{c.nome}</strong></span>
-                    <span className="ag-lista-sit">{s.texto}{s.prazo ? ` · ${s.prazo}` : ""}</span>
+                    <span className="ag-lista-sit">{s.texto}{s.prazo ? ` · ${s.prazo}` : ""}{c.etapaOperacional ? " · Ajuste administrativo" : ""}</span>
                   </button>
                   {s.acao && <button type="button" className="ag-lista-acao" onClick={() => onAcao(c, e.id, s.acao!.id)}>{s.acao.rotulo}</button>}
                 </li>)}
