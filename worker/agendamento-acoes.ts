@@ -1,4 +1,5 @@
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { agoraSaoPaulo } from "./surgery-release";
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { getCookie, verificarTokenAdmin, verificarTokenSessao } from "./session";
 
@@ -49,7 +50,7 @@ export async function clienteAgendamentoAcao(request: Request, env: Env): Promis
 
   const { data: agendamento, error: buscaError } = await db
     .from("agendamentos")
-    .select("id")
+    .select("id,data_id,termos_assinados_em,comparecimento_status,quitacao_status,data_cirurgia,datas(data)")
     .eq("cliente_id", sessao.clienteId)
     .eq("status", "confirmado")
     .maybeSingle();
@@ -70,12 +71,48 @@ export async function clienteAgendamentoAcao(request: Request, env: Env): Promis
   const horario = typeof body?.horario === "string" ? body.horario : "";
   if (!dataId || !HORARIOS_VALIDOS.has(horario)) return json({ erro: "Escolha a nova data e o horário da assinatura." }, 400);
 
+  // Reagendamento sugerido automaticamente no dia dos termos: servidor
+  // revalida a reserva e seus marcos, inclusive se o snapshot da cliente ficou
+  // obsoleto após confirmação administrativa. O fluxo legado permanece igual.
+  const reagendamentoPendente = body?.origem === "pendencia_no_dia";
+  let dataAnterior: string | null = null;
+  let dataNova: string | null = null;
+  if (reagendamentoPendente) {
+    const a = agendamento as any;
+    const hoje = agoraSaoPaulo().data;
+    dataAnterior = a.datas?.data ?? null;
+    if (body.agendamentoId !== a.id || !dataAnterior || dataAnterior > hoje || a.data_cirurgia) {
+      return json({ erro: "A situação da assinatura mudou. Atualize a agenda antes de continuar." }, 409);
+    }
+    const assinaturaConfirmada = Boolean(a.termos_assinados_em || a.comparecimento_status === "compareceu");
+    if (assinaturaConfirmada && a.quitacao_status === "paga") {
+      return json({ erro: "Sua assinatura e quitação já foram confirmadas. Atualize sua agenda." }, 409);
+    }
+    const { data: novaData, error: erroNovaData } = await db.from("datas")
+      .select("data").eq("id", dataId).eq("status", "disponivel").maybeSingle();
+    if (erroNovaData) return json({ erro: "Não foi possível consultar as datas neste momento." }, 503);
+    dataNova = novaData?.data ?? null;
+    if (!dataNova || dataNova <= hoje || dataNova === dataAnterior) {
+      return json({ erro: "Escolha uma nova data futura disponível para a assinatura." }, 409);
+    }
+  }
+
   const { data: id, error } = await db.rpc("remarcar_agendamento_termos", {
     p_agendamento_id: agendamento.id,
     p_data_id: dataId,
     p_horario_termos: horario,
   });
   if (error) return erroRpc(error);
+  if (reagendamentoPendente) {
+    const { error: erroLog } = await db.from("logs_alteracoes").insert({
+      usuario: `cliente:${sessao.clienteId}`,
+      acao: "reagendou_termos_pendentes",
+      entidade: "agendamentos",
+      entidade_id: id,
+      detalhes: { cliente_id: sessao.clienteId, data_anterior: dataAnterior, nova_data: dataNova, novo_horario: horario },
+    });
+    if (erroLog) console.error("Falha ao registrar auditoria do reagendamento:", erroLog);
+  }
   return json({ ok: true, agendamentoId: id, dataId, horario, status: "confirmado" });
 }
 
