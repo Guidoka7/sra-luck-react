@@ -408,7 +408,7 @@ async function clienteCentral(env: Env, clienteId: string) {
       .order("created_at", { ascending: false })
       .limit(1),
     db.from("boletos").select("status,data_vencimento").eq("cliente_id", clienteId),
-    db.from("solicitacoes_liberacao_financeira").select("status,forma_custeio,saldo_restante,created_at,updated_at").eq("cliente_id", clienteId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    db.from("solicitacoes_liberacao_financeira").select("id,status,forma_custeio,saldo_restante,created_at,updated_at").eq("cliente_id", clienteId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   const agendamento: any = (agendamentos ?? [])[0] ?? null;
   // Permite retomar, pelo drawer, a decisão sobre quem reagenda após ausência.
@@ -595,7 +595,7 @@ async function direcionarEtapaCliente(request: Request, env: Env, usuario: strin
   const esperado = body.registroAnteriorId;
   if (esperado !== undefined && esperado !== (atual?.registroId ?? null))
     return json({ erro: "A etapa foi alterada por outra pessoa. Atualize o cadastro antes de confirmar." }, 409);
-  if (operacao === "direcionar" && atual?.etapa === etapa && atual.fluxo === fluxo)
+  if (operacao === "direcionar" && atual?.etapa === etapa && atual?.fluxo === fluxo)
     return json({ erro: "Esta já é a etapa e o fluxo definidos para a cliente." }, 409);
   if (operacao === "restaurar" && !atual)
     return json({ erro: "A cliente já segue a etapa calculada automaticamente." }, 409);
