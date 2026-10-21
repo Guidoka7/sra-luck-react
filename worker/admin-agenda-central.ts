@@ -611,7 +611,7 @@ async function direcionarEtapaCliente(request: Request, env: Env, usuario: strin
   const esperado = body.registroAnteriorId;
   if (esperado !== undefined && esperado !== (atual?.registroId ?? null))
     return json({ erro: "A etapa foi alterada por outra pessoa. Atualize o cadastro antes de confirmar." }, 409);
-  if (operacao === "direcionar" && atual?.etapa === etapa && atual?.fluxo === fluxo && (atual.exibicaoAgenda ?? "auto") === exibicaoAgenda)
+  if (operacao === "direcionar" && atual?.etapa === etapa && atual?.fluxo === fluxo && (atual?.exibicaoAgenda ?? "auto") === exibicaoAgenda)
     return json({ erro: "Esta já é a etapa e o fluxo definidos para a cliente." }, 409);
   if (operacao === "restaurar" && !atual)
     return json({ erro: "A cliente já segue a etapa calculada automaticamente." }, 409);
