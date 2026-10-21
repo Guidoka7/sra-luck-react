@@ -25,6 +25,7 @@ export type FluxoContexto = {
   solicitacaoFinanceira: boolean;
   statusRevisaoFinanceira: "pendente" | "aprovada" | "recusada" | null;
   custeioEscolhido: boolean;
+  custeioStatus?: string | null;
   agendaTermosLiberada: boolean;
   termosAtivos: boolean;
   assinaturaConfirmada: boolean;
@@ -43,12 +44,12 @@ export const obterFluxo = (id: FluxoReal) => FLUXOS_REAIS.find(x => x.id === id)
 export function disponibilidadeFluxo(id: FluxoReal, x: FluxoContexto): string | null {
   switch(id) {
     case "percentual": return null;
-    case "elegivel": return x.parcelasPagas >= x.parcelasNecessarias ? null : "A elegibilidade por parcelas ainda não foi atingida.";
+    case "elegivel": return x.parcelasPagas < x.parcelasNecessarias ? "A elegibilidade por parcelas ainda não foi atingida." : x.solicitacaoFinanceira ? "Já existe solicitação de liberação registrada. Utilize a etapa de conferência do financeiro." : null;
     case "levantamento":
     case "levantamento_prazo5": return x.solicitacaoFinanceira && x.statusRevisaoFinanceira !== "aprovada" && x.statusRevisaoFinanceira !== "recusada" ? null : "É necessária uma solicitação de liberação em análise no financeiro.";
     case "ajuste": return x.statusRevisaoFinanceira === "recusada" ? null : "É necessário registrar a recusa ou ajuste real do levantamento.";
     case "pagamento": return x.statusRevisaoFinanceira === "aprovada" ? null : "O levantamento precisa estar aprovado pelo financeiro.";
-    case "custeio_analise": return x.custeioEscolhido ? null : "A cliente precisa ter escolhido uma forma de pagamento no processo original.";
+    case "custeio_analise": return !x.custeioEscolhido ? "A cliente precisa ter escolhido uma forma de pagamento no processo original." : x.custeioStatus === "aprovada" ? "A forma de pagamento já foi confirmada. Escolha a etapa seguinte disponível." : null;
     case "data": return x.statusRevisaoFinanceira === "aprovada" && x.custeioEscolhido && x.agendaTermosLiberada && !x.termosAtivos && !x.cirurgiaAgendada ? null : "A aprovação, a escolha do custeio e a liberação real da agenda de termos são necessárias; não pode haver compromisso ativo.";
     case "termos_agendados": return x.termosAtivos ? null : "É necessário agendamento real dos termos com data e horário.";
     case "prazo_cirurgia": return x.assinaturaConfirmada && x.quitacaoConfirmada && !x.agendaCirurgicaLiberada && !x.cirurgiaAgendada ? null : "O prazo de cinco dias se aplica após assinatura e quitação, antes da liberação real da agenda cirúrgica.";
