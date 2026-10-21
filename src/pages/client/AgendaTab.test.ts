@@ -76,6 +76,61 @@ describe("AgendaTab — após a assinatura", () => {
   });
 });
 
+describe("AgendaTab — direcionamento manual pela equipe", () => {
+  const props = {
+    ...base,
+    datasDisponiveis: [],
+    quantidadeParcelas: 12,
+    parcelasPagas: 12,
+    liberacaoFinanceiraSolicitada: true,
+    confirmando: false,
+    onEscolherData: () => {},
+  };
+  const cirurgia = {
+    id: "termos-real",
+    data: "2026-10-21",
+    horario: "09:30",
+    dataCirurgia: "2026-12-10",
+    termosAssinadosEm: "2026-10-21T12:30:00Z",
+    quitacaoStatus: "paga" as const,
+  };
+
+  it("retorna visualmente à etapa Pagando parcelas mesmo com cirurgia real, sem apagar a reserva", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props,
+      agendamentoAtivo: cirurgia,
+      snapshot: {
+        etapaOperacional: {
+          etapa: "preEligibility", motivo: "Reajuste contratual e retorno ao financeiro",
+          usuario: "admin:teste", em: "2026-10-21T14:00:00Z", registroId: "log1",
+        },
+      } as never,
+    }));
+    expect(html).toContain("Pagando parcelas");
+    expect(html).toContain("Etapa atualizada pela equipe");
+    expect(html).toContain("10/12/2026");
+    expect(html).not.toContain("Tudo confirmado");
+    expect(html).not.toContain("Seu grande dia já tem data");
+    expect(html).not.toContain('aria-label="Mês anterior"');
+  });
+
+  it("ao avançar sem evidências não afirma cirurgia agendada", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props,
+      snapshot: {
+        etapaOperacional: {
+          etapa: "surgeryConfirmed", motivo: "Migração de processo previamente contratado",
+          usuario: "admin:teste", em: "2026-10-21T14:00:00Z", registroId: "log2",
+        },
+      } as never,
+    }));
+    expect(html).toContain("Cirurgia");
+    expect(html).toContain("Novos agendamentos e confirmações dependem");
+    expect(html).not.toContain("Cirurgia confirmada");
+    expect(html).not.toContain("Tudo confirmado");
+  });
+});
+
 describe("AgendaTab — reagendamento controlado pela equipe", () => {
   const props = {
     ...base,
