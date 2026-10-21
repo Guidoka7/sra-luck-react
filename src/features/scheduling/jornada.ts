@@ -217,6 +217,19 @@ function comHora(iso: string, hora: string | null) {
  * (`prazo`). Mesma leitura no quadro e no drawer.
  */
 export function situacao(c: CartaoCliente, etapa: EstagioCentral, hoje: string, ctx: ContextoJornada = SEM_CONTEXTO): Situacao {
+  // As filas podem ter sido direcionadas manualmente. Não atribuir ação,
+  // prazo ou conclusão baseada em marcos que ainda não aconteceram.
+  if (c.etapaOperacional?.etapa === etapa && c.etapaCalculada && c.etapaCalculada !== etapa) {
+    return {
+      responsavel: "equipe",
+      tom: "info",
+      texto: "Etapa direcionada pela equipe · conferir processo",
+      prazo: null,
+      atrasado: false,
+      urgencia: 0,
+      acao: null,
+    };
+  }
   if (etapa === "preEligibility") {
     if (c.parcelasFaltantes === 0) {
       return { responsavel: "cliente", tom: "success", texto: "Pode solicitar no app", prazo: `${c.parcelasPagas} de ${c.parcelasNecessarias} parcelas pagas`, atrasado: false, urgencia: 0, acao: null };
