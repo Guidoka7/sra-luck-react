@@ -21,8 +21,8 @@ export const centralApi = {
   agendaTermos: (ano: number, mes: number) => get<AgendaTermosResponse>(`/api/admin/central/termos?ano=${ano}&mes=${mes}`),
   agendaCirurgia: (ano: number, mes: number) => get<AgendaCirurgiaResponse>(`/api/admin/central/cirurgia?ano=${ano}&mes=${mes}`),
 
-  abrirBloquearTermos: (data: string, acao: "liberar" | "bloquear", vagasTotais?: number) =>
-    post("/api/admin/central/termos/data", { data, acao, vagasTotais }),
+  abrirBloquearTermos: (data: string, acao: "liberar" | "bloquear", horariosLiberados?: string[]) =>
+    post("/api/admin/central/termos/data", { data, acao, horariosLiberados }),
   abrirBloquearCirurgia: (data: string, acao: "liberar" | "bloquear", vagasTotais?: number) =>
     post("/api/admin/central/cirurgia/data", { data, acao, vagasTotais }),
 
@@ -62,7 +62,7 @@ export function rotuloFormaCusteio(v: string | null | undefined): string {
 }
 
 /** Horários aceitos pelo backend (agenda_agendar_data / agenda_reservar_cirurgia). */
-export const HORARIOS_TERMOS = ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30"];
+export const HORARIOS_TERMOS = ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "12:00", "12:30"];
 export const HORARIOS_CIRURGIA = ["08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "14:00", "14:30", "15:00", "15:30", "16:00"];
 
 export function moeda(n: number): string {
