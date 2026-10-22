@@ -1,3 +1,19 @@
+export type RequisitosJornada = {
+  parcelasPagas: number; parcelasNecessarias: number;
+  solicitacaoFinanceira: boolean;
+  statusRevisaoFinanceira: "pendente" | "aprovada" | "recusada" | null;
+  custeioEscolhido: boolean; custeioStatus: string | null;
+  agendaTermosLiberada: boolean; termosAtivos: boolean;
+  assinaturaConfirmada: boolean; quitacaoConfirmada: boolean;
+  agendaCirurgicaLiberada: boolean; cirurgiaAgendada: boolean;
+  agendamentoId: string | null; clienteId: string;
+  cartaDeCredito: number; saldoRestante: number | null;
+  taxaCartao: number | null; formasCusteio: string[];
+  formaCusteioEscolhida: string | null; previsaoCirurgia: string | null;
+  previsaoConfirmada: boolean; dataTermos: string | null; dataCirurgia: string | null;
+};
+
+import type { FluxoReal } from "@/lib/fluxoEtapa";
 import type { Cliente } from "@/types/database";
 import type { AgendaCirurgiaResponse, AgendaTermosResponse, CartaoCliente, EstagioDrawer, VisaoGeralResponse } from "./types";
 
@@ -21,8 +37,8 @@ export const centralApi = {
   agendaTermos: (ano: number, mes: number) => get<AgendaTermosResponse>(`/api/admin/central/termos?ano=${ano}&mes=${mes}`),
   agendaCirurgia: (ano: number, mes: number) => get<AgendaCirurgiaResponse>(`/api/admin/central/cirurgia?ano=${ano}&mes=${mes}`),
 
-  abrirBloquearTermos: (data: string, acao: "liberar" | "bloquear", vagasTotais?: number) =>
-    post("/api/admin/central/termos/data", { data, acao, vagasTotais }),
+  abrirBloquearTermos: (data: string, acao: "liberar" | "bloquear", horariosLiberados?: string[]) =>
+    post("/api/admin/central/termos/data", { data, acao, horariosLiberados }),
   abrirBloquearCirurgia: (data: string, acao: "liberar" | "bloquear", vagasTotais?: number) =>
     post("/api/admin/central/cirurgia/data", { data, acao, vagasTotais }),
 
@@ -32,9 +48,27 @@ export const centralApi = {
   reagendarTermosAgora: (agendamentoId: string, novaDataId: string, horario: string) =>
     post("/api/admin/central/termos/reagendar", { agendamentoId, novaDataId, horario }),
 
+  opcoesDirecionamento: (clienteId: string) =>
+    get<{ opcoes: {id: FluxoReal; etapa: string; titulo: string; resumo: string; proximo: string; bloqueio: string | null}[]; etapaCalculada: string; requisitos: RequisitosJornada }>(
+      `/api/admin/central/etapa-operacional?clienteId=${encodeURIComponent(clienteId)}`
+    ),
+  direcionarEtapa: (clienteId: string, etapa: string | null, fluxo: FluxoReal | null, motivo: string, registroAnteriorId: string | null, exibicaoAgenda: "auto" | "mostrar" | "ocultar" = "auto") =>
+    post("/api/admin/central/etapa-operacional", {
+      clienteId, etapa, fluxo, motivo, registroAnteriorId, exibicaoAgenda, operacao: etapa ? "direcionar" : "restaurar",
+    }),
+
+  registrarSolicitacaoFinanceira: (clienteId: string) =>
+    post("/api/admin/central/etapa-operacional/solicitacao", { clienteId }),
+  registrarCusteioJornada: (clienteId: string, formaCusteio: FormaCusteio, referencia: string) =>
+    post("/api/admin/central/etapa-operacional/custeio", { clienteId, formaCusteio, referencia }),
+  registrarAssinaturaHistorica: (clienteId: string, assinaturaEm: string, horario: string, previsao: string, referencia: string) =>
+    post("/api/admin/central/etapa-operacional/assinatura-historica", { clienteId, assinaturaEm, horario, previsao, referencia }),
+    agendarTermosJornada: (clienteId: string, dataId: string, horario: string) =>
+    post("/api/admin/central/etapa-operacional/agendar-termos", { clienteId, dataId, horario }),
+
   confirmarPrevisao: (agendamentoId: string, previsao: string) => post("/api/admin/central/previsao", { agendamentoId, previsao }),
   registrarComparecimento: (agendamentoId: string, compareceu: boolean) => post("/api/admin/central/comparecimento", { agendamentoId, compareceu }),
-  registrarQuitacao: (agendamentoId: string, recebido: boolean) => post("/api/admin/central/quitacao", { agendamentoId, recebido }),
+  registrarQuitacao: (agendamentoId: string, recebido: boolean, referencia?: string) => post("/api/admin/central/quitacao", { agendamentoId, recebido, referencia }),
   tentarLiberarCirurgia: (agendamentoId: string) => post("/api/admin/central/liberar-tentativa", { agendamentoId }),
 
   ajustarPrazo: (agendamentoId: string, diasUteis: 1 | 3 | 5) => post("/api/admin/central/prazo/ajustar", { agendamentoId, diasUteis }),
@@ -62,7 +96,7 @@ export function rotuloFormaCusteio(v: string | null | undefined): string {
 }
 
 /** Horários aceitos pelo backend (agenda_agendar_data / agenda_reservar_cirurgia). */
-export const HORARIOS_TERMOS = ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30"];
+export const HORARIOS_TERMOS = ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "12:00", "12:30"];
 export const HORARIOS_CIRURGIA = ["08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "14:00", "14:30", "15:00", "15:30", "16:00"];
 
 export function moeda(n: number): string {

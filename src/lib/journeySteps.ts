@@ -1,4 +1,5 @@
 import { prazoLiberacaoDiasUteis } from "@/lib/clienteAgenda";
+import type { FluxoReal } from "@/lib/fluxoEtapa";
 import type { ElementType } from "react";
 import { Calendar, Clock3, CreditCard, FileSignature, HeartHandshake, PartyPopper, Sparkles } from "lucide-react";
 import { formatarDataLonga } from "./utils";
@@ -170,4 +171,35 @@ export function deriveJourneySteps({
         : "A cirurgia é a conquista final da sua jornada com a Sra. Luck.",
     },
   ];
+}
+
+
+/** No app, o passo ativo acompanha a escolha administrativa, sem reescrever
+ * fatos reais. Etapas futuras não são marcadas como concluídas só porque
+ * a cliente possuía um agendamento antigo antes de voltar no fluxo.
+ */
+export function destacarFluxoNaJornada(passos: JourneyStep[], fluxo: FluxoReal | null | undefined): JourneyStep[] {
+  if (!fluxo) return passos;
+  const indice: Record<FluxoReal, number> = {
+    percentual: 1, elegivel: 1,
+    levantamento: 2, levantamento_prazo5: 2, ajuste: 2,
+    pagamento: 3, custeio_analise: 3,
+    data: 4, termos_agendados: 4,
+    prazo_cirurgia: 5, agenda_cirurgia: 6, agenda_cirurgia_surgery: 6,
+    cirurgia: 7,
+  };
+  const posicao = indice[fluxo];
+  const descricoesFuturas: Record<string, string> = {
+    levantamento: "Nossa equipe irá conferir seu contrato quando esta fase estiver liberada.",
+    custeio: "A próxima fase é escolher e confirmar a forma de pagamento do saldo restante.",
+    assinatura: "Após a liberação financeira, você poderá acompanhar a assinatura dos termos.",
+    "liberacao-cirurgica": "Após a assinatura e a quitação, será iniciado o prazo de liberação da agenda cirúrgica.",
+    "data-cirurgia": "Quando a agenda estiver liberada, você poderá escolher a data de sua cirurgia.",
+    cirurgia: "A cirurgia é a conquista final da sua jornada com a Sra. Luck.",
+  };
+  return passos.map((passo, i) => {
+    if (i === posicao) return { ...passo, status: "current" };
+    if (i < posicao) return { ...passo, status: passo.status === "done" ? "done" : "upcoming" };
+    return { ...passo, status: "upcoming", description: descricoesFuturas[passo.id] ?? passo.description };
+  });
 }

@@ -76,6 +76,224 @@ describe("AgendaTab — após a assinatura", () => {
   });
 });
 
+describe("AgendaTab — subfluxos reais escolhidos pelo Admin", () => {
+  const props = {
+    ...base,
+    onIrFinanceiro: () => {},
+    datasDisponiveis: [],
+    quantidadeParcelas: 12,
+    parcelasPagas: 12,
+    liberacaoFinanceiraSolicitada: true,
+    confirmando: false,
+    onEscolherData: () => {},
+  };
+  const cirurgia = {
+    id: "termos-real",
+    data: "2026-10-21",
+    horario: "09:30",
+    dataCirurgia: "2026-12-10",
+    termosAssinadosEm: "2026-10-21T12:30:00Z",
+    quitacaoStatus: "paga" as const,
+  };
+
+  it("ao voltar para parcelas renderiza o financeiro original e NUNCA avisa sobre alteração administrativa", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props, agendamentoAtivo: cirurgia,
+      snapshot: { etapaOperacional: { etapa: "preEligibility", fluxo: "percentual" } } as never,
+    }));
+    expect(html).toContain("Continue com suas parcelas");
+    expect(html).toContain("Ver minhas parcelas");
+    expect(html).not.toContain("Etapa atualizada pela equipe");
+    expect(html).not.toContain("O acompanhamento foi direcionado");
+    expect(html).not.toContain("Exibir parcelas pagas");
+    expect(html).not.toContain("Etapa atualizada");
+    expect(html).not.toContain("Seu grande dia já tem data");
+    expect(html).not.toContain("cirurgia anteriormente registrada");
+  });
+
+  it("para levantamento exibe conferência original, não um cartão genérico", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props, snapshot: { etapaOperacional: { etapa: "financialReview", fluxo: "levantamento" } } as never,
+    }));
+    expect(html).toContain("Levantamento em andamento");
+    expect(html).toContain("Levantamento financeiro em andamento");
+    expect(html).not.toContain("Etapa atualizada pela equipe");
+    expect(html).not.toContain("Novos agendamentos e confirmações dependem");
+  });
+
+  it("quando a agenda real está liberada exibe opção do calendário dos termos", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props,
+      datasDisponiveis: [{ id:"dia1", data:"2099-04-05", vagasRestantes:1,
+        horarios:[{id:"dia1",horario:"09:00",vagasRestantes:1}] }],
+      snapshot: { etapaOperacional: { etapa: "termsConfirmed", fluxo: "data" } } as never,
+    }));
+    expect(html).toContain("Escolha sua data");
+    expect(html).toContain('aria-label="Mês anterior"');
+    expect(html).not.toContain("Etapa atualizada pela equipe");
+  });
+
+  it("ocultar agenda retira calendário sem mudar a etapa ou comprovantes", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props,
+      datasDisponiveis: [{id:"d",data:"2099-04-05",vagasRestantes:1,
+        horarios:[{id:"d",horario:"09:00",vagasRestantes:1}]}],
+      snapshot: {etapaOperacional:{etapa:"termsConfirmed",fluxo:"data",exibicaoAgenda:"ocultar"}} as never,
+    }));
+    expect(html).toContain("Escolha sua data");
+    expect(html).not.toContain('aria-label="Mês anterior"');
+    expect(html).not.toContain(">Sua agenda<");
+  });
+
+  it("exibir agenda bloqueada informa a pendência mas não publica datas clicáveis", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props,
+      agendaLiberada:false,
+      snapshot: {etapaOperacional:{etapa:"financialReview",fluxo:"custeio_analise",exibicaoAgenda:"mostrar"}} as never,
+    }));
+    expect(html).toContain("Agenda temporariamente bloqueada");
+    expect(html).not.toContain('aria-label="Mês anterior"');
+    expect(html).not.toContain("Etapa atualizada pela equipe");
+  });
+
+  it("registro antigo sem subfluxo não injeta informativo administrativo no app", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props, agendamentoAtivo: cirurgia,
+      snapshot: { etapaOperacional: { etapa: "preEligibility" } } as never,
+    }));
+    expect(html).toContain("Seu grande dia já tem data");
+    expect(html).not.toContain("Etapa atualizada pela equipe");
+    expect(html).not.toContain("O acompanhamento foi direcionado");
+  });
+});
+
+describe("AgendaTab — reagendamento controlado pela equipe", () => {
+  const props = {
+    ...base,
+    agendaLiberada: true,
+    custeioAprovado: true,
+    datasDisponiveis: [{ id: "nova-data", data: "2099-10-24", vagasRestantes: 2, horarios: [
+      { id: "nova-data", horario: "09:00", vagasRestantes: 1 },
+      { id: "nova-data", horario: "09:30", vagasRestantes: 1 },
+    ] }],
+    quantidadeParcelas: 12,
+    parcelasPagas: 12,
+    liberacaoFinanceiraSolicitada: true,
+    confirmando: false,
+    onEscolherData: () => {},
+  };
+  const ativo = {
+    id: "termos-original",
+    data: "2026-10-21",
+    horario: "09:30",
+    dataCirurgia: null,
+    termosAssinadosEm: null,
+    comparecimentoStatus: "pendente" as const,
+    quitacaoStatus: "pendente" as const,
+  };
+
+  it("mantém o primeiro agendamento confirmado mesmo quando a data chegou ou passou", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, { ...props, agendamentoAtivo: ativo }));
+    expect(html).toContain("Seu horário está reservado");
+    expect(html).toContain("Assinatura dos termos agendada");
+    expect(html).not.toContain("Agora · Reagendamento");
+    expect(html).not.toContain("Reagendar assinatura dos termos");
+  });
+
+  it("aguarda orientação após registro de ausência, sem liberar calendário antes da decisão", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props,
+      snapshot: { decisaoReagendamentoPendente: true } as never,
+    }));
+    expect(html).toContain("Estamos verificando o seu agendamento");
+    expect(html).not.toContain("Reagendar assinatura dos termos");
+    expect(html).not.toContain('aria-label="Mês anterior"');
+  });
+
+  it("somente depois da decisão explícita de liberar no app exibe calendário e aviso", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props,
+      snapshot: { retornoTermos: { motivo: "ausencia", dataTermos: "2026-10-21" } } as never,
+    }));
+    expect(html).toContain("Reagendar assinatura dos termos");
+    expect(html).toContain("Nossa equipe liberou uma nova escolha de data");
+    expect(html).toContain("Data anterior da assinatura");
+    expect(html).toContain('aria-label="Mês anterior"');
+  });
+
+  it("depois do reagendamento feito pelo Admin exibe apenas a nova confirmação", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props,
+      agendamentoAtivo: { ...ativo, data: "2099-10-24", horario: "12:00" },
+      snapshot: { reagendamentoAdmin: true } as never,
+    }));
+    expect(html).toContain("Sua assinatura foi reagendada");
+    expect(html).toContain("Nova data da assinatura");
+    expect(html).toContain("12:00");
+    expect(html).not.toContain("Reagendar assinatura dos termos");
+    expect(html).not.toContain('aria-label="Mês anterior"');
+  });
+
+  it("não oferece nova escolha quando a assinatura ocorreu e só falta a quitação", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props, agendamentoConcluido: {
+        ...ativo, termosAssinadosEm: "2026-10-21T12:30:00Z", comparecimentoStatus: "compareceu" as const,
+      },
+    }));
+    expect(html).toContain("Estamos verificando o seu agendamento");
+    expect(html).not.toContain('aria-label="Mês anterior"');
+  });
+
+  it("segue para etapa cirúrgica após as duas confirmações", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props,
+      agendamentoConcluido: {
+        ...ativo, termosAssinadosEm: "2026-10-21T12:30:00Z",
+        comparecimentoStatus: "compareceu" as const, quitacaoStatus: "paga" as const,
+      },
+    }));
+    expect(html).toContain("Agenda cirúrgica");
+    expect(html).not.toContain("Reagendar assinatura dos termos");
+  });
+});
+
+describe("AgendaTab — falha de configuração dos horários", () => {
+  const props = {
+    ...base,
+    agendaLiberada: true,
+    custeioAprovado: true,
+    datasDisponiveis: [],
+    quantidadeParcelas: 12,
+    parcelasPagas: 12,
+    liberacaoFinanceiraSolicitada: true,
+    confirmando: false,
+    onEscolherData: () => {},
+  };
+
+  it("não confunde coluna ausente com indisponibilidade real no reagendamento", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props,
+      snapshot: {
+        retornoTermos: { motivo: "ausencia", dataTermos: "2026-10-20" },
+        erroDisponibilidadeTermos: "horarios_nao_configurados",
+      } as never,
+    }));
+    expect(html).toContain("A equipe está finalizando a configuração dos horários");
+    expect(html).not.toContain("Ainda não há datas disponíveis para reagendamento");
+    expect(html).not.toContain('aria-label="Mês anterior"');
+  });
+
+  it("informa falha de consulta sem oferecer agendamento indevido", () => {
+    const html = renderToStaticMarkup(createElement(AgendaTab, {
+      ...props,
+      snapshot: { erroDisponibilidadeTermos: "falha_consulta" } as never,
+    }));
+    expect(html).toContain("Não foi possível consultar os horários neste momento");
+    expect(html).not.toContain("Ainda não há datas disponíveis no momento");
+    expect(html).not.toContain('aria-label="Mês anterior"');
+  });
+});
+
 describe("AgendaTab — cirurgia confirmada", () => {
   it.each(["agendamentoAtivo", "agendamentoConcluido"] as const)("mostra somente a cirurgia registrada em %s", (campo) => {
     const html = renderToStaticMarkup(createElement(AgendaTab, {
@@ -131,3 +349,4 @@ describe("AgendaTab — etapa atual do fluxo", () => {
     expect(html).toContain("Escolher forma de pagamento");
   });
 });
+

@@ -10,6 +10,8 @@ import { AgendarCirurgiaModal, LiberacaoModal, QuitacaoModal, ResponsavelModal }
 import { TermsRescheduleModal } from "@/features/scheduling/TermsRescheduleModal";
 import { ConfirmModal } from "@/features/scheduling/V46Modal";
 import { RegistrarAtendimentoModal } from "@/features/scheduling/AtendimentoModals";
+import { EtapaOperacionalModal } from "@/features/scheduling/EtapaOperacionalModal";
+import { rotuloEtapaOperacional } from "@/lib/etapaOperacional";
 import { faseLiberacao } from "@/features/scheduling/jornada";
 import { estadoLiberacao } from "@/features/scheduling/v46Cards";
 import { formatarTaxa, formatarValor, normalizarFormas, validarLevantamento } from "@/features/scheduling/levantamento";
@@ -399,7 +401,9 @@ function DrawerConteudo(props: ClienteDrawerProps & {
       ? [b("Ver Financeiro", () => mudarAba("finance"))]
       : [b("Ver Financeiro", () => mudarAba("finance")), b("Registrar parcela paga", registrarParcela, "primary", !proximoBoleto)];
     // A confirmação do levantamento fica no próprio bloco da Etapa 2.
-    if (estagio === "financialReview") return [b("Ver Financeiro", () => mudarAba("finance"))];
+    if (estagio === "financialReview") return c.retornoTermos?.agendamentoId
+      ? [b("Ver Financeiro", () => mudarAba("finance")), b("Definir reagendamento", () => setModal({ tipo: "reagendar" }), "primary")]
+      : [b("Ver Financeiro", () => mudarAba("finance"))];
     if (estagio === "termsConfirmed") return c.termosResponsavel
       ? [b("Ver Agenda de Termos", () => irParaAgenda("terms", c.dataTermos)), b("Reagendar", () => setModal({ tipo: "reagendar" }), "primary", !c.agendamentoId)]
       : [b("Reagendar", () => setModal({ tipo: "reagendar" }), "secondary", !c.agendamentoId), b("Definir responsável", () => setModal({ tipo: "responsavel" }), "primary", !c.agendamentoId)];
@@ -513,6 +517,16 @@ function DrawerConteudo(props: ClienteDrawerProps & {
     <section ref={contentRef} className={styles.content} id="client-drawer-content" role="region" aria-label={`Seção ${abaAtual[1]}`} tabIndex={0}>
       {aba === "process" && (c && cadastro && estagio && real
         ? <div className={`v46 ${styles.processWrap}`}>
+            <div style={{ display: "flex", alignItems: "center", gap: 9, justifyContent: "space-between", flexWrap: "wrap", margin: "0 0 11px", padding: "10px 12px", borderRadius: 11, border: "1px solid #E9D9DC", background: "#FFF9F9" }}>
+              <div>
+                <span style={{ display: "block", color: "#997C80", fontSize: 9, letterSpacing: ".08em", fontWeight: 800 }}>ETAPA DA JORNADA</span>
+                <strong style={{ color: "#7A2632", fontSize: 12 }}>{rotuloEtapaOperacional(real)}</strong>
+                {c.etapaOperacional && <small style={{ display: "block", color: "#93767E", fontSize: 10 }}>Direcionada manualmente · fatos do contrato preservados</small>}
+              </div>
+              <button className="secondary-btn" type="button" style={{ fontSize: 11, whiteSpace: "nowrap", minHeight: 37 }} onClick={() => setModal({ tipo: "etapaOperacional" })} disabled={Boolean(ocupado) || concluido}>
+                Alterar etapa
+              </button>
+            </div>
             <ProcessoTab c={c} cad={cad} cadastro={cadastro} real={real} estagio={estagio} concluido={concluido} hoje={hoje} ocupado={ocupado} form={form}
               eventos={eventos} executar={executar} abrirModal={setModal} irParaEstagio={(s) => { setEstagioSel(s); mudarAba("process"); }}
               registrarParcela={registrarParcela} temParcelaAberta={Boolean(proximoBoleto)} concluirLevantamento={concluirLevantamento}
@@ -537,22 +551,24 @@ function DrawerConteudo(props: ClienteDrawerProps & {
     {suspensao && <SuspensaoModal cad={cad} onClose={() => setSuspensao(false)} />}
 
     {c && <div className={`v46 ${styles.v46Layer}`}>
+      {modal?.tipo === "etapaOperacional" && central && <EtapaOperacionalModal cliente={c} etapaAtual={central.estagio}
+        painelParcelas={<div className={styles.root}><FinanceiroPanel cad={cad} modo="parcelas" /></div>}
+        onClose={() => setModal(null)} onDone={() => recarregar()} />}
       {modal?.tipo === "responsavel" && c.agendamentoId && <ResponsavelModal agendamentoId={c.agendamentoId} atual={c.termosResponsavel} sugestoes={sugestoesResponsavel} onClose={() => setModal(null)} onSalvo={recarregar} />}
-      {modal?.tipo === "reagendar" && c.agendamentoId && <TermsRescheduleModal agendamentoId={c.agendamentoId} nome={c.nome} dataAtual={c.dataTermos} horarioAtual={c.horarioTermos} hoje={hoje} onClose={() => setModal(null)} onDone={recarregar} />}
+      {modal?.tipo === "reagendar" && (c.agendamentoId || c.retornoTermos?.agendamentoId) && <TermsRescheduleModal agendamentoId={(c.agendamentoId || c.retornoTermos!.agendamentoId)} nome={c.nome} dataAtual={c.dataTermos ?? c.retornoTermos?.dataTermos ?? null} horarioAtual={c.horarioTermos} hoje={hoje} origemCancelada={!c.agendamentoId} onClose={() => setModal(null)} onDone={recarregar} />}
       {modal?.tipo === "quitacao" && c.agendamentoId && <QuitacaoModal c={c} saldo={c.custeioSaldo ?? cadastro?.financeiro_saldo_restante ?? null} onClose={() => setModal(null)} executar={executar} />}
       {modal?.tipo === "liberacao" && c.agendamentoId && eLib && <LiberacaoModal c={c} estado={eLib} onClose={() => setModal(null)} executar={executar} />}
       {modal?.tipo === "agendarCirurgia" && <AgendarCirurgiaModal clientes={[c]} hoje={hoje} onClose={() => setModal(null)} onAgendado={recarregar} />}
-      {modal?.tipo === "comparecimento" && c.agendamentoId && <ConfirmModal
-        titulo={modal.compareceu ? "Confirmar comparecimento" : "Registrar ausência"}
-        mensagem={modal.compareceu ? `Confirmar que ${c.nome} compareceu para a assinatura dos termos?` : "A cliente não compareceu. O agendamento será cancelado, a vaga volta para a agenda e a cliente poderá escolher uma nova data no app. A contagem do prazo não começa."}
-        rotuloConfirmar={modal.compareceu ? "Confirmar comparecimento" : "Registrar ausência"} perigo={!modal.compareceu}
-        onConfirmar={() => executar("comparecimento", () => centralApi.registrarComparecimento(c.agendamentoId!, modal.compareceu), modal.compareceu ? "Comparecimento confirmado." : "Ausência registrada. Agenda de Termos reaberta para a cliente.")}
-        onClose={() => setModal(null)} />}
-      {modal?.tipo === "naoQuitado" && c.agendamentoId && <ConfirmModal titulo="Saldo não quitado"
-        mensagem="O saldo não foi quitado no dia da assinatura. O agendamento será cancelado, a Agenda Cirúrgica permanece bloqueada e a cliente poderá escolher uma nova data dos termos no app."
-        rotuloConfirmar="Registrar pendência" perigo
-        onConfirmar={() => executar("quitacao", () => centralApi.registrarQuitacao(c.agendamentoId!, false), "Pendência de pagamento registrada.")}
-        onClose={() => setModal(null)} />}
+      {modal?.tipo === "comparecimento" && c.agendamentoId && (modal.compareceu
+        ? <ConfirmModal
+            titulo="Confirmar comparecimento"
+            mensagem={`Confirmar que ${c.nome} compareceu para a assinatura dos termos?`}
+            rotuloConfirmar="Confirmar comparecimento"
+            onConfirmar={() => executar("comparecimento", () => centralApi.registrarComparecimento(c.agendamentoId!, true), "Comparecimento confirmado.")}
+            onClose={() => setModal(null)} />
+        : <RegistrarAtendimentoModal c={c} hoje={hoje} onClose={() => setModal(null)} onDone={recarregar} />)}
+      {modal?.tipo === "naoQuitado" && c.agendamentoId &&
+        <RegistrarAtendimentoModal c={c} hoje={hoje} onClose={() => setModal(null)} onDone={recarregar} />}
       {modal?.tipo === "pagamentoCirurgia" && c.agendamentoId && <ConfirmModal titulo="Confirmar pagamento da cirurgia"
         mensagem="O processo será concluído, sairá das filas operacionais e ficará arquivado na data cirúrgica."
         rotuloConfirmar="Confirmar pagamento"

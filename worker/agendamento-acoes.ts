@@ -4,7 +4,7 @@ import { getCookie, verificarTokenAdmin, verificarTokenSessao } from "./session"
 
 const CLIENTE_COOKIE = "cliente_session";
 const ADMIN_COOKIE = "admin_session";
-const HORARIOS_VALIDOS = new Set(["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30"]);
+const HORARIOS_VALIDOS = new Set(["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "12:00", "12:30"]);
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -35,6 +35,7 @@ function erroRpc(error: any) {
   if (mensagem.includes("DATA_INDISPONIVEL")) return json({ erro: "Essa data não está mais disponível." }, 409);
   if (mensagem.includes("VAGAS_ESGOTADAS")) return json({ erro: "As vagas dessa data acabaram de se esgotar." }, 409);
   if (mensagem.includes("HORARIO_INVALIDO")) return json({ erro: "Escolha um horário válido para a assinatura." }, 400);
+  if (mensagem.includes("HORARIO_NAO_LIBERADO") || mensagem.includes("HORARIO_ESGOTADO") || mensagem.includes("HORARIO_ENCERRADO")) return json({ erro: "Esse horário não está disponível. Atualize a agenda e escolha outro." }, 409);
   console.error("Falha na ação do agendamento:", error);
   return json({ erro: "Não foi possível atualizar o agendamento." }, 500);
 }
@@ -49,7 +50,7 @@ export async function clienteAgendamentoAcao(request: Request, env: Env): Promis
 
   const { data: agendamento, error: buscaError } = await db
     .from("agendamentos")
-    .select("id")
+    .select("id,data_id,termos_assinados_em,comparecimento_status,quitacao_status,data_cirurgia,datas(data)")
     .eq("cliente_id", sessao.clienteId)
     .eq("status", "confirmado")
     .maybeSingle();
@@ -69,6 +70,12 @@ export async function clienteAgendamentoAcao(request: Request, env: Env): Promis
   const dataId = typeof body?.dataId === "string" ? body.dataId : "";
   const horario = typeof body?.horario === "string" ? body.horario : "";
   if (!dataId || !HORARIOS_VALIDOS.has(horario)) return json({ erro: "Escolha a nova data e o horário da assinatura." }, 400);
+
+  // Data vencida ou ausência pendente não autoriza reagendamento automático.
+  // A equipe precisa decidir primeiro se libera o calendário no app.
+  if (body?.origem === "pendencia_no_dia") {
+    return json({ erro: "O reagendamento depende da orientação da equipe. Atualize sua agenda." }, 409);
+  }
 
   const { data: id, error } = await db.rpc("remarcar_agendamento_termos", {
     p_agendamento_id: agendamento.id,

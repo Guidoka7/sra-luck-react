@@ -1,0 +1,281 @@
+/*
+ * Clube de Vantagens — estado temporário do app da cliente.
+ * Isolado para permitir restaurar a experiência do Clube sem alterar a identidade do app.
+ */
+.client-app .sl-clube-aguarde {
+  --clube-texto: #2e2422;
+  --clube-suave: #8a7b77;
+  --clube-vinho: #5e2030;
+  --clube-creme: #fff7f0;
+  --clube-ouro: #e6bd89;
+  color: var(--clube-texto);
+}
+html[data-tema-cliente="escuro"] .client-app .sl-clube-aguarde,
+html.dark .client-app .sl-clube-aguarde {
+  --clube-texto: #fff5f1;
+  --clube-suave: #c9aca9;
+}
+.client-app .sl-clube-aguarde__intro {
+  margin: 5px 0 0;
+  color: var(--clube-suave);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.client-app .sl-clube-aguarde__palco {
+  isolation: isolate;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  min-height: 525px;
+  margin: 20px 20px 0;
+  padding: 31px 24px 29px;
+  border: 1px solid rgba(255, 232, 215, .23);
+  border-radius: 28px;
+  background:
+    radial-gradient(ellipse 82% 45% at 50% 23%, rgba(211, 126, 133, .25), transparent 77%),
+    radial-gradient(ellipse 100% 70% at 95% 95%, rgba(68, 12, 29, .65), transparent 70%),
+    linear-gradient(150deg, #843947 0%, #632437 42%, #401625 100%);
+  color: var(--clube-creme);
+  box-shadow: 0 22px 52px -26px rgba(89, 24, 43, .40), inset 0 1px rgba(255, 255, 255, .14);
+  text-align: center;
+}
+.client-app .sl-clube-aguarde__palco::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  opacity: .38;
+  background-image: radial-gradient(rgba(255, 239, 225, .35) .6px, transparent .6px);
+  background-size: 11px 11px;
+  mask-image: linear-gradient(180deg, rgba(0,0,0,.3), transparent 76%);
+}
+.client-app .sl-clube-aguarde__luz {
+  position: absolute;
+  z-index: -1;
+  left: -55%;
+  top: -46%;
+  width: 100%;
+  height: 140%;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 24%, rgba(255, 232, 205, .12) 50%, transparent 70%);
+  transform: rotate(27deg);
+  animation: sl-clube-luz 14s ease-in-out infinite;
+}
+.client-app .sl-clube-aguarde__arte {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 100%;
+  height: 230px;
+  margin: 0 0 8px;
+}
+.client-app .sl-clube-aguarde__halo {
+  position: absolute;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(236, 181, 134, .19) 0%, rgba(231, 168, 150, .08) 35%, transparent 69%);
+  animation: sl-clube-respirar 6s ease-in-out infinite;
+}
+.client-app .sl-clube-aguarde__orbita {
+  position: absolute;
+  display: block;
+  width: 202px;
+  height: 202px;
+  border: 1px solid rgba(245, 219, 193, .18);
+  border-radius: 50%;
+}
+.client-app .sl-clube-aguarde__orbita--externa {
+  width: 226px;
+  height: 226px;
+  border-color: rgba(255, 236, 215, .09);
+  border-top-color: rgba(239, 195, 146, .69);
+  border-left-color: rgba(239, 195, 146, .26);
+  transform: rotate(-28deg);
+  animation: sl-clube-girar 26s linear infinite;
+}
+.client-app .sl-clube-aguarde__orbita--interna {
+  width: 170px;
+  height: 170px;
+  border-color: rgba(255, 227, 201, .16);
+  border-bottom-color: rgba(234, 190, 140, .75);
+  border-right-color: rgba(234, 190, 140, .35);
+  transform: rotate(24deg);
+  animation: sl-clube-girar-inverso 19s linear infinite;
+}
+.client-app .sl-clube-aguarde__orbita--tracejada {
+  width: 201px;
+  height: 201px;
+  border-style: dashed;
+  border-color: rgba(255, 233, 214, .14);
+  animation: sl-clube-girar-inverso 55s linear infinite;
+}
+/* Presente minimalista, em ouro champanhe, sobre vidro marsala. */
+.client-app .sl-clube-aguarde__nucleo {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 137px;
+  height: 137px;
+  padding: 0;
+  appearance: none;
+  border: 1px solid rgba(254, 223, 186, .65);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 24%, rgba(255, 252, 232, .29), transparent 62%),
+    linear-gradient(150deg, rgba(248, 208, 176, .24), rgba(121, 46, 66, .34));
+  box-shadow: 0 0 0 10px rgba(245, 195, 155, .045), 0 16px 38px rgba(31, 5, 14, .25), inset 0 1px rgba(255, 255, 255, .26);
+  color: #f6dfbc;
+  cursor: pointer;
+  touch-action: manipulation;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.client-app .sl-clube-aguarde__nucleo::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(112deg, transparent 15%, rgba(255, 244, 221, .18) 48%, transparent 75%);
+  background-size: 240% 100%;
+  background-position: 100% 0;
+  opacity: 0;
+  transition: opacity .35s ease;
+}
+.client-app .sl-clube-aguarde__nucleo:hover::after,
+.client-app .sl-clube-aguarde__nucleo:focus-visible::after {
+  opacity: 1;
+  animation: sl-clube-marca-brilho 1.8s ease-in-out infinite;
+}
+.client-app .sl-clube-aguarde__nucleo:focus-visible {
+  outline: 2px solid #fff0cf;
+  outline-offset: 5px;
+}
+.client-app .sl-clube-aguarde__presente {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 88px;
+  height: 99px;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 10px rgba(39, 8, 21, .21));
+}
+.client-app .sl-clube-aguarde__onda {
+  position: absolute;
+  inset: -2px;
+  z-index: 0;
+  border: 1.5px solid rgba(255, 222, 169, .94);
+  border-radius: inherit;
+  box-shadow: 0 0 28px rgba(255, 218, 167, .35);
+  pointer-events: none;
+}
+.client-app .sl-clube-aguarde__ponto {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #f9d9ad;
+  box-shadow: 0 0 14px 3px rgba(253, 203, 154, .34);
+  animation: sl-clube-brilho 4s ease-in-out infinite;
+}
+.client-app .sl-clube-aguarde__ponto--um { left: calc(50% - 105px); top: 51px; animation-delay: .25s; }
+.client-app .sl-clube-aguarde__ponto--dois { right: calc(50% - 109px); bottom: 53px; animation-delay: 1.5s; }
+.client-app .sl-clube-aguarde__ponto--tres { right: calc(50% - 83px); top: 43px; width: 3px; height: 3px; animation-delay: 2.8s; }
+.client-app .sl-clube-aguarde__selo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 221, 182, .22);
+  border-radius: 999px;
+  background: rgba(255, 239, 221, .075);
+  color: #f4d4ac;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+.client-app .sl-clube-aguarde__selo-ponto {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #efc18c;
+  box-shadow: 0 0 0 3px rgba(239, 193, 140, .14);
+}
+.client-app .sl-clube-aguarde__titulo {
+  max-width: 320px;
+  margin: 20px 0 0;
+  font-family: var(--font-heading, Georgia, serif);
+  font-size: clamp(27px, 7.8vw, 35px);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+.client-app .sl-clube-aguarde__titulo em {
+  color: #f2d0a4;
+  font-weight: 500;
+}
+.client-app .sl-clube-aguarde__descricao {
+  max-width: 317px;
+  margin: 16px 0 0;
+  color: rgba(255, 244, 237, .84);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.66;
+  text-wrap: pretty;
+}
+.client-app .sl-clube-aguarde__fecho {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  margin: auto 0 0;
+  padding-top: 28px;
+  color: rgba(255, 231, 210, .76);
+  font-size: 11px;
+  letter-spacing: .02em;
+}
+.client-app .sl-clube-aguarde__fecho::before,
+.client-app .sl-clube-aguarde__fecho::after {
+  content: "";
+  width: 26px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(248, 209, 173, .52));
+}
+.client-app .sl-clube-aguarde__fecho::after { transform: rotate(180deg); }
+.client-app .sl-clube-aguarde__rodape {
+  margin: 21px 20px 0;
+  color: var(--clube-suave);
+  font-size: 11px;
+  text-align: center;
+}
+@keyframes sl-clube-marca-brilho { to { background-position: -100% 0; } }
+@keyframes sl-clube-girar { to { transform: rotate(332deg); } }
+@keyframes sl-clube-girar-inverso { to { transform: rotate(-336deg); } }
+@keyframes sl-clube-respirar { 0%, 100% { opacity: .73; transform: scale(.96); } 50% { opacity: 1; transform: scale(1.09); } }
+@keyframes sl-clube-brilho { 0%, 100% { opacity: .38; transform: scale(.75); } 45% { opacity: 1; transform: scale(1.28); } }
+@keyframes sl-clube-luz { 0%, 100% { translate: -70% 0; opacity: 0; } 45%, 55% { opacity: .72; } 70% { translate: 180% 0; opacity: 0; } }
+@media (max-width: 360px) {
+  .client-app .sl-clube-aguarde__palco { min-height: 505px; padding: 22px 17px 24px; margin-inline: 15px; }
+  .client-app .sl-clube-aguarde__arte { height: 216px; }
+  .client-app .sl-clube-aguarde__titulo { margin-top: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .client-app .sl-clube-aguarde__luz,
+  .client-app .sl-clube-aguarde__halo,
+  .client-app .sl-clube-aguarde__orbita,
+  .client-app .sl-clube-aguarde__ponto,
+  .client-app .sl-clube-aguarde__nucleo::after { animation: none !important; }
+}

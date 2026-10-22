@@ -9,10 +9,12 @@ import { SolicitarLiberacaoFinanceira } from "@/components/cliente/SolicitarLibe
 import { EscolherFormaPagamento } from "@/components/cliente/EscolherFormaPagamento";
 import { AvisoRevisaoFinanceira } from "@/components/cliente/AvisoRevisaoFinanceira";
 import { etapaAgenda, passoDaTrilha, prazoLiberacaoDiasUteis, statusAgenda, termosJaAssinados, TRILHA_AGENDA, type EtapaAgenda } from "@/components/cliente/agenda/agendaEtapa";
+import { hojeSaoPaulo } from "@/lib/dataCivil";
+import { etapaDoFluxo, fluxoValido, PREVIAS_CLIENTE_FLUXO } from "@/lib/fluxoEtapa";
 import type { AgendaData, FormaCusteio, StatusRevisaoFinanceira } from "@/lib/clienteAgenda";
 import { percentualNecessario } from "@/lib/utils";
 
-type Agendamento = { id: string; data: string; horario: string | null; dataCirurgia: string | null; termosAssinadosEm?: string | null } | null;
+type Agendamento = { id: string; data: string; horario: string | null; dataCirurgia: string | null; termosAssinadosEm?: string | null; comparecimentoStatus?: "pendente" | "compareceu" | "nao_compareceu"; quitacaoStatus?: "pendente" | "paga" | "nao_realizada" } | null;
 
 interface AgendaTabProps {
   agendamentoAtivo: Agendamento;
@@ -206,28 +208,70 @@ export function AgendaTab({
   const [abrirPagamento, setAbrirPagamento] = useState(0);
   const percentualContrato = percentualNecessario(quantidadeParcelas);
   const parcelasNecessarias = quantidadeParcelas ? Math.ceil((quantidadeParcelas * percentualContrato) / 100) : null;
+  const hoje = hojeSaoPaulo();
+  const falhaDisponibilidade = snapshot?.erroDisponibilidadeTermos ?? null;
+  const mensagemIndisponibilidade = falhaDisponibilidade === "horarios_nao_configurados"
+    ? "A equipe está finalizando a configuração dos horários de assinatura. As datas cadastradas serão disponibilizadas aqui após essa atualização."
+    : "Não foi possível consultar os horários neste momento. Tente novamente ou fale com nossa equipe.";
   const estado = { agendamentoAtivo, agendamentoConcluido, podeAgendar, agendaLiberada, statusRevisaoFinanceira, custeioAprovado };
-  const status = statusAgenda(estado);
-  const etapa = etapaAgenda({ ...estado, liberacaoFinanceiraSolicitada });
+  // O Admin pode voltar de cirurgia para parcelas sem cancelar a reserva:
+  // o direcionamento muda o passo mostrado, mas não altera fatos persistidos.
+  // O servidor valida os pré-requisitos do fluxo antes de autorizá-lo.
+  const fluxoManual = fluxoValido(snapshot?.etapaOperacional?.fluxo) ? snapshot!.etapaOperacional!.fluxo : null;
+  const faseManual = fluxoManual ? etapaDoFluxo(fluxoManual) : null;
+  const exibicaoAgenda = fluxoManual ? snapshot?.etapaOperacional?.exibicaoAgenda ?? "auto" : "auto";
+  const previaManual = fluxoManual ? PREVIAS_CLIENTE_FLUXO[fluxoManual] : null;
+  // A data jamais dispara reagendamento sozinha. Somente uma ação administrativa
+  // expressa ("Deixar a cliente escolher no app") desbloqueia o calendário.
+  const precisaReagendar = Boolean(!agendamentoAtivo && !agendamentoConcluido && snapshot?.retornoTermos);
+  const aguardandoDecisaoAdmin = Boolean(!agendamentoAtivo && !agendamentoConcluido && snapshot?.decisaoReagendamentoPendente);
+  const reagendadoPeloAdmin = Boolean(agendamentoAtivo && snapshot?.reagendamentoAdmin);
+  const aguardandoQuitacao = Boolean(!agendamentoAtivo && agendamentoConcluido && !agendamentoConcluido.dataCirurgia
+    && agendamentoConcluido.quitacaoStatus != null && agendamentoConcluido.quitacaoStatus !== "paga");
+  const status = faseManual
+    ? { label: faseManual === "cirurgia" ? "Cirurgia confirmada" : faseManual === "termos_agendados" ? "Assinatura agendada" : faseManual === "termos_assinados" ? "Liberação cirúrgica" : "Em andamento", bg: "#FFF7E8", color: "#8A6720", border: "#E9D7AD" }
+    : precisaReagendar
+    ? { label: "Reagendamento liberado", bg: "#FFF7E8", color: "#8A6720", border: "#E9D7AD" }
+    : aguardandoDecisaoAdmin || aguardandoQuitacao
+      ? { label: "Aguardando a equipe", bg: "#FFF7E8", color: "#8A6720", border: "#E9D7AD" }
+      : reagendadoPeloAdmin
+        ? { label: "Assinatura reagendada", bg: "#EEF6F0", color: "#3F7D5B", border: "#D3E6D8" }
+        : statusAgenda(estado);
+  const etapa = faseManual ?? (precisaReagendar || aguardandoDecisaoAdmin || aguardandoQuitacao ? "termos_agendados"
+    : etapaAgenda({ ...estado, liberacaoFinanceiraSolicitada }));
 
   const agendamentoAtual = agendamentoAtivo ?? agendamentoConcluido;
-  const termosAssinados = termosJaAssinados(agendamentoAtivo, agendamentoConcluido);
+  const termosAssinados = !precisaReagendar && termosJaAssinados(agendamentoAtivo, agendamentoConcluido);
   const cirurgiaConfirmada = Boolean(agendamentoAtual?.dataCirurgia);
-  const tituloAgenda = cirurgiaConfirmada
+  const tituloAgenda = previaManual ? previaManual.titulo
+    : cirurgiaConfirmada
     ? "Seu grande dia já tem data!"
-    : termosAssinados
-      ? "Agenda cirúrgica"
-      : agendamentoAtivo
-        ? "Assinatura dos termos agendada"
-        : "Seu próximo grande passo";
+    : precisaReagendar
+      ? "Reagendar assinatura dos termos"
+      : aguardandoDecisaoAdmin || aguardandoQuitacao
+        ? "Aguardando orientação da equipe"
+        : reagendadoPeloAdmin
+          ? "Assinatura dos termos reagendada"
+          : termosAssinados
+        ? "Agenda cirúrgica"
+        : agendamentoAtivo
+          ? "Assinatura dos termos agendada"
+          : "Seu próximo grande passo";
 
-  const copyAgenda = cirurgiaConfirmada
+  const copyAgenda = previaManual ? previaManual.texto
+    : cirurgiaConfirmada
     ? "Sua cirurgia está confirmada. Mais uma conquista no caminho para realizar o seu sonho."
-    : termosAssinados
-      ? "Acompanhe a liberação da agenda para escolher a data da sua cirurgia."
-      : agendamentoAtivo
-        ? "Você poderá escolher a data da sua cirurgia após a assinatura dos termos e a quitação do saldo restante do contrato."
-        : "Acompanhe as quatro etapas até a escolha da data.";
+    : precisaReagendar
+      ? "A equipe liberou o reagendamento para você. Escolha abaixo a nova data e o horário."
+      : aguardandoDecisaoAdmin || aguardandoQuitacao
+        ? "Nossa equipe está verificando os próximos passos. Aguarde a orientação sobre o reagendamento."
+        : reagendadoPeloAdmin
+          ? "Nossa equipe definiu uma nova data para a assinatura. Confira as informações abaixo."
+          : termosAssinados
+        ? "Acompanhe a liberação da agenda para escolher a data da sua cirurgia."
+        : agendamentoAtivo
+          ? "Você poderá escolher a data da sua cirurgia após a assinatura dos termos e a quitação do saldo restante do contrato."
+          : "Acompanhe as quatro etapas até a escolha da data.";
 
   // ── Cartão "Agora": o que a cliente precisa saber/fazer nesta etapa ──
   const pagas = Math.max(0, Math.floor(parcelasPagas));
@@ -301,15 +345,103 @@ export function AgendaTab({
     }
   }
 
+  if (fluxoManual === "levantamento_prazo5") {
+    cartao = <CartaoEtapa tom="ambar" etapa="levantamento" rotulo="Agora · Levantamento financeiro"
+      titulo="Conferência financeira em andamento"
+      texto="Nossa equipe está conferindo seu contrato. O prazo operacional para esta análise é de até 5 dias úteis. Assim que o levantamento for concluído, as próximas opções disponíveis aparecerão no aplicativo.">{ajuda}</CartaoEtapa>;
+  }
+
+  if (precisaReagendar && !faseManual) {
+    const dataAnterior = snapshot?.retornoTermos?.dataTermos ?? null;
+    cartao = (
+      <CartaoEtapa
+        tom="ambar"
+        etapa="termos_agendados"
+        rotulo="Agora · Reagendamento"
+        titulo="Reagendar assinatura dos termos"
+        texto="Nossa equipe liberou uma nova escolha de data para a assinatura dos termos. Selecione abaixo um dia e horário disponíveis para reagendar."
+      >
+        {dataAnterior && <DataDestaque iso={dataAnterior} rotulo="Data anterior da assinatura" />}
+        {ajuda}
+      </CartaoEtapa>
+    );
+  }
+
+  if (reagendadoPeloAdmin && agendamentoAtivo && !faseManual) {
+    cartao = (
+      <CartaoEtapa tom="verde" etapa="termos_agendados" rotulo="Agora · Reagendamento confirmado"
+        titulo="Sua assinatura foi reagendada"
+        texto="Nossa equipe definiu uma nova data para a assinatura dos termos. Confira o dia e o horário confirmados abaixo.">
+        <DataDestaque iso={agendamentoAtivo.data} horario={agendamentoAtivo.horario} rotulo="Nova data da assinatura" />
+      </CartaoEtapa>
+    );
+  }
+  if ((aguardandoDecisaoAdmin || aguardandoQuitacao) && !faseManual) {
+    cartao = <CartaoEtapa tom="ambar" etapa="termos_agendados"
+      rotulo="Agora · Aguardando a equipe"
+      titulo="Estamos verificando o seu agendamento"
+      texto="Nossa equipe está definindo o próximo passo da assinatura. Assim que houver uma orientação, as informações serão atualizadas aqui.">{ajuda}</CartaoEtapa>;
+  }
+  // Reagendamento exibe sempre a orientação acima da mesma agenda de termos.
+  // Apenas dias FUTUROS com vagas são oferecidos; as regras financeiras e
+  // confirmações são revalidadas no servidor ao salvar.
+  const datasReagendamento = datasDisponiveis.filter((d) => d.data > hoje && d.vagasRestantes > 0);
+
   // ── Agenda fixa da aba: o mesmo fluxo real, conforme a etapa ──
-  const agenda = agendamentoAtual?.dataCirurgia ? (
+  const agenda = faseManual ? (
+    faseManual === "percentual" || faseManual === "elegivel" || faseManual === "levantamento" ? (
+      <AgendaBloqueadaPercentual
+        percentual={percentualContrato}
+        parcelasPagas={parcelasPagas}
+        parcelasNecessarias={parcelasNecessarias}
+        datas={datasDisponiveis}
+        etapa={faseManual}
+        onLiberacaoSolicitada={onLiberacaoSolicitada}
+      />
+    ) : faseManual === "ajuste" ? (
+      <AvisoRevisaoFinanceira status="recusada" observacao={observacaoRevisaoFinanceira ?? null} />
+    ) : faseManual === "pagamento" ? (
+      <EscolherFormaPagamento datas={datasDisponiveis} onSelecionada={onCusteioSelecionado} snapshot={snapshot} parcelasNaoPagas={parcelasNaoPagas} abrirSinal={abrirPagamento} />
+    ) : faseManual === "custeio_analise" ? null : faseManual === "data" ? (
+      <Card className="rounded-[18px] border border-[#CFE2D3] bg-[#FBFFFC] p-[14px]">
+        {falhaDisponibilidade ? <p role="status" className="p-5 text-center text-[11px] text-[#8A6720]">{mensagemIndisponibilidade}</p>
+          : datasDisponiveis.length ? <CalendarioAgendamento datas={datasDisponiveis} onConfirmar={onEscolherData} confirmando={confirmando}/>
+          : <p className="p-5 text-center text-[11px] text-[#8A6720]">Novas datas aparecerão quando nossa equipe liberar os horários.</p>}
+      </Card>
+    ) : faseManual === "termos_agendados" ? (
+      <SolicitarLiberacaoFinanceira ativo={agendaLiberada} onCirurgiaConfirmada={onAgendaAtualizada} snapshot={snapshot} ocultarResumoAssinatura />
+    ) : faseManual === "termos_assinados" ? (
+      <SolicitarLiberacaoFinanceira termosAssinados onCirurgiaConfirmada={onAgendaAtualizada} snapshot={snapshot} />
+    ) : faseManual === "cirurgia" && agendamentoAtual?.dataCirurgia ? (
+      <CirurgiaConfirmada data={agendamentoAtual.dataCirurgia} />
+    ) : null
+  ) : aguardandoDecisaoAdmin || aguardandoQuitacao ? null : precisaReagendar ? (
+    <Card className="rounded-[18px] border border-[#EBDAB2] bg-[#FFFCF7] p-[14px] shadow-[0_10px_26px_rgba(138,103,32,.08)]">
+      {falhaDisponibilidade ? (
+        <p role="status" className="p-5 text-center text-[11px] leading-[1.6] text-[#8A6720]">
+          {mensagemIndisponibilidade}
+        </p>
+      ) : datasReagendamento.length > 0 ? (
+        <CalendarioAgendamento
+          datas={datasReagendamento}
+          confirmando={confirmando}
+          contexto="termos"
+          onConfirmar={onEscolherData}
+        />
+      ) : (
+        <p className="p-5 text-center text-[11px] leading-[1.6] text-[#8A6720]">
+          Ainda não há datas disponíveis para reagendamento. Fale com nossa equipe para encontrar uma nova data.
+        </p>
+      )}
+    </Card>
+  ) : agendamentoAtual?.dataCirurgia ? (
     <CirurgiaConfirmada data={agendamentoAtual.dataCirurgia} />
   ) : termosAssinados && agendamentoAtual ? (
     <div className="animate-fadeUp">
       <SolicitarLiberacaoFinanceira termosAssinados onCirurgiaConfirmada={onAgendaAtualizada} snapshot={snapshot} />
     </div>
   ) : agendamentoAtivo ? (
-    <div className="animate-fadeUp">
+    reagendadoPeloAdmin ? null : <div className="animate-fadeUp">
       <SolicitarLiberacaoFinanceira ativo={agendaLiberada || statusRevisaoFinanceira === "aprovada"} onCirurgiaConfirmada={onAgendaAtualizada} snapshot={snapshot} ocultarResumoAssinatura />
     </div>
   ) : statusRevisaoFinanceira === "recusada" ? (
@@ -332,7 +464,9 @@ export function AgendaTab({
   ) : (
     <Card className="rounded-[18px] border border-[#CFE2D3] border-t-[3px] border-t-[#4F8A65] bg-[#FBFFFC] p-[14px] shadow-[0_10px_26px_rgba(63,125,91,.09)]">
       {/* As etapas já aparecem na trilha do topo; aqui fica só o calendário. */}
-      {datasDisponiveis.length === 0 ? (
+      {falhaDisponibilidade ? (
+        <p role="status" className="p-5 text-center text-[11px] leading-[1.6] text-[#8A6720]">{mensagemIndisponibilidade}</p>
+      ) : datasDisponiveis.length === 0 ? (
         <p className="p-5 text-center text-[11px] font-light leading-[1.5] text-[#698273]">Ainda não há datas disponíveis no momento. Fale com a nossa equipe para saber mais.</p>
       ) : (
         <CalendarioAgendamento datas={datasDisponiveis} onConfirmar={onEscolherData} confirmando={confirmando} />
@@ -355,10 +489,17 @@ export function AgendaTab({
       <TrilhaAgenda passo={passoDaTrilha(etapa)} />
       {cartao}
 
-      <div className="px-5 pt-5">
+      {exibicaoAgenda !== "ocultar" && (agenda || exibicaoAgenda === "mostrar") && <div className="px-5 pt-5">
         <div className="pb-[9px] text-[9.5px] font-bold uppercase tracking-[.14em] text-[#A9837C]">Sua agenda</div>
-        {agenda}
-      </div>
+        {agenda ?? <div className="rounded-[16px] border border-[#E9D6D9] bg-[#FBF8F7] p-4">
+          <p className="text-[12px] font-semibold text-[#7D2434]">
+            {fluxoManual === "prazo_cirurgia" ? "Agenda cirúrgica em liberação" : "Agenda temporariamente bloqueada"}
+          </p>
+          <p className="mt-2 text-[11px] leading-relaxed text-[#8A7774]">
+            O calendário ficará disponível quando as confirmações e os requisitos desta etapa forem concluídos.
+          </p>
+        </div>}
+      </div>}
     </div>
   );
 }

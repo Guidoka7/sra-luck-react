@@ -1,7 +1,8 @@
-import type { StatusRevisaoFinanceira } from "@/lib/clienteAgenda";
+import type { AgendamentoAgenda, StatusRevisaoFinanceira } from "@/lib/clienteAgenda";
 export { prazoLiberacaoDiasUteis } from "@/lib/clienteAgenda";
 
-type AgendamentoResumo = { id: string; data: string; horario: string | null; dataCirurgia: string | null; termosAssinadosEm?: string | null } | null;
+type AgendamentoResumo = (Pick<AgendamentoAgenda, "id" | "data" | "horario" | "dataCirurgia"> & Partial<Pick<AgendamentoAgenda, "termosAssinadosEm" | "comparecimentoStatus" | "quitacaoStatus">>) | null;
+
 
 export interface EstadoAgendaInput {
   agendamentoAtivo: AgendamentoResumo;
@@ -34,9 +35,13 @@ export function deveMostrarEscolhaCusteio(statusRevisaoFinanceira: StatusRevisao
   return statusRevisaoFinanceira === "aprovada" && !custeioAprovado;
 }
 
-export function termosJaAssinados(agendamentoAtivo: AgendamentoResumo, agendamentoConcluido: AgendamentoResumo) {
+export function termosJaAssinados(agendamentoAtivo: AgendamentoResumo | null, agendamentoConcluido: AgendamentoResumo | null) {
   const atual = agendamentoAtivo ?? agendamentoConcluido;
-  return Boolean(atual?.termosAssinadosEm || (!agendamentoAtivo && agendamentoConcluido));
+  if (!atual) return false;
+  // Dados legados sem status continuam compatíveis. Quando o status existe,
+  // nunca avançar para cirurgia apenas com a assinatura ou apenas com quitação.
+  if (atual.quitacaoStatus != null && atual.quitacaoStatus !== "paga") return false;
+  return Boolean(atual.termosAssinadosEm || atual.comparecimentoStatus === "compareceu" || (!agendamentoAtivo && agendamentoConcluido));
 }
 
 export function etapaAgenda(input: EstadoAgendaInput & { liberacaoFinanceiraSolicitada: boolean }): EtapaAgenda {

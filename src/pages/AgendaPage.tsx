@@ -354,6 +354,7 @@ export function AgendaPage() {
                   dataCirurgia: agendaAtual?.dataCirurgia ?? null,
                   cirurgiaRealizada,
                 })}
+                etapaOperacional={agenda.etapaOperacional}
                 notificacoesCompactas={notificacoesState.notificacoes}
                 onVerNotificacoes={() => setNotificacoesAbertas(true)}
                 onVoltar={onVoltar}

@@ -1,3 +1,4 @@
+import type { DirecionamentoEtapa } from "@/lib/etapaOperacional";
 export type EstagioCentral = "preEligibility" | "financialReview" | "termsConfirmed" | "financialRelease" | "surgeryConfirmed";
 export type EstagioDrawer = EstagioCentral | "concluido";
 
@@ -6,6 +7,10 @@ export type StatusQuitacao = "pendente" | "paga" | "nao_realizada";
 
 export interface CartaoCliente {
   id: string;
+  /** Etapa da fila após eventual direcionamento pela equipe. */
+  etapaOperacional?: DirecionamentoEtapa | null;
+  /** Etapa derivada exclusivamente dos fatos registrados. */
+  etapaCalculada?: EstagioDrawer;
   nome: string;
   cpf: string | null;
   procedimento: string | null;
@@ -46,7 +51,7 @@ export interface CartaoCliente {
   cirurgiaEscolhidaEm: string | null;
   processoConcluidoEm: string | null;
   /** Último agendamento de termos cancelado por ausência ou saldo não quitado (só na etapa de levantamento). */
-  retornoTermos?: { motivo: "ausencia" | "sem_quitacao"; em: string; dataTermos: string | null } | null;
+  retornoTermos?: { agendamentoId: string; motivo: "ausencia" | "sem_quitacao"; em: string; dataTermos: string | null } | null;
 }
 
 export interface DisponibilidadeDatas { datas: number; vagas: number; proxima: string | null }
@@ -64,6 +69,9 @@ export interface DiaCalendario {
   vagasTotais: number;
   status: "disponivel" | "bloqueado";
   vagasOcupadas: number;
+  /** Só para datas de assinatura dos termos. */
+  horariosLiberados?: string[];
+  horariosOcupados?: Record<string, number>;
 }
 
 export interface ProximaAssinatura {
@@ -80,6 +88,8 @@ export interface ProximaAssinatura {
 export interface AgendaTermosResponse {
   ano: number;
   mes: number;
+  /** Sem a migration de horários, o calendário é exibido somente para consulta. */
+  configuracaoHorariosPendente?: boolean;
   calendario: DiaCalendario[];
   proximasAssinaturas: ProximaAssinatura[];
 }

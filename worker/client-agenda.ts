@@ -1,5 +1,9 @@
 import { regrasOperacionais } from "./regras-operacionais";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { carregarEtapaOperacional } from "./etapa-operacional";
+import { resolverProgressao, fluxoValido } from "../src/lib/fluxoEtapa";
+import type { EtapaOperacional } from "../src/lib/etapaOperacional";
+import { requiredPaid } from "./agenda-elegibilidade";
 import { getCookie, verificarTokenSessao } from "./session";
 import { agoraSaoPaulo } from "./surgery-release";
 import { dataCivilValida } from "../src/lib/dataCivil";
@@ -7,7 +11,7 @@ import { filtrarDatasCirurgiaConfirmadas } from "./agenda-disponibilidade-segura
 import { ocupacaoAgendaConfirmada } from "./agenda-consultas-seguras";
 
 const COOKIE_NAME = "cliente_session";
-const HORARIOS_VALIDOS = new Set(["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30"]);
+const HORARIOS_VALIDOS = new Set(["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "12:00", "12:30"]);
 
 export function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -30,18 +34,64 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
   if (!s) return json({ erro: "Sessão expirada." }, 401);
   const supabase = createServiceSupabaseClient(env);
   const { data: cliente } = await supabase.from("clientes")
-    .select("id,nome_completo,procedimento,valor_contrato,quantidade_parcelas,status_revisao_financeira,financeiro_confirmado_em,financeiro_saldo_restante,financeiro_taxa_cartao,financeiro_total_com_taxa,financeiro_formas_custeio,custeio_confirmado_em,status_financeiro,status_cirurgia,data_atingiu_percentual,liberacao_financeira_solicitada_em")
+    .select("id,nome_completo,procedimento,valor_contrato,quantidade_parcelas,status_revisao_financeira,financeiro_confirmado_em,financeiro_saldo_restante,financeiro_taxa_cartao,financeiro_total_com_taxa,financeiro_formas_custeio,custeio_confirmado_em,status_financeiro,status_cirurgia,data_atingiu_percentual,liberacao_financeira_solicitada_em,updated_at")
     .eq("id", s.clienteId)
     .single();
   if (!cliente) return json({ erro: "Cliente não encontrada." }, 404);
+  // Apenas o identificador público da etapa; motivos e nomes dos administradores
+  // permanecem restritos ao painel interno e ao histórico de auditoria.
+  const direcaoInterna = await carregarEtapaOperacional(supabase, cliente.id);
 
   const { data: agendamentos } = await supabase.from("agendamentos")
-    .select("id,data_id,status,horario_termos,termos_assinados_em,comparecimento_status,comparecimento_em,quitacao_status,quitacao_em,previsao_cirurgia,previsao_cirurgia_confirmada_em,data_cirurgia,horario_cirurgia,valor_contrato,agenda_cirurgica_liberada_em,created_at,datas(data)")
+    .select("id,data_id,status,horario_termos,termos_assinados_em,comparecimento_status,comparecimento_em,quitacao_status,quitacao_em,previsao_cirurgia,previsao_cirurgia_confirmada_em,data_cirurgia,horario_cirurgia,valor_contrato,agenda_cirurgica_liberada_em,cirurgia_escolhida_em,processo_concluido_em,created_at,datas(data)")
     .eq("cliente_id", cliente.id)
     .in("status", ["confirmado", "realizado"])
     .order("created_at", { ascending: false });
   let ativo: any = (agendamentos ?? []).find((a: any) => a.status === "confirmado") ?? null;
   const concluido = (agendamentos ?? []).find((a: any) => a.status === "realizado") ?? null;
+  // A passagem do dia NÃO autoriza reagendamento: só uma ação explícita
+  // do Admin ("Deixar a cliente escolher no app") publica o calendário.
+  let retornoTermos: { motivo: "ausencia" | "sem_quitacao"; dataTermos: string | null } | null = null;
+  let decisaoReagendamentoPendente = false;
+  let reagendamentoAdmin = false;
+  if (ativo) {
+    // Distinção entre primeiro agendamento e nova data escolhida pela equipe.
+    const { data: acaoReagendar } = await supabase.from("logs_alteracoes")
+      .select("id")
+      .eq("entidade", "agendamentos")
+      .eq("entidade_id", ativo.id)
+      .eq("acao", "reagendou_termos")
+      .limit(1)
+      .maybeSingle();
+    reagendamentoAdmin = Boolean(acaoReagendar);
+  } else if (!concluido && cliente.status_revisao_financeira === "aprovada") {
+    const { data: cancelado, error: erroRetorno } = await supabase.from("agendamentos")
+      .select("id,comparecimento_status,quitacao_status,datas(data)")
+      .eq("cliente_id", cliente.id)
+      .eq("status", "cancelado")
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (!erroRetorno && cancelado) {
+      const antigo = cancelado as any;
+      const { data: liberacao } = await supabase.from("logs_alteracoes")
+        .select("id")
+        .eq("entidade", "agendamentos")
+        .eq("entidade_id", antigo.id)
+        .eq("acao", "liberou_termos_para_nova_escolha")
+        .limit(1)
+        .maybeSingle();
+      if (liberacao) {
+        retornoTermos = {
+          motivo: antigo.comparecimento_status === "nao_compareceu" ? "ausencia" : "sem_quitacao",
+          dataTermos: antigo.datas?.data ?? null,
+        };
+      } else if (antigo.comparecimento_status === "nao_compareceu" || antigo.quitacao_status === "nao_realizada") {
+        // A equipe registrou a ocorrência, mas ainda não definiu quem reagenda.
+        decisaoReagendamentoPendente = true;
+      }
+    }
+  }
   // A liberação automática após os 5 dias úteis é processada pelo cron do
   // banco (migration_065). Este GET é estritamente somente leitura.
   const agendamentoCorrente: any = ativo ?? concluido ?? null;
@@ -72,20 +122,48 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
   // ou controle do frontend pode alterar o relógio usado para disponibilidade.
   const hoje = agoraSaoPaulo().data;
   const { data: datasDisponiveis, error: erroDatasDisponiveis } = await supabase.from("datas")
-    .select("id,data,vagas_totais")
+    .select("id,data,vagas_totais,horarios_liberados,fechamento_manual")
     .eq("status", "disponivel")
+    .eq("fechamento_manual", false)
     .gte("data", hoje)
     .order("data", { ascending: true });
-  const { data: agendamentosAtivos, error: erroOcupacaoTermos } = await supabase.from("agendamentos").select("data_id").eq("status", "confirmado");
+  // Jamais traduzir falta da coluna (migration pendente) para "sem vagas".
+  // Sem horários publicados não se deve permitir reserva em slot presumido.
+  const erroDisponibilidadeTermos: "horarios_nao_configurados" | "falha_consulta" | null =
+    erroDatasDisponiveis
+      ? (erroDatasDisponiveis.code === "42703" || /horarios_liberados/i.test(erroDatasDisponiveis.message ?? "")
+        ? "horarios_nao_configurados"
+        : "falha_consulta")
+      : null;
+  if (erroDisponibilidadeTermos) {
+    console.error("Agenda de termos indisponível para escolha; verificar a migração de horários.", {
+      codigo: erroDatasDisponiveis?.code,
+      tipo: erroDisponibilidadeTermos,
+    });
+  }
+  const { data: agendamentosAtivos, error: erroOcupacaoTermos } = await supabase.from("agendamentos")
+    .select("data_id,horario_termos").in("status", ["confirmado", "realizado"]);
   const ocupacao = new Map<string, number>();
-  for (const a of agendamentosAtivos ?? []) ocupacao.set(a.data_id, (ocupacao.get(a.data_id) ?? 0) + 1);
-  // Erro na contagem de vagas não equivale a agenda vazia: evitar
-  // exibir vagas potencialmente já ocupadas.
-  const datas = (erroDatasDisponiveis || erroOcupacaoTermos ? [] : (datasDisponiveis ?? [])).map((d: any) => ({
-    id: d.id,
-    data: d.data,
-    vagasRestantes: Math.max(0, d.vagas_totais - (ocupacao.get(d.id) ?? 0)),
-  }));
+  const horariosOcupados = new Set<string>();
+  for (const a of agendamentosAtivos ?? []) {
+    ocupacao.set(a.data_id, (ocupacao.get(a.data_id) ?? 0) + 1);
+    horariosOcupados.add(`${a.data_id}:${String(a.horario_termos ?? "").slice(0, 5)}`);
+  }
+  // A fonte de verdade dos horarios habilitados e o Admin, nao o navegador.
+  // Um horario ja reservado nao e anunciado a mais nenhuma cliente.
+  const agoraAgenda = agoraSaoPaulo();
+  const datas = (erroDatasDisponiveis || erroOcupacaoTermos ? [] : (datasDisponiveis ?? [])).map((d: any) => {
+    const horarios = (Array.isArray(d.horarios_liberados) ? d.horarios_liberados : [])
+      .filter((h: string) => d.data !== agoraAgenda.data || h > agoraAgenda.hora)
+      .filter((h: string) => !horariosOcupados.has(`${d.id}:${h}`))
+      .map((horario: string) => ({ id: d.id, horario, vagasRestantes: 1 }));
+    return {
+      id: d.id,
+      data: d.data,
+      vagasRestantes: Math.max(0, Math.min(horarios.length, Number(d.vagas_totais) - (ocupacao.get(d.id) ?? 0))),
+      horarios,
+    };
+  }).filter((d) => d.vagasRestantes > 0);
 
   const cirurgicaLiberada = Boolean(agendaCirurgicaLiberarEm) && !agendamentoCorrente?.data_cirurgia;
   let datasCirurgiaDisponiveis: Array<{ id: string; data: string; vagasRestantes: number }> = [];
@@ -150,6 +228,41 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
     status: a.status,
   } : null;
 
+  // A cliente só recebe o fluxo real selecionado, nunca a justificativa,
+  // o nome do administrador ou o aviso genérico de alteração.
+  // Eventos anteriores ao direcionamento não fazem etapas avançarem.
+  let etapaOperacional: { etapa: EtapaOperacional; fluxo: import("../src/lib/fluxoEtapa").FluxoReal; exibicaoAgenda?: "auto" | "mostrar" | "ocultar" } | null = null;
+  if (direcaoInterna && fluxoValido(direcaoInterna.fluxo) &&
+      !(agendamentos ?? []).some((a: any) => Boolean(a.processo_concluido_em))) {
+    let pagasAgora = 0;
+    let totalParcelas = Number(cliente.quantidade_parcelas ?? 12);
+    if(direcaoInterna.fluxo==="percentual" || direcaoInterna.fluxo==="elegivel") {
+      const r = await supabase.from("boletos").select("status").eq("cliente_id",cliente.id);
+      if (!r.error) { pagasAgora = (r.data??[]).filter((b:any)=>b.status==="pago").length; totalParcelas = (r.data??[]).length || totalParcelas; }
+    }
+    const a:any = ativo ?? concluido;
+    const resultadoLibera = await supabase.rpc("agenda_liberada", { p_cliente_id:cliente.id });
+    const liberadaConformeBanco = !resultadoLibera.error && resultadoLibera.data === true;
+    const fluxo=resolverProgressao(direcaoInterna.fluxo,direcaoInterna.em,{
+      parcelasPagas:pagasAgora,
+      parcelasIniciais:Number(direcaoInterna.marcoInicial??0),
+      parcelasNecessarias:requiredPaid(totalParcelas),
+      solicitacaoEm:cliente.liberacao_financeira_solicitada_em,
+      revisaoStatus:cliente.status_revisao_financeira??null,
+      revisaoAtualizadaEm:cliente.updated_at??null,
+      custeioAtualizadoEm:solicitacao?.updated_at??null,
+      custeioStatus:solicitacao?.status??null,
+      termosCriadosEm:a?.created_at??null,
+      assinaturaEm:a?.comparecimento_em??a?.termos_assinados_em??null,
+      quitacaoEm:a?.quitacao_em??null,
+      liberacaoCirurgicaEm:a?.agenda_cirurgica_liberada_em??null,
+      cirurgiaEscolhidaEm:a?.cirurgia_escolhida_em??null,
+      conclusaoEm:a?.processo_concluido_em??null,
+      agendaTermosLiberada:liberadaConformeBanco,
+    });
+    if(fluxo) etapaOperacional={etapa:direcaoInterna.etapa,fluxo,exibicaoAgenda:direcaoInterna.exibicaoAgenda ?? "auto"};
+  }
+
   return json({
     cliente: { id: cliente.id, nome: cliente.nome_completo, procedimento: cliente.procedimento },
     elegibilidade: {
@@ -165,6 +278,11 @@ export async function agenda(request: Request, env: Env): Promise<Response> {
       liberacaoFinanceiraSolicitadaEm: cliente.liberacao_financeira_solicitada_em ?? null,
     },
     termosAguardandoNovaEscolha: Boolean(cliente.financeiro_confirmado_em) && !ativo,
+    retornoTermos,
+    etapaOperacional,
+    erroDisponibilidadeTermos,
+    decisaoReagendamentoPendente,
+    reagendamentoAdmin,
     financeiro: {
       statusRevisao: cliente.status_revisao_financeira ?? null,
       saldoRestante: cliente.financeiro_saldo_restante ?? null,
@@ -220,6 +338,7 @@ export async function agendar(request: Request, env: Env): Promise<Response> {
     if (m.includes("DATA_INDISPONIVEL")) return json({ erro: "Essa data não está mais disponível." }, 409);
     if (m.includes("CLIENTE_JA_AGENDADA")) return json({ erro: "Você já tem uma data confirmada. Fale conosco para remarcar." }, 409);
     if (m.includes("VAGAS_ESGOTADAS")) return json({ erro: "As vagas dessa data acabaram de se esgotar." }, 409);
+    if (m.includes("HORARIO_NAO_LIBERADO") || m.includes("HORARIO_ESGOTADO") || m.includes("HORARIO_ENCERRADO")) return json({ erro: "Este horário não está mais disponível. Atualize a agenda e escolha outro." }, 409);
     console.error("Falha ao confirmar agendamento:", error);
     return json({ erro: "Não foi possível confirmar sua data. Tente novamente." }, 500);
   }

@@ -12,8 +12,8 @@ type Status = { kind: "available" | "booked" | "closed"; remaining: number; sele
  * cliente no app (`/termos/devolver-escolha`). Usa a mesma disponibilidade
  * real da Agenda de Termos.
  */
-export function TermsRescheduleModal({ agendamentoId, nome, dataAtual, horarioAtual, hoje, onClose, onDone }: {
-  agendamentoId: string; nome: string; dataAtual: string | null; horarioAtual: string | null; hoje: string;
+export function TermsRescheduleModal({ agendamentoId, nome, dataAtual, horarioAtual, hoje, origemCancelada = false, onClose, onDone }: {
+  agendamentoId: string; nome: string; dataAtual: string | null; horarioAtual: string | null; hoje: string; origemCancelada?: boolean;
   onClose: () => void; onDone: () => void | Promise<void>;
 }) {
   const [modo, setModo] = useState<"admin" | "client">("admin");
@@ -36,8 +36,10 @@ export function TermsRescheduleModal({ agendamentoId, nome, dataAtual, horarioAt
   function status(iso: string): Status {
     const dia = calendario?.find((d) => d.data === iso);
     if (!dia || dia.status !== "disponivel" || iso < hoje) return { kind: "closed", remaining: 0, selectable: false };
-    const usadas = Math.max(0, dia.vagasOcupadas - (iso === dataAtual ? 1 : 0));
-    const restantes = Math.max(0, dia.vagasTotais - usadas);
+    const usadas = Math.max(0, dia.vagasOcupadas - (!origemCancelada && iso === dataAtual ? 1 : 0));
+    const livresHorario = (dia.horariosLiberados ?? []).filter((h) =>
+      (dia.horariosOcupados?.[h] ?? 0) === 0 || (!origemCancelada && iso === dataAtual && h === horarioAtual)).length;
+    const restantes = Math.max(0, Math.min(dia.vagasTotais - usadas, livresHorario));
     if (dia.vagasTotais <= 0 || restantes <= 0) return { kind: "closed", remaining: 0, selectable: false };
     return { kind: usadas > 0 ? "booked" : "available", remaining: restantes, selectable: true };
   }
@@ -49,11 +51,22 @@ export function TermsRescheduleModal({ agendamentoId, nome, dataAtual, horarioAt
     setSelecionado(dataAtual && dataAtual.slice(0, 7) === mes.slice(0, 7) && status(dataAtual).selectable ? dataAtual : primeiro?.iso ?? null);
   }, [calendario]);
 
+  const diaSelecionado = calendario?.find((d) => d.data === selecionado);
+  const horariosDisponiveis = (diaSelecionado?.horariosLiberados ?? [])
+    .filter((h) => (diaSelecionado?.horariosOcupados?.[h] ?? 0) === 0
+      || (!origemCancelada && selecionado === dataAtual && h === horarioAtual))
+    .filter((h) => selecionado !== hoje || h > new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date()))
+    .sort();
+
+  useEffect(() => {
+    if (!horariosDisponiveis.includes(horario)) setHorario(horariosDisponiveis[0] ?? "");
+  }, [selecionado, calendario, horario]);
+
   async function confirmar() {
     if (enviando) return;
     if (modo === "admin") {
       const dia = selecionado ? calendario?.find((d) => d.data === selecionado) : null;
-      if (!selecionado || !dia || !status(selecionado).selectable) { toast.warning("Selecione uma data disponível na Agenda de Termos."); return; }
+      if (!selecionado || !dia || !status(selecionado).selectable || !horariosDisponiveis.includes(horario)) { toast.warning("Selecione uma data e horário liberados na Agenda de Termos."); return; }
       setEnviando(true);
       try {
         await centralApi.reagendarTermosAgora(agendamentoId, dia.id, horario);
@@ -74,14 +87,14 @@ export function TermsRescheduleModal({ agendamentoId, nome, dataAtual, horarioAt
 
   return <V46Modal titulo="Reagendar assinatura dos termos" subtitulo={`${nome} · usa a mesma disponibilidade da Agenda de Termos principal.`} onClose={onClose} bloqueado={enviando} footer={<>
     <button type="button" className="secondary-btn" onClick={onClose} disabled={enviando}>Cancelar</button>
-    <button type="button" className="primary-btn" onClick={confirmar} disabled={enviando || (modo === "admin" && !selecionado)} aria-busy={enviando}>{enviando ? "Salvando…" : modo === "admin" ? "Confirmar nova data" : "Liberar escolha no app"}</button>
+    <button type="button" className="primary-btn" onClick={confirmar} disabled={enviando || (modo === "admin" && (!selecionado || !horariosDisponiveis.includes(horario)))} aria-busy={enviando}>{enviando ? "Salvando…" : modo === "admin" ? "Confirmar nova data" : "Liberar escolha no app"}</button>
   </>}>
     <div className="rebook-mode-grid" role="radiogroup" aria-label="Forma de reagendamento">
       <button type="button" role="radio" aria-checked={modo === "admin"} className={`rebook-mode${modo === "admin" ? " active" : ""}`} onClick={() => setModo("admin")}>
         <b>Escolher nova data agora</b><small>Você seleciona uma data disponível pelo administrativo.</small>
       </button>
       <button type="button" role="radio" aria-checked={modo === "client"} className={`rebook-mode${modo === "client" ? " active" : ""}`} onClick={() => setModo("client")}>
-        <b>Deixar a cliente escolher no app</b><small>Libera novamente a Agenda de Termos e remove a data atual.</small>
+        <b>Deixar a cliente escolher no app</b><small>{origemCancelada ? "Libera o calendário no app somente após a confirmação desta decisão." : "Libera novamente a Agenda de Termos e remove a data atual."}</small>
       </button>
     </div>
 
@@ -111,13 +124,19 @@ export function TermsRescheduleModal({ agendamentoId, nome, dataAtual, horarioAt
       </div>
       <div className="rebook-selection">
         <div><small>Nova data</small><b>{selecionado ? dataBr(selecionado) : "Selecione uma data disponível"}</b></div>
-        <label><span>Horário</span>
-          <select value={horario} onChange={(e) => setHorario(e.target.value)}>{HORARIOS_TERMOS.map((h) => <option key={h}>{h}</option>)}</select>
-        </label>
+        <div><small>Horários liberados</small>
+          {horariosDisponiveis.length ? (
+            <div className="mt-2 grid grid-cols-4 gap-2" role="group" aria-label="Horários liberados para reagendamento">
+              {horariosDisponiveis.map((h) => <button type="button" key={h} aria-pressed={horario === h}
+                className={`rounded-lg border p-2 text-xs font-semibold ${horario === h ? "border-[#7d2434] bg-[#7d2434] text-white" : "border-[#e8d9d5] bg-white text-[#7d2434]"}`}
+                onClick={() => setHorario(h)}>{h}</button>)}
+            </div>
+          ) : <p className="text-xs text-[#8f2a25]">Sem horários livres nessa data.</p>}
+        </div>
       </div>
     </> : <div className="rebook-client-choice">
       <span className="app-request-icon" aria-hidden="true">▣</span>
-      <div><b>Escolha livre no app</b><p>A data atual será liberada. A cliente verá somente datas abertas e com vagas cadastradas na Agenda de Termos principal.</p></div>
+      <div><b>Escolha livre no app</b><p>{origemCancelada ? "A ausência já foi registrada. Ao confirmar, o app exibirá a orientação de reagendamento e somente as datas e horários liberados." : "A data atual será liberada. A cliente verá somente datas abertas e com vagas cadastradas na Agenda de Termos principal."}</p></div>
     </div>}
   </V46Modal>;
 }

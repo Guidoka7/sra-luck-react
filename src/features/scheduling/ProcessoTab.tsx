@@ -15,6 +15,7 @@ export type ModalDrawer =
   | null
   | { tipo: "responsavel" }
   | { tipo: "reagendar" }
+  | { tipo: "etapaOperacional" }
   | { tipo: "quitacao" }
   | { tipo: "naoQuitado" }
   | { tipo: "comparecimento"; compareceu: boolean }
