@@ -449,15 +449,23 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
 
   return <V46Modal titulo={["Escolher etapa","Selecionar processo real","Revisar pendências do processo","Confirmar liberação"][passo]}
     subtitulo={cliente.nome} onClose={onClose} bloqueado={bloqueado} className="sl-mover-etapa-modal"
-    footer={<>
+    footer={<div style={{display:"flex",gap:8,flexWrap:"wrap",justifyContent:"flex-end",width:"100%"}}>
+      {avisosConfirmacao.length>0&&<div role="alert" style={{flexBasis:"100%",maxHeight:94,overflowY:"auto",
+        background:"#FFF2EB",border:"1px solid #E5B9A1",borderRadius:10,padding:"8px 10px",color:"#8C3D28",
+        fontSize:11,lineHeight:1.55}}>
+        <strong>Confira antes de continuar</strong>
+        {avisosConfirmacao.map((aviso,i)=><div key={i}>• {aviso}</div>)}
+      </div>}
       <button type="button" className="secondary-btn" disabled={bloqueado}
-        onClick={()=>passo===0?onClose():setPasso((passo-1) as 0|1|2|3)}>{passo===0?"Cancelar":"Voltar"}</button>
+        onClick={()=>passo===0?onClose():(setAvisosConfirmacao([]),setPasso((passo-1) as 0|1|2|3))}>
+        {passo===0?"Cancelar":"Voltar"}
+      </button>
       <button type="button" className="primary-btn" disabled={bloqueado}
         aria-busy={acao==="confirmar"||acao==="verificar"}
         onClick={()=>void avancar()}>
         {acao==="confirmar"?"Confirmando…":acao==="verificar"?"Conferindo…":passo===3?"Confirmar e aplicar fluxo":passo===2?"Conferir e continuar":"Continuar"}
       </button>
-    </>}>
+    </div>}>
     <div style={{display:"grid",gap:13}}>
       <div style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:5}}>
         {["Etapa","Fluxo","Pendências","Confirmar"].map((n,i)=>
