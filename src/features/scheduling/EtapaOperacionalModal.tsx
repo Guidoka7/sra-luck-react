@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { ETAPAS_OPERACIONAIS, impactoMudancaEtapa, rotuloEtapaOperacional, type EtapaOperacional } from "@/lib/etapaOperacional";
 import { PREVIAS_CLIENTE_FLUXO, type FluxoReal } from "@/lib/fluxoEtapa";
 import { agendaDoFluxo, NOMES_PENDENCIA, pendenciasParaFluxo, type PendenciaFluxo } from "@/lib/revisaoGuiadaFluxo";
+import { diagnosticarMovimentacao } from "@/lib/diagnosticoMovimentacao";
 import { formatarTaxa, formatarValor, validarLevantamento, normalizarFormas } from "./levantamento";
 import { hojeSaoPaulo } from "@/lib/dataCivil";
 import { centralApi, FORMAS_CUSTEIO, HORARIOS_CIRURGIA, HORARIOS_TERMOS, type FormaCusteio, type RequisitosJornada } from "./api";
@@ -31,6 +32,7 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
   const [req,setReq]=useState<RequisitosJornada|null>(null);
   const [carregando,setCarregando]=useState(true);
   const [erro,setErro]=useState<string|null>(null);
+  const [avisosConfirmacao,setAvisosConfirmacao]=useState<string[]>([]);
   const [passo,setPasso]=useState<0|1|2|3>(0);
   const [motivo,setMotivo]=useState("");
   const [concordou,setConcordou]=useState(false);
@@ -70,9 +72,11 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
   const atualIgual=!restaurar && cliente.etapaOperacional?.etapa===destino
     && cliente.etapaOperacional?.fluxo===fluxo
     && (cliente.etapaOperacional?.exibicaoAgenda??"auto")===agendaModo;
-  const motivoValido=motivo.trim().length>=15&&motivo.trim().length<=500;
-  const podeConfirmar=(restaurar || Boolean(opcao&&!opcao.bloqueio&&faltam.length===0))
-    && motivoValido&&!atualIgual;
+  const diagnostico = diagnosticarMovimentacao({
+    restaurar, destino, fluxo, motivo, dados:req, semMudanca:atualIgual,
+  });
+  const podeConfirmar = diagnostico.podeContinuar && (restaurar || Boolean(opcao)); 
+  const alternativas = opcoes.filter(o=>o.etapa===destino && o.id!==fluxo && !o.bloqueio);
   const impacto=destino?impactoMudancaEtapa(etapaAtual,destino,{
     dataTermos:cliente.dataTermos,dataCirurgia:cliente.dataCirurgia,
     quitacaoStatus:cliente.quitacaoStatus,processoConcluidoEm:cliente.processoConcluidoEm,
@@ -89,7 +93,7 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
     setCarregando(true);setErro(null);
     try {
       const dados=await centralApi.opcoesDirecionamento(cliente.id);
-      setOpcoes(dados.opcoes);setReq(dados.requisitos);
+      setOpcoes(dados.opcoes);setReq(dados.requisitos);setAvisosConfirmacao([]);
       if(fluxo) {
         setPendenciaAberta(pendenciasParaFluxo(fluxo,dados.requisitos).find(p=>!p.concluida)?.id??null);
       }
@@ -143,21 +147,89 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
       toast.success(sucesso);
       await carregar();
       setConcordou(false);
+      setAvisosConfirmacao([]);
     }catch(e){toast.error(e instanceof Error?e.message:"Não foi possível registrar a informação.");}
     finally{setAcao(null);}
   }
 
+  /** A checagem mais recente sempre vem do banco, nunca só da seleção local. */
+  async function avancar() {
+    if(bloqueado)return;
+    setAvisosConfirmacao([]);
+    if(passo===0) {
+      if(!destino&&!restaurar) { setAvisosConfirmacao(["Escolha uma etapa para continuar."]); return; }
+      setPasso(1);return;
+    }
+    if(passo===1) {
+      if(!restaurar&&!opcao) {
+        setAvisosConfirmacao(["Selecione um dos processos disponíveis para a etapa escolhida."]); return;
+      }
+      setPendenciaAberta(pendencias.find(p=>!p.concluida)?.id??null);
+      setPasso(2);return;
+    }
+    if(passo===2) {
+      if(erro){setAvisosConfirmacao([erro]);return;}
+      setAcao("verificar");
+      try {
+        const dados=await centralApi.opcoesDirecionamento(cliente.id);
+        setOpcoes(dados.opcoes);setReq(dados.requisitos);
+        const verificacao=diagnosticarMovimentacao({
+          restaurar,destino,fluxo,motivo,dados:dados.requisitos,semMudanca:atualIgual,
+        });
+        const existe = restaurar || dados.opcoes.some(o=>o.id===fluxo && o.etapa===destino);
+        if(!verificacao.podeContinuar||!existe){
+          setAvisosConfirmacao(!existe
+            ? ["Este processo não está disponível para a etapa escolhida. Selecione outro fluxo."]
+            : verificacao.motivos);
+          setPendenciaAberta(verificacao.pendencias[0]?.id??null);
+          return;
+        }
+        setConcordou(false);
+        setPasso(3);
+      }catch(e){
+        setAvisosConfirmacao([e instanceof Error?e.message:"Não foi possível conferir os requisitos atualizados."]);
+      }finally{setAcao(null);}
+      return;
+    }
+    if(!concordou) {
+      setAvisosConfirmacao(["Marque a confirmação de conferência dos dados antes de aplicar o fluxo."]);
+      return;
+    }
+    await concluir();
+  }
+
   async function concluir() {
-    if(!podeConfirmar||!concordou||bloqueado)return;
+    if(bloqueado)return;
+    if(!concordou) {
+      setAvisosConfirmacao(["Confirme a conferência dos documentos e registros antes de aplicar."]);
+      return;
+    }
+    if(!podeConfirmar) {
+      setAvisosConfirmacao(diagnostico.motivos.length ? diagnostico.motivos : ["Revise a etapa e o processo selecionados."]);
+      setPasso(2);
+      return;
+    }
+    setAvisosConfirmacao([]);
     setAcao("confirmar");
+    let salvo=false;
     try{
-      // Última validação ocorre no servidor. Nenhuma pendência é presumida.
-      await centralApi.direcionarEtapa(cliente.id,destino,restaurar?null:fluxo,motivo.trim(),
+      // Backend valida novamente a sessão, permissões, dados e controle de versão.
+      const resultado=await centralApi.direcionarEtapa(cliente.id,destino,restaurar?null:fluxo,motivo.trim(),
         cliente.etapaOperacional?.registroId??null,agendaModo);
-      toast.success(restaurar?"Fluxo automático restaurado.":"Processo da cliente configurado e registrado.");
-      await onDone();onClose();
-    }catch(e){toast.error(e instanceof Error?e.message:"Revise as pendências antes de confirmar.");setConcordou(false);setPasso(2);}
-    finally{setAcao(null);}
+      if(resultado?.ok!==true)throw new Error("O servidor não confirmou a gravação. Verifique o cadastro antes de tentar novamente.");
+      salvo=true;
+      toast.success(restaurar?"Fluxo automático restaurado.":"Processo da cliente atualizado com sucesso.");
+      onClose();
+    }catch(e){
+      const mensagem=e instanceof Error?e.message:"Não foi possível salvar o processo.";
+      setAvisosConfirmacao([mensagem]);
+      toast.error(mensagem);
+      // Falha de escrita não apaga os dados preenchidos, nem fecha a janela.
+    }finally{setAcao(null);}
+    if(salvo) {
+      try{await onDone();}
+      catch{toast.warning("A alteração foi salva, mas o painel não atualizou. Reabra a ficha para consultar os dados.");}
+    }
   }
 
   async function confirmarLevantamento() {
@@ -380,17 +452,10 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
     footer={<>
       <button type="button" className="secondary-btn" disabled={bloqueado}
         onClick={()=>passo===0?onClose():setPasso((passo-1) as 0|1|2|3)}>{passo===0?"Cancelar":"Voltar"}</button>
-      <button type="button" className="primary-btn" disabled={bloqueado||Boolean(erro)
-        || (passo===0&&!destino&&!restaurar)
-        || (passo===1&&!fluxo&&!restaurar)
-        || (passo===2&&!podeConfirmar)
-        || (passo===3&&!concordou)}
-        onClick={()=>{
-          if(passo===3){void concluir();return;}
-          if(passo===1)setPendenciaAberta(pendencias.find(p=>!p.concluida)?.id??null);
-          setPasso((passo+1) as 0|1|2|3);
-        }}>
-        {acao==="confirmar"?"Confirmando…":passo===3?"Aplicar fluxo":passo===2?"Revisar liberação":"Continuar"}
+      <button type="button" className="primary-btn" disabled={bloqueado}
+        aria-busy={acao==="confirmar"||acao==="verificar"}
+        onClick={()=>void avancar()}>
+        {acao==="confirmar"?"Confirmando…":acao==="verificar"?"Conferindo…":passo===3?"Confirmar e aplicar fluxo":passo===2?"Conferir e continuar":"Continuar"}
       </button>
     </>}>
     <div style={{display:"grid",gap:13}}>
@@ -408,17 +473,21 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
         <p style={{...small,marginTop:5}}>Todos os dados de contrato, parcelas, assinaturas e cirurgias já registrados continuam preservados.</p>
       </div>
       {erro&&<p role="alert" style={{color:"#A42D3E",fontSize:12}}>{erro}</p>}
+      {avisosConfirmacao.length>0&&<div role="alert" style={{...card,background:"#FFF2EB",borderColor:"#E5B9A1",color:"#8C3D28"}}>
+        <strong style={{fontSize:12}}>Não foi possível continuar</strong>
+        {avisosConfirmacao.map((aviso,i)=><p key={i} style={{fontSize:11,margin:"5px 0 0",lineHeight:1.5}}>• {aviso}</p>)}
+      </div>}
       {carregando&&<p role="status" style={small}>Conferindo os fatos registrados no Financeiro e nas Agendas…</p>}
       {!carregando&&!erro&&passo===0&&<div role="radiogroup" aria-label="Etapa para direcionamento" style={{display:"grid",gap:7}}>
         {ETAPAS_OPERACIONAIS.map((e,i)=><button type="button" key={e.id} role="radio"
           aria-checked={destino===e.id} style={{...choice,display:"flex",alignItems:"center",gap:11,
             textAlign:"left",background:destino===e.id?"#F9ECEF":"#FFF"}}
-          onClick={()=>{setDestino(e.id);setFluxo(null);setConcordou(false);}}>
+          onClick={()=>{setDestino(e.id);setFluxo(null);setConcordou(false);setAvisosConfirmacao([]);}}>
           <span style={{fontSize:14,fontWeight:800,color:"#8A3650"}}>{i+1}</span>
           <span><strong style={{display:"block",fontSize:12}}>{e.label}</strong><small style={{...small}}>{e.descricao}</small></span>
         </button>)}
         {cliente.etapaOperacional&&<button type="button" role="radio" aria-checked={restaurar}
-          style={choice} onClick={()=>{setDestino(null);setFluxo(null);}}>Restaurar fluxo automático original</button>}
+          style={choice} onClick={()=>{setDestino(null);setFluxo(null);setAvisosConfirmacao([]);}}>Restaurar fluxo automático original</button>}
       </div>}
       {!carregando&&!erro&&passo===1&&<div style={{display:"grid",gap:9}}>
         {restaurar?<p style={small}>O app seguirá os estados já calculados pelos processos registrados.</p>
@@ -426,7 +495,7 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
           <div role="radiogroup" aria-label="Processo real do aplicativo" style={{display:"grid",gap:7}}>
             {opcoes.filter(o=>o.etapa===destino).map(o=><button type="button" role="radio" aria-checked={fluxo===o.id}
               key={o.id} style={{...choice,textAlign:"left",background:fluxo===o.id?"#F9ECEF":"#FFF"}}
-              onClick={()=>{setFluxo(o.id);setConcordou(false);}}>
+              onClick={()=>{setFluxo(o.id);setConcordou(false);setAvisosConfirmacao([]);}}>
               <span style={{display:"flex",justifyContent:"space-between",gap:7}}>
                 <strong style={{fontSize:12}}>{o.titulo}</strong>
                 <span style={{fontSize:9,color:o.bloqueio?"#AC7828":"#4A825B"}}>{o.bloqueio?"REVISÃO NECESSÁRIA":"DISPONÍVEL"}</span>
@@ -472,12 +541,23 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
         <label style={{...label,display:"grid",gap:6}}>Justificativa administrativa (somente histórico interno)
           <textarea style={{...field,minHeight:75,resize:"vertical"}} value={motivo} maxLength={500}
             placeholder="Explique o ajuste e a origem das informações conferidas"
-            onChange={e=>setMotivo(e.target.value)}/>
+            onChange={e=>{setMotivo(e.target.value);setAvisosConfirmacao([]);}}/>
           <span style={small}>{motivo.trim().length}/500 · mínimo 15 caracteres</span>
         </label>
-        {faltam.length>0&&<p role="alert" style={{...small,color:"#916526"}}>
-          O fluxo só poderá ser liberado quando as pendências obrigatórias forem efetivamente resolvidas. Informações financeiras ou cirúrgicas não serão confirmadas por presunção.
-        </p>}
+        {!restaurar&&!podeConfirmar&&<div role="status" style={{...card,background:"#FFF9EC",borderColor:"#ECDAB6"}}>
+          <strong style={{fontSize:12,color:"#866324"}}>O que falta para confirmar</strong>
+          {(diagnostico.motivos.length?diagnostico.motivos:["Selecione um processo compatível com a situação atual."])
+            .map((item,i)=><p key={i} style={{...small,marginTop:6,color:"#866324"}}>• {item}</p>)}
+          {alternativas.length>0&&<div style={{marginTop:10}}>
+            <span style={{...small,display:"block",fontWeight:700}}>Processos disponíveis nesta etapa:</span>
+            <div style={{display:"flex",gap:6,marginTop:6,flexWrap:"wrap"}}>
+              {alternativas.map(item=><button key={item.id} type="button" style={choice}
+                onClick={()=>{setFluxo(item.id);setPendenciaAberta(null);setAvisosConfirmacao([]);setConcordou(false);}}>
+                {item.titulo}
+              </button>)}
+            </div>
+          </div>}
+        </div>}
       </div>}
       {!carregando&&!erro&&passo===3&&<div style={{display:"grid",gap:10}}>
         <div style={card}>
@@ -498,9 +578,10 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
           {impacto.avisos.map((x,i)=><p style={{...small,marginTop:5}} key={i}>• {x}</p>)}
         </div>}
         <label style={{...small,display:"flex",gap:9,alignItems:"flex-start"}}>
-          <input type="checkbox" checked={concordou} onChange={e=>setConcordou(e.target.checked)} />
+          <input type="checkbox" checked={concordou} onChange={e=>{setConcordou(e.target.checked);setAvisosConfirmacao([]);}} />
           Certifico que revisei os registros e as pendências. A cliente verá apenas o processo escolhido, sem aviso administrativo.
         </label>
+        {!concordou&&<p style={{...small,color:"#986A24"}}>Para aplicar o fluxo, confirme a revisão acima. O botão informará qualquer outro impedimento.</p>}
       </div>}
     </div>
   </V46Modal>;
