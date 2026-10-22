@@ -656,7 +656,7 @@ async function certificarAssinaturaHistorica(request:Request,env:Env,usuario:str
   if(error){
     const m=String(error.message??"");
     if(error.code==="PGRST202"||/agenda_registrar_assinatura_historica/.test(m)&&/schema cache|not found/.test(m))
-      return json({erro:"Registro histórico aguarda validação e aplicação da migração 152 em QA."},503);
+      return json({erro:"O serviço de registro histórico não está disponível neste ambiente. Entre em contato com o suporte."},503);
     if(/ASSINATURA_JA_CONFIRMADA/.test(m))return json({erro:"Assinatura já confirmada. Revise o histórico antes de alterar."},409);
     if(/AGENDAMENTO_EXISTENTE_EM_OUTRA_DATA/.test(m))return json({erro:"Há agendamento registrado em outra data. Revise ou reagende o compromisso antes de lançar o histórico."},409);
     if(/HORARIO_HISTORICO_(DIVERGENTE|OCUPADO)/.test(m))
