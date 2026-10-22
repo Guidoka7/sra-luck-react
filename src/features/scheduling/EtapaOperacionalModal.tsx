@@ -76,7 +76,20 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
     restaurar, destino, fluxo, motivo, dados:req, semMudanca:atualIgual,
   });
   const podeConfirmar = diagnostico.podeContinuar && (restaurar || Boolean(opcao)); 
-  const alternativas = opcoes.filter(o=>o.etapa===destino && o.id!==fluxo && !o.bloqueio);
+  // Se os preenchimentos fizeram a cliente avançar, sugerir também fluxos
+  // de outras etapas já elegíveis, sem transferi-la automaticamente.
+  const ordemEtapas = ETAPAS_OPERACIONAIS.map(e=>e.id);
+  const alternativas = restaurar ? [] : opcoes
+    .filter(o=>o.id!==fluxo && !o.bloqueio)
+    .sort((a,b)=>{
+      const etapaA=a.etapa===destino?0:1;
+      const etapaB=b.etapa===destino?0:1;
+      if(etapaA!==etapaB)return etapaA-etapaB;
+      const referencia=ordemEtapas.indexOf(destino as EtapaOperacional);
+      const distA=Math.abs(ordemEtapas.indexOf(a.etapa as EtapaOperacional)-referencia);
+      const distB=Math.abs(ordemEtapas.indexOf(b.etapa as EtapaOperacional)-referencia);
+      return distA-distB;
+    }).slice(0,4);
   const impacto=destino?impactoMudancaEtapa(etapaAtual,destino,{
     dataTermos:cliente.dataTermos,dataCirurgia:cliente.dataCirurgia,
     quitacaoStatus:cliente.quitacaoStatus,processoConcluidoEm:cliente.processoConcluidoEm,
@@ -553,11 +566,11 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
           {(diagnostico.motivos.length?diagnostico.motivos:["Selecione um processo compatível com a situação atual."])
             .map((item,i)=><p key={i} style={{...small,marginTop:6,color:"#866324"}}>• {item}</p>)}
           {alternativas.length>0&&<div style={{marginTop:10}}>
-            <span style={{...small,display:"block",fontWeight:700}}>Processos disponíveis nesta etapa:</span>
+            <span style={{...small,display:"block",fontWeight:700}}>Outros processos já compatíveis com os registros atuais:</span>
             <div style={{display:"flex",gap:6,marginTop:6,flexWrap:"wrap"}}>
               {alternativas.map(item=><button key={item.id} type="button" style={choice}
-                onClick={()=>{setFluxo(item.id);setPendenciaAberta(null);setAvisosConfirmacao([]);setConcordou(false);}}>
-                {item.titulo}
+                onClick={()=>{setDestino(item.etapa as EtapaOperacional);setFluxo(item.id);setPendenciaAberta(null);setAvisosConfirmacao([]);setConcordou(false);}}>
+                {item.titulo}{item.etapa!==destino ? " · "+rotuloEtapaOperacional(item.etapa) : ""}
               </button>)}
             </div>
           </div>}
