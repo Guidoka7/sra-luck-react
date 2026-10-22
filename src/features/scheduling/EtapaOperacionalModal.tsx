@@ -279,7 +279,7 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
               </label>
               {actionButton("Vincular assinatura histórica","historico",registrarTermos,
                 !evidenciaHistoricaConfirmada||referenciaHistorica.trim().length<12||!assinaturaHistorica||!previsao)}
-              <p style={{...small,color:"#9A6B24"}}>Registro histórico depende da migração 152 validada em QA. Não é possível inventar uma assinatura sem documento.</p>
+              <p style={{...small,color:"#9A6B24"}}>Informe a data real da assinatura e a referência do termo conferido. O pagamento do saldo restante é validado separadamente pelo Financeiro.</p>
             </>:<>
               {renderDatas("termos")}
               {actionButton("Confirmar data dos termos","agendar-termos",registrarTermos,
