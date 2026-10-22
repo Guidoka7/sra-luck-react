@@ -457,7 +457,7 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
         {avisosConfirmacao.map((aviso,i)=><div key={i}>• {aviso}</div>)}
       </div>}
       <button type="button" className="secondary-btn" disabled={bloqueado}
-        onClick={()=>passo===0?onClose():(setAvisosConfirmacao([]),setPasso((passo-1) as 0|1|2|3))}>
+        onClick={()=>{setAvisosConfirmacao([]);if(passo===0)onClose();else setPasso((passo-1) as 0|1|2|3);}}>
         {passo===0?"Cancelar":"Voltar"}
       </button>
       <button type="button" className="primary-btn" disabled={bloqueado}
@@ -481,10 +481,6 @@ export function EtapaOperacionalModal({cliente,etapaAtual,onClose,onDone,painelP
         <p style={{...small,marginTop:5}}>Todos os dados de contrato, parcelas, assinaturas e cirurgias já registrados continuam preservados.</p>
       </div>
       {erro&&<p role="alert" style={{color:"#A42D3E",fontSize:12}}>{erro}</p>}
-      {avisosConfirmacao.length>0&&<div role="alert" style={{...card,background:"#FFF2EB",borderColor:"#E5B9A1",color:"#8C3D28"}}>
-        <strong style={{fontSize:12}}>Não foi possível continuar</strong>
-        {avisosConfirmacao.map((aviso,i)=><p key={i} style={{fontSize:11,margin:"5px 0 0",lineHeight:1.5}}>• {aviso}</p>)}
-      </div>}
       {carregando&&<p role="status" style={small}>Conferindo os fatos registrados no Financeiro e nas Agendas…</p>}
       {!carregando&&!erro&&passo===0&&<div role="radiogroup" aria-label="Etapa para direcionamento" style={{display:"grid",gap:7}}>
         {ETAPAS_OPERACIONAIS.map((e,i)=><button type="button" key={e.id} role="radio"
