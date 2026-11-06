@@ -1,4 +1,5 @@
 import { adminFinanceiro } from "./admin-financeiro";
+import { rotaLegadaDesativada } from "./rotas-legadas";
 import type { Env } from "./supabase";
 
 /**
@@ -23,7 +24,6 @@ import type { Env } from "./supabase";
 
 export const ROTA_BAIXA_AUDITADA = "POST /api/admin/financeiro/recebiveis/:id/baixa";
 export const ROTA_VALIDACAO_AUDITADA = "POST /api/admin/financeiro/validacoes/:id/confirmar";
-const CODIGO = "ROTA_LEGADA_DESATIVADA";
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
@@ -57,11 +57,7 @@ export async function adminBoletosLegado(request: Request, env: Env, path: strin
   if (request.method !== "PATCH") return null;
   // Antes do /:id, que também casaria com "lote".
   if (path === "/api/admin/boletos/lote") {
-    return json({
-      erro: "A baixa em lote foi desativada porque marcava parcelas como pagas sem registrar o recebimento nem a auditoria. Registre cada pagamento pela baixa manual do Financeiro.",
-      codigo: CODIGO,
-      rotaAuditada: ROTA_BAIXA_AUDITADA,
-    }, 410);
+    return rotaLegadaDesativada("A baixa em lote foi desativada porque marcava parcelas como pagas sem registrar o recebimento nem a auditoria. Registre cada pagamento pela baixa manual do Financeiro.", [ROTA_BAIXA_AUDITADA]);
   }
   const match = path.match(/^\/api\/admin\/boletos\/([^/]+)$/);
   if (!match) return null;
@@ -69,15 +65,7 @@ export async function adminBoletosLegado(request: Request, env: Env, path: strin
   const b = await lerBody(request);
   if (b.acao === "rejeitar") return encaminharRejeicao(request, env, boletoId, b);
   if (b.acao === "confirmar") {
-    return json({
-      erro: "Confirmar pagamento por esta rota foi desativado. Use a validação de comprovante ou a baixa manual do Financeiro, que registram o recebimento e a auditoria.",
-      codigo: CODIGO,
-      rotasAuditadas: [ROTA_VALIDACAO_AUDITADA, ROTA_BAIXA_AUDITADA],
-    }, 410);
+    return rotaLegadaDesativada("Confirmar pagamento por esta rota foi desativado. Use a validação de comprovante ou a baixa manual do Financeiro, que registram o recebimento e a auditoria.", [ROTA_VALIDACAO_AUDITADA, ROTA_BAIXA_AUDITADA]);
   }
-  return json({
-    erro: "Alterar o status da parcela por esta rota foi desativado. Use as ações do Financeiro (baixa manual ou validação de comprovante).",
-    codigo: CODIGO,
-    rotasAuditadas: [ROTA_VALIDACAO_AUDITADA, ROTA_BAIXA_AUDITADA],
-  }, 410);
+  return rotaLegadaDesativada("Alterar o status da parcela por esta rota foi desativado. Use as ações do Financeiro (baixa manual ou validação de comprovante).", [ROTA_VALIDACAO_AUDITADA, ROTA_BAIXA_AUDITADA]);
 }

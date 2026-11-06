@@ -43,9 +43,12 @@ describe("regressões de segurança RBAC e borda HTTP", () => {
     expect(novasVendas).toContain("Requisição de origem não autorizada.");
   });
 
-  it("fluxo cirúrgico legado separa permissão financeira de agenda", () => {
-    expect(cirurgia).toContain("PERMISSOES_ADMIN.FINANCEIRO_BAIXA_MANUAL");
+  it("fluxo cirúrgico legado não grava quitação nem agenda pela regra antiga (SL-09)", () => {
+    // /ciclo (que exigia FINANCEIRO_BAIXA_MANUAL) e /previsao respondem 410 desde 06/11/2026.
     expect(cirurgia).toContain("PERMISSOES_ADMIN.AGENDA_GERENCIAR");
+    expect(cirurgia).toContain("rotaLegadaDesativada(");
+    expect(cirurgia).not.toContain('rpc("agendar_cirurgia_data"');
+    expect(cirurgia).not.toContain("updates.status_financeiro");
     expect(cirurgia).not.toContain('usuario: "admin_worker"');
   });
 

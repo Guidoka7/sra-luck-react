@@ -12,6 +12,7 @@ import { validarGeografiaDoPerfil } from "./cliente-geografia";
 import { colunaRegiaoAusente, semColunaRegiao } from "./regiao-compat";
 import { alteracoesConfiguracao, CODIGO_CONFIRMACAO_PIX, detalhesAuditoriaConfiguracao, resumoAlteracaoPix } from "./configuracoes-auditoria";
 import { adminBoletosLegado } from "./admin-boletos-legado";
+import { rotaLegadaDesativada } from "./rotas-legadas";
 
 type Json = Record<string, any>;
 
@@ -309,7 +310,11 @@ export async function adminApi(request: Request, env: Env): Promise<Response | n
   const boletosLegado=await adminBoletosLegado(request,env,path);if(boletosLegado)return boletosLegado;
   if(path==="/api/admin/datas"&&request.method==="GET"){const ano=Number(url.searchParams.get("ano")),mes=Number(url.searchParams.get("mes"));let q=supabase.from("datas").select("*").order("data",{ascending:true});if(ano&&mes){const ini=`${ano}-${String(mes).padStart(2,"0")}-01`,next=mes===12?`${ano+1}-01-01`:`${ano}-${String(mes+1).padStart(2,"0")}-01`;q=q.gte("data",ini).lt("data",next);}const {data,error}=await q;if(error)return json({erro:publicError(error)},500);const ids=(data??[]).map((x:any)=>x.id);let ag:any[]=[];if(ids.length){const r=await supabase.from("agendamentos").select("data_id,cliente_id,status").in("data_id",ids).eq("status","confirmado");ag=r.data??[];}const counts=new Map<string,number>();for(const a of ag)counts.set(a.data_id,(counts.get(a.data_id)??0)+1);return json({datas:(data??[]).map((x:any)=>({...x,vagasOcupadas:counts.get(x.id)??0}))});}
   if(path==="/api/admin/datas"&&request.method==="POST"){const semPermissao=await exigirPermissao(request,env,PERMISSOES_ADMIN.AGENDA_GERENCIAR,"Seu papel não tem permissão para gerenciar a agenda.");if(semPermissao)return semPermissao;const b=await body(request);if(!b.data)return json({erro:"Data obrigatória."},400);const {data,error}=await supabase.from("datas").insert({data:b.data,vagas_totais:Number(b.vagasTotais??1),status:"disponivel"}).select("*").single();if(error)return json({erro:error.code==="23505"?"Esta data já está liberada.":publicError(error)},400);return json({data});}
-  const dm=path.match(/^\/api\/admin\/datas\/([^/]+)$/);if(dm&&(request.method==="PATCH"||request.method==="DELETE")){const semPermissao=await exigirPermissao(request,env,PERMISSOES_ADMIN.AGENDA_GERENCIAR,"Seu papel não tem permissão para gerenciar a agenda.");if(semPermissao)return semPermissao;const id=decodeURIComponent(dm[1]);if(request.method==="DELETE"){const {error}=await supabase.from("datas").delete().eq("id",id);if(error)return json({erro:publicError(error)},400);return json({ok:true});}const b=await body(request),patch:any={};if(b.status!==undefined)patch.status=b.status;if(b.vagasTotais!==undefined)patch.vagas_totais=Math.max(Number(b.vagasTotais),0);const {data,error}=await supabase.from("datas").update(patch).eq("id",id).select("*").single();if(error)return json({erro:publicError(error)},400);return json({data});}
+  const dm=path.match(/^\/api\/admin\/datas\/([^/]+)$/);
+  // SL-09: sem consumidor no frontend; a FK agendamentos.data_id é ON DELETE CASCADE,
+  // então a exclusão apagava os agendamentos do dia (com comparecimento e quitação).
+  if(dm&&request.method==="DELETE")return rotaLegadaDesativada("Excluir uma data da agenda foi desativado: a exclusão apagava em cascata os agendamentos do dia. Para impedir novos agendamentos, feche a data na Central da Agenda.",["POST /api/admin/central/termos/data"]);
+  if(dm&&request.method==="PATCH"){const semPermissao=await exigirPermissao(request,env,PERMISSOES_ADMIN.AGENDA_GERENCIAR,"Seu papel não tem permissão para gerenciar a agenda.");if(semPermissao)return semPermissao;const id=decodeURIComponent(dm[1]);const b=await body(request),patch:any={};if(b.status!==undefined)patch.status=b.status;if(b.vagasTotais!==undefined)patch.vagas_totais=Math.max(Number(b.vagasTotais),0);const {data,error}=await supabase.from("datas").update(patch).eq("id",id).select("*").single();if(error)return json({erro:publicError(error)},400);return json({data});}
   if(path==="/api/admin/configuracoes"){
     if(request.method==="GET"){
       const {data,error}=await supabase.from("configuracoes").select("*").maybeSingle();
@@ -358,33 +363,9 @@ export async function adminApi(request: Request, env: Env): Promise<Response | n
   if(path==="/api/admin/agenda-mensal"&&request.method==="GET"){const ano=Number(url.searchParams.get("ano"))||new Date().getFullYear();const {data,error}=await supabase.from("agendamentos").select("id,cliente_id,status,horario_termos,datas(data),clientes(nome_completo)").gte("datas.data",`${ano}-01-01`).lt("datas.data",`${ano+1}-01-01`).order("created_at",{ascending:true});if(error)return json({erro:publicError(error)},500);return json({agendamentos:data??[]});}
   if(path==="/api/admin/remarcacoes"){
     if(request.method==="GET"){const {data,error}=await supabase.from("solicitacoes_remarcacao_agendamento").select("id,tipo,data_solicitada,horario_termos,status,created_at,clientes(nome_completo)").eq("status","pendente").order("created_at",{ascending:true}).limit(100);if(error)return json({remarcacoes:[]});return json({remarcacoes:data??[]});}
-    if(request.method==="POST"){
-      const semPermissao=await exigirPermissao(request,env,PERMISSOES_ADMIN.AGENDA_GERENCIAR,"Seu papel não tem permissão para analisar remarcações.");if(semPermissao)return semPermissao;
-      const b=await body(request);
-      if(!b.id||!["aprovar","recusar"].includes(b.acao))return json({erro:"Solicitação inválida."},400);
-      const {data:solicitacao,error:erroSolicitacao}=await supabase.from("solicitacoes_remarcacao_agendamento").select("id,agendamento_id,tipo,data_id,data_solicitada,horario_termos,status").eq("id",b.id).maybeSingle();
-      if(erroSolicitacao)return json({erro:publicError(erroSolicitacao)},500);
-      if(!solicitacao)return json({erro:"Solicitação não encontrada."},404);
-      if(solicitacao.status!=="pendente")return json({erro:"Esta solicitação já foi analisada."},409);
-      if(b.acao==="recusar"){const {data,error}=await supabase.from("solicitacoes_remarcacao_agendamento").update({status:"recusada",analisada_em:new Date().toISOString()}).eq("id",b.id).select("*").single();if(error)return json({erro:publicError(error)},400);return json({remarcacao:data});}
-      if(solicitacao.tipo==="termos"){
-        if(!solicitacao.data_id||!solicitacao.horario_termos)return json({erro:"Solicitação sem data ou horário válidos."},400);
-        const {data:dataAlvo}=await supabase.from("datas").select("id,vagas_totais,status").eq("id",solicitacao.data_id).maybeSingle();
-        if(!dataAlvo||dataAlvo.status!=="disponivel")return json({erro:"Essa data não está mais disponível para aprovar."},409);
-        const {count}=await supabase.from("agendamentos").select("id",{count:"exact",head:true}).eq("data_id",solicitacao.data_id).eq("status","confirmado").neq("id",solicitacao.agendamento_id);
-        if((count??0)>=dataAlvo.vagas_totais)return json({erro:"Essa data não está mais disponível para aprovar."},409);
-        const {error:erroAplicar,count:linhasAfetadas}=await supabase.from("agendamentos").update({data_id:solicitacao.data_id,horario_termos:solicitacao.horario_termos,updated_at:new Date().toISOString()},{count:"exact"}).eq("id",solicitacao.agendamento_id).eq("status","confirmado");
-        if(erroAplicar)return json({erro:"Não foi possível aplicar a nova data dos termos."},500);
-        if(!linhasAfetadas)return json({erro:"O agendamento não está mais disponível para alteração."},409);
-      } else {
-        if(!solicitacao.data_solicitada)return json({erro:"Solicitação sem data válida."},400);
-        const {error:erroAplicar}=await supabase.rpc("agendar_cirurgia_data",{p_agendamento_id:solicitacao.agendamento_id,p_data:solicitacao.data_solicitada});
-        if(erroAplicar){const m=String(erroAplicar.message??"");if(m.includes("DATA_CIRURGIA_OCUPADA")||m.includes("DATA_CIRURGIA_INDISPONIVEL"))return json({erro:"Essa data não está mais disponível para aprovar."},409);return json({erro:"Não foi possível aplicar a nova data da cirurgia."},500);}
-      }
-      const {data,error}=await supabase.from("solicitacoes_remarcacao_agendamento").update({status:"aprovada",analisada_em:new Date().toISOString()}).eq("id",b.id).select("*").single();
-      if(error)return json({erro:publicError(error)},400);
-      return json({remarcacao:data});
-    }
+    // SL-09: a análise (POST) não tem consumidor no frontend. A aprovação de cirurgia usava
+    // agendar_cirurgia_data (regra substituída) e a de termos contava vagas e depois gravava, sem trava.
+    if(request.method==="POST")return rotaLegadaDesativada("A análise de remarcações por esta rota foi desativada: ela usava a regra antiga da agenda e não travava as vagas. Remarque pela Central da Agenda.",["POST /api/admin/central/termos/reagendar","POST /api/admin/central/cirurgia/agendar"]);
   }
   if(path==="/api/admin/datas-liberacao-financeira"&&request.method==="GET"){const {data,error}=await supabase.from("datas_liberacao_financeira").select("*").order("data",{ascending:true});if(error)return json({erro:publicError(error)},500);return json({datas:data??[]});}
   if(path==="/api/admin/previsoes-liberacao"&&request.method==="GET"){const {data,error}=await supabase.from("agendamentos").select("id,cliente_id,previsao_liberacao_financeira,status,clientes(id,nome_completo,cpf)").not("previsao_liberacao_financeira","is",null).order("previsao_liberacao_financeira",{ascending:true});if(error)return json({previsoes:[]});return json({previsoes:data??[]});}

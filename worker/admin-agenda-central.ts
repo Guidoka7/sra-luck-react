@@ -25,10 +25,11 @@ import { disponibilidadeFluxo, fluxoValido, obterFluxo, proximoMarcoDoFluxo, res
  * novo e chama essas funções via RPC. Nenhuma regra é reimplementada aqui.
  *
  * Separado de worker/admin-surgery-flow.ts porque este último ainda
- * alimenta `/admin/visao-geral` e a linhagem histórica paralela
- * (agendar_cirurgia_data/previsao_liberacao_financeira, migration_028/039/
- * 041) — um domínio de dados genuinamente diferente, não "regra antiga" a
- * corrigir aqui.
+ * alimenta `/admin/visao-geral` com leituras da linhagem histórica paralela
+ * (previsao_liberacao_financeira/data_cirurgia, migration_028/039/041) — um
+ * domínio de dados genuinamente diferente, não "regra antiga" a corrigir
+ * aqui. As escritas dessa linhagem que chamavam agendar_cirurgia_data (e o
+ * /ciclo) respondem 410 desde a auditoria de 06/11/2026 (SL-09).
  */
 
 function json(data: unknown, status = 200) {
