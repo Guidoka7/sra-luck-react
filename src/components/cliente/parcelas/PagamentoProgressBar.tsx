@@ -4,9 +4,11 @@ import { ChevronDown, ChevronUp, Heart } from "lucide-react";
 import { percentualNecessario } from "@/lib/utils";
 
 type ProgressoPagamento = {
-  quantidade_parcelas: number;
+  /** `null` quando o contrato ainda não tem plano cadastrado. */
+  quantidade_parcelas: number | null;
   porcentagem_pagamento: number;
   parcelas_pagas: number;
+  boletos?: unknown[];
 };
 
 function getProgressoCorClass(porcentagem: number, necessario: number) {
@@ -52,7 +54,9 @@ export function PagamentoProgressBar({ procedimento }: { procedimento?: string |
 
   if (!progresso) return null;
 
-  const total = progresso.quantidade_parcelas || 0;
+  // Sem plano e sem parcelas não há progresso a mostrar (nem percentual mínimo a inventar).
+  const total = progresso.quantidade_parcelas || progresso.boletos?.length || 0;
+  if (total <= 0) return null;
   const pagas = progresso.parcelas_pagas || 0;
   const porcentagem = Math.max(0, Math.min(100, Math.round(progresso.porcentagem_pagamento || 0)));
   const necessario = percentualNecessario(total);

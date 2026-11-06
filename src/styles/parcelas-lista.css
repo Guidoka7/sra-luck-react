@@ -165,6 +165,9 @@ button.sl-parc-linha:active { background: var(--parc-linha); }
   text-align: center;
 }
 .sl-parc-quitado strong { font-family: var(--font-heading, Georgia, serif); font-size: 20px; color: var(--parc-titulo); }
+/* Contrato ainda sem parcelas lançadas: neutro, sem o verde de "quitado". */
+.sl-parc-vazio { margin-top: 18px; }
+.sl-parc-vazio-icone { background: var(--parc-linha); color: var(--parc-suave); }
 .sl-parc-quitado span:last-child { color: var(--parc-suave); font-size: 12px; }
 
 /* Próxima parcela: destaque moderado (uma linha elevada com ação de pagar) */

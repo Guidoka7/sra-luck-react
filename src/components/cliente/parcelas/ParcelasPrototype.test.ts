@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { AnaliseSheet, interpretarCheckoutCartao } from "./ParcelasPrototype";
+import { AnaliseSheet, ParcelasNaoCadastradas, contratoQuitado, interpretarCheckoutCartao, resumoParcelas } from "./ParcelasPrototype";
 
 const emAnalise = {
   id: "boleto-1", numero_parcela: 4, total_parcelas: 12, valor: 250, data_vencimento: "2026-11-10",
@@ -24,6 +24,26 @@ describe("parcela com comprovante em análise", () => {
 
   it("mantém a troca do comprovante enviado", () => {
     expect(html).toContain("substituir comprovante");
+  });
+});
+
+describe("contrato sem parcelas cadastradas", () => {
+  it("não é tratado como quitado", () => {
+    expect(contratoQuitado([])).toBe(false);
+    expect(contratoQuitado([{ status: "pago" }, { status: "pago" }])).toBe(true);
+    expect(contratoQuitado([{ status: "pago" }, { status: "pendente_confirmacao" }])).toBe(false);
+  });
+
+  it("mostra um estado neutro, sem plano nem contagem inventados", () => {
+    const texto = renderToStaticMarkup(createElement(ParcelasNaoCadastradas)).replace(/<[^>]+>/g, " ");
+    expect(texto).toContain("Suas parcelas ainda não foram cadastradas");
+    expect(texto).not.toMatch(/quitado/i);
+    expect(texto).not.toMatch(/\d+\/\d+|Plano \d+x/);
+  });
+
+  it("usa um resumo neutro no cabeçalho da aba Financeiro", () => {
+    expect(resumoParcelas([])).toBe("Suas parcelas ainda não foram cadastradas.");
+    expect(resumoParcelas([{ ...emAnalise, status: "pago" }])).toMatch(/quitado/);
   });
 });
 

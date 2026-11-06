@@ -70,7 +70,8 @@ export async function handleClienteBoletos(request: Request, env: Env, boletoId?
 
     return json({
       cliente_id: cliente.id,
-      quantidade_parcelas: cliente.quantidade_parcelas ?? (boletos?.[0]?.total_parcelas ?? 12),
+      // Sem plano cadastrado não se inventa quantidade (antes caía para 12 e o app exibia "Plano 12x" e "0/12").
+      quantidade_parcelas: cliente.quantidade_parcelas ?? boletos?.[0]?.total_parcelas ?? null,
       porcentagem_pagamento: metricas.porcentagem,
       pode_agendar: metricas.podeAgendar, agenda_liberada: metricas.agendaLiberada,
       status_revisao_financeira: cliente.status_revisao_financeira ?? null,

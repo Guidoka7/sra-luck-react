@@ -30,7 +30,8 @@ type Boleto = {
   boleto_url: string | null;
 };
 type Progresso = {
-  quantidade_parcelas: number;
+  /** `null` quando o contrato ainda não tem plano cadastrado: nunca inventar a quantidade. */
+  quantidade_parcelas: number | null;
   porcentagem_pagamento: number;
   pode_agendar: boolean;
   parcelas_pagas: number;
@@ -95,8 +96,25 @@ export function interpretarCheckoutCartao(status: number, corpo: { checkoutUrl?:
   return { tipo: "erro", mensagem: erro ?? "Não foi possível abrir o pagamento por cartão." };
 }
 
+/** Quitado só quando há parcelas e todas estão pagas (lista vazia não é contrato quitado). */
+export function contratoQuitado(boletos: ReadonlyArray<{ status: string }>): boolean {
+  return boletos.length > 0 && boletos.every((boleto) => boleto.status === "pago");
+}
+
+/** Estado neutro do contrato que ainda não tem parcelas lançadas. */
+export function ParcelasNaoCadastradas() {
+  return <div className="sl-parc pb-3">
+    <div className="sl-parc-quitado sl-parc-vazio" role="status">
+      <span className="sl-parc-pagas-icone sl-parc-vazio-icone"><FileText className="h-[18px] w-[18px]" aria-hidden="true" /></span>
+      <strong>Suas parcelas ainda não foram cadastradas</strong>
+      <span>Assim que a equipe lançar o seu plano, as parcelas e os pagamentos aparecem aqui.</span>
+    </div>
+  </div>;
+}
+
 /** Frase do cabeçalho da aba Financeiro conforme a situação das parcelas. */
 export function resumoParcelas(boletos: Boleto[]): string {
+  if (boletos.length === 0) return "Suas parcelas ainda não foram cadastradas.";
   const pendentes = boletos.filter((b) => b.status !== "pago");
   if (boletos.length > 0 && pendentes.length === 0) return "Contrato quitado. Obrigada por confiar o seu sonho à Sra. Luck.";
   const vencidas = pendentes.filter((b) => b.status !== "pendente_confirmacao" && calcularValores(b).vencida).length;
@@ -189,8 +207,12 @@ export function ParcelasPrototype({ pagamento, onResumo }: { pagamento?: Pagamen
     return <div className="mx-5 mt-4 rounded-[17px] border border-[#F0D3D1] bg-[#FBEBEA] p-4 text-center"><div className="text-[11px] text-[#8F2A25]">{erro ?? "Não foi possível carregar as parcelas."}</div><button type="button" onClick={() => { setLoading(true); void carregar(); }} className="mt-3 rounded-[10px] bg-[#6B1F2E] px-3 py-2 text-[10px] font-semibold text-white">Tentar novamente</button></div>;
   }
 
+  // Contrato sem parcelas lançadas: estado neutro. "Quitado" exige parcelas e todas pagas.
+  if (dados.boletos.length === 0) return <ParcelasNaoCadastradas />;
+
   const pagas = dados.boletos.filter((boleto) => boleto.status === "pago");
   const pendentes = dados.boletos.filter((boleto) => boleto.status !== "pago");
+  const quitado = contratoQuitado(dados.boletos);
   const total = dados.quantidade_parcelas || dados.boletos.length;
 
   function abrirPagamento(boleto: Boleto) {
@@ -340,7 +362,7 @@ export function ParcelasPrototype({ pagamento, onResumo }: { pagamento?: Pagamen
       </div></>;
     })()}
 
-    {pendentes.length === 0 ? <div className="sl-parc-quitado"><span className="sl-parc-pagas-icone"><Check className="h-[18px] w-[18px]" /></span><strong>Contrato totalmente quitado</strong><span>Todos os pagamentos já foram confirmados.</span></div> : demais.length > 0 && <>
+    {quitado ? <div className="sl-parc-quitado"><span className="sl-parc-pagas-icone"><Check className="h-[18px] w-[18px]" /></span><strong>Contrato totalmente quitado</strong><span>Todos os pagamentos já foram confirmados.</span></div> : demais.length > 0 && <>
       <div className="sl-parc-cabecalho"><span className="sl-parc-rotulo sl-parc-rotulo--suave">Próximas parcelas</span><span className="sl-parc-restantes">{pendentes.length} {pendentes.length === 1 ? "restante" : "restantes"} de {total}</span></div>
       <div className="sl-parc-lista sl-parc-lista--compacta mx-5">{listaVisivel.map((boleto, indice) => {
         const valores = calcularValores(boleto, pagamento);
