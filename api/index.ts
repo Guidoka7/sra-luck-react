@@ -21,7 +21,9 @@ function loadHandler(): Promise<WebHandler> {
  * requisição tarefas que deveriam rodar depois da resposta (webhook do RD preso até 300 s,
  * 16 mil timeouts entre 29/09 e 01/10/2026). A API oficial é `waitUntil` de @vercel/functions;
  * o trabalho continua sujeito ao limite da função, por isso cada tarefa tem orçamento próprio.
- * Quem já traz um contexto (servidor Node do Coolify, server/serve.mjs) usa o dele.
+ * Quem já traz um contexto usa o dele. O servidor Node do Coolify (server/serve.mjs) não passa
+ * por aqui: a imagem Docker não tem node_modules, então ele chama o bundle direto com o próprio
+ * waitUntil.
  */
 export const contextoVercel: BackgroundContext = { waitUntil: (p) => { waitUntil(p); } };
 

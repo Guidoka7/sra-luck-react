@@ -4,7 +4,11 @@ import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { dirname, extname, resolve, sep } from "node:path";
-import handler from "../api/index.ts";
+// O contêiner não leva node_modules: a API vem do bundle esbuild autocontido gerado no
+// postbuild (scripts/build-vercel-api.mjs), o mesmo que a Vercel executa. api/index.ts é
+// só a entrada da Vercel (importa @vercel/functions) e não entra na imagem; aqui o
+// waitUntil vem do próprio servidor, como api/index.ts faria com um contexto recebido.
+import { handleRequest } from "../dist/server/vercel-handler.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../dist/client");
 const port = Number(process.env.PORT || 3000);
@@ -104,7 +108,7 @@ async function serveApi(request, response) {
   const webRequest = new Request(`${origin}${incomingUrl.pathname}${incomingUrl.search}`, {
     method: request.method, headers, body, ...(body ? { duplex: "half" } : {}),
   });
-  const result = await handler.fetch(webRequest, {
+  const result = await handleRequest(webRequest, {
     waitUntil(promise) {
       void Promise.resolve(promise).catch(() => console.error("Background task failed"));
     },

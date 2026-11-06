@@ -4,6 +4,13 @@ O Dockerfile serve o frontend Vite e o mesmo bundle de API gerado pelo build
 atual. O banco, Auth e Storage continuam no Supabase de produção. Esta
 preparação não altera dados, migrations, domínios ou o deploy da Vercel.
 
+A imagem final não tem `node_modules` nem TypeScript: leva `dist/client`, o
+bundle autocontido da API (`dist/server/vercel-handler.mjs`, gerado no
+`postbuild` por `scripts/build-vercel-api.mjs`) e os scripts
+`server/serve.mjs` e `server/run-cron.mjs`. `api/index.ts` é a entrada da
+Vercel e não entra na imagem. O build da imagem falha se o bundle passar a
+depender de um pacote que não está nela.
+
 ## Aplicação de homologação
 
 1. No Coolify, conecte `Guidoka7/sra-luck-react` como **Application / Dockerfile**
