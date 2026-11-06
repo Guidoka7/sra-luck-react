@@ -3,8 +3,7 @@
 import { registrarAcesso } from "@/lib/monitoramento";
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState } from "react";
-import { FileSignature, PartyPopper, Star } from "lucide-react";
-import { FeedbackConclusao } from "@/components/cliente/FeedbackConclusao";
+import { FileSignature, PartyPopper } from "lucide-react";
 
 type MomentoEspecial = "termos-amanha" | "termos-hoje" | "cirurgia-hoje" | null;
 const TEST_CLOCK_KEY = "sra-luck-test-date";
@@ -32,7 +31,6 @@ function formatarData(data?: string | null) {
 function CelebracaoEtapa({ momento, data, onFechar }: { momento: Exclude<MomentoEspecial, null>; data: string; onFechar: () => void }) {
   const cirurgia = momento === "cirurgia-hoje";
   const hoje = momento === "termos-hoje";
-  const [feedbackAberto, setFeedbackAberto] = useState(false);
   const titulo = cirurgia ? "Hoje é o grande dia!" : hoje ? "Hoje é o dia da sua assinatura" : "Amanhã é um dia especial";
   const mensagem = cirurgia
     ? "Sua jornada chegou à conclusão. Hoje acontece a sua cirurgia e todo o processo que você percorreu até aqui se concretiza."
@@ -49,22 +47,13 @@ function CelebracaoEtapa({ momento, data, onFechar }: { momento: Exclude<Momento
           <span className="mt-4 block text-[.65rem] font-semibold uppercase tracking-[.24em] text-gold sm:mt-5 sm:text-xs sm:tracking-[.28em]">{cirurgia ? "Conclusão da sua jornada" : hoje ? "Chegou o dia" : "Sua próxima etapa"}</span>
           <h2 className="mt-2.5 font-heading text-[1.65rem] font-semibold leading-tight text-cream sm:mt-3 sm:text-3xl">{titulo}</h2>
           <p className="mx-auto mt-4 max-w-md text-[.82rem] leading-6 text-cream/75 sm:mt-5 sm:text-sm sm:leading-7">{mensagem}</p>
+          {/* A avaliação da experiência saiu do app: POST /api/cliente/feedback nunca existiu no Worker. */}
           {cirurgia && (
-            <>
-              <p className="mx-auto mt-3 max-w-md text-[.78rem] leading-5 text-cream/70 sm:mt-4 sm:text-sm sm:leading-6">Foi um prazer acompanhar você até aqui. Esperamos que toda a sua experiência com a Sra. Luck tenha sido especial e acolhedora.</p>
-              {!feedbackAberto && (
-                <button type="button" onClick={() => setFeedbackAberto(true)} className="mt-4 inline-flex items-center gap-2 rounded-full border border-gold/35 bg-gold/10 px-4 py-2.5 text-[.68rem] font-bold uppercase tracking-label text-gold sm:mt-5 sm:px-5 sm:py-3 sm:text-xs">
-                  <Star className="h-3.5 w-3.5 fill-gold sm:h-4 sm:w-4" /> Avaliar minha experiência
-                </button>
-              )}
-              {feedbackAberto && <FeedbackConclusao onFechar={() => setFeedbackAberto(false)} />}
-            </>
+            <p className="mx-auto mt-3 max-w-md text-[.78rem] leading-5 text-cream/70 sm:mt-4 sm:text-sm sm:leading-6">Foi um prazer acompanhar você até aqui. Esperamos que toda a sua experiência com a Sra. Luck tenha sido especial e acolhedora.</p>
           )}
-          {!feedbackAberto && (
-            <button type="button" onClick={onFechar} className="mt-5 w-full rounded-full bg-cream px-5 py-2.5 text-[.68rem] font-bold uppercase tracking-label text-burgundy sm:mt-7 sm:py-3 sm:text-xs">
-              {cirurgia ? "Continuar" : "Ver minha jornada"}
-            </button>
-          )}
+          <button type="button" onClick={onFechar} className="mt-5 w-full rounded-full bg-cream px-5 py-2.5 text-[.68rem] font-bold uppercase tracking-label text-burgundy sm:mt-7 sm:py-3 sm:text-xs">
+            {cirurgia ? "Continuar" : "Ver minha jornada"}
+          </button>
         </motion.div>
       </motion.div>
     </AnimatePresence>
