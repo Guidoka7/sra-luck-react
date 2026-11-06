@@ -32,7 +32,12 @@ export interface ClienteFunilItem {
 export interface FunilFinanceiro {
   itens: ClienteFunilItem[];
   funis: Array<{ bucket: FunilClienteBucket; total: number }>;
+  /** Alguma leitura passou do teto operacional: o funil está incompleto. */
+  truncado?: boolean;
 }
+
+/** Aviso exibido quando o backend marca `truncado` (leitura acima do teto operacional). */
+export const AVISO_LEITURA_TRUNCADA = "A consulta atingiu o limite operacional de leitura e os valores exibidos estão incompletos. Não tome decisões financeiras com base nesta tela.";
 
 export type ToneRecebivel = "neutral" | "success" | "alert" | "gold" | "rose" | "indigo";
 

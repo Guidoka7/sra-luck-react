@@ -10,7 +10,7 @@ import { FinanceiroClientesFunil } from "./FinanceiroClientesFunil";
 import { FinanceiroOverview } from "./FinanceiroOverview";
 import { BaixaManualModal, EditarRecebivelModal, GerarParcelasModal, RecebivelDrawer, ValidacaoModal } from "./FinanceiroOperacoes";
 import { RecebiveisTable } from "./RecebiveisTable";
-import type { AbaFinanceiro, ClienteFinanceiro, ListaRecebiveis, PeriodoFinanceiro, Recebivel, ResumoFinanceiro } from "./types";
+import { AVISO_LEITURA_TRUNCADA, type AbaFinanceiro, type ClienteFinanceiro, type ListaRecebiveis, type PeriodoFinanceiro, type Recebivel, type ResumoFinanceiro } from "./types";
 
 const PERIODOS = [
   { value: "hoje", label: "Hoje" },
@@ -121,7 +121,7 @@ export default function AdminFinanceiro() {
     </nav>
 
     {erro ? <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-alert/20 bg-alert/[0.06] p-3 text-xs text-alert dark:border-[#C7869B]/30 dark:bg-[#C7869B]/10 dark:text-[#DCA0B2]"><span>{erro}</span><button type="button" onClick={atualizar} className="font-bold uppercase tracking-[.1em]">Tentar novamente</button></div> : null}
-    {resumo?.truncado || lista?.truncado ? <p className="rounded-xl border border-gold/25 bg-gold/[0.06] p-3 text-xs text-clay/60 dark:text-white/50">A consulta atingiu o limite operacional de 5.000 parcelas. Refine o período antes de tomar uma decisão financeira.</p> : null}
+    {resumo?.truncado || lista?.truncado ? <p className="rounded-xl border border-gold/25 bg-gold/[0.06] p-3 text-xs text-clay/60 dark:text-white/50">{AVISO_LEITURA_TRUNCADA}</p> : null}
 
     {aba === "clientes" ? <FinanceiroClientesFunil /> : null}
     {aba === "visao-geral" ? <FinanceiroOverview resumo={resumo} carregando={carregando} onNavegar={navegar} /> : null}

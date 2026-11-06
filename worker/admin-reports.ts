@@ -1,5 +1,6 @@
 import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { exigirLeituraCompleta, lerTodasAsLinhas, MENSAGEM_LEITURA_TRUNCADA } from "./supabase-paginacao";
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { getCookie, verificarTokenAdmin } from "./session";
 import { calcularLiberacaoCirurgica } from "./surgery-release";
@@ -25,7 +26,6 @@ async function auth(request: Request, env: Env) {
 }
 
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
-const PAGE_SIZE = 1000;
 
 function cpfKey(value: unknown) {
   return String(value ?? "").replace(/\D/g, "");
@@ -45,6 +45,9 @@ function sortInstallments(rows: any[]) {
   });
 }
 
+// Paginação compartilhada (worker/supabase-paginacao.ts): desempata por `id`
+// — parcelas do mesmo INSERT têm o mesmo created_at e podiam se repetir ou
+// sumir entre páginas — e falha explicitamente acima do teto operacional.
 async function fetchAllRows(
   db: ReturnType<typeof createServiceSupabaseClient>,
   table: string,
@@ -52,24 +55,11 @@ async function fetchAllRows(
   orderColumn?: string,
   ascending = true,
 ) {
-  const rows: any[] = [];
-  let from = 0;
-
-  while (true) {
-    let query: any = db.from(table).select(select);
-    if (orderColumn) query = query.order(orderColumn, { ascending });
-    query = query.range(from, from + PAGE_SIZE - 1);
-
-    const { data, error } = await query;
-    if (error) throw new Error(error.message);
-
-    const page = data ?? [];
-    rows.push(...page);
-    if (page.length < PAGE_SIZE) break;
-    from += PAGE_SIZE;
-  }
-
-  return rows;
+  const leitura = await lerTodasAsLinhas<any>(() => {
+    const query = db.from(table).select(select);
+    return orderColumn ? query.order(orderColumn, { ascending }) : query;
+  });
+  return exigirLeituraCompleta(leitura, `Previsões (${table})`);
 }
 
 async function fetchOptionalRows(
@@ -286,11 +276,13 @@ export async function adminReports(request: Request, env: Env): Promise<Response
   }
 
   if (url.pathname === "/api/admin/clientes-agendamentos") {
-    const { data, error } = await db.from("agendamentos")
+    const leitura = await lerTodasAsLinhas<any>(() => db.from("agendamentos")
       .select("id,cliente_id,valor_contrato,previsao_liberacao_financeira,termos_assinados_em,status,datas(data),clientes(id,nome_completo,status_cirurgia,status_financeiro,custeio_confirmado_em,financeiro_saldo_restante,consultora)")
-      .order("created_at", { ascending: false });
-    if (error) return json({ erro: publicError(error) }, 500);
-    const clientes = (data ?? []).map((a: any) => {
+      .order("created_at", { ascending: false }));
+    if (leitura.error) return json({ erro: publicError(leitura.error) }, 500);
+    if (leitura.truncado) return json({ erro: MENSAGEM_LEITURA_TRUNCADA }, 500);
+    const data = leitura.data;
+    const clientes = data.map((a: any) => {
       const d = Array.isArray(a.datas) ? a.datas[0]?.data ?? null : a.datas?.data ?? null;
       const c = Array.isArray(a.clientes) ? a.clientes[0] : a.clientes;
       return {
@@ -309,18 +301,22 @@ export async function adminReports(request: Request, env: Env): Promise<Response
         saldoRestante: c?.financeiro_saldo_restante == null ? null : Number(c.financeiro_saldo_restante),
       };
     });
-    return json({ clientes, agendamentos: data ?? [] });
+    return json({ clientes, agendamentos: data });
   }
 
   const ano = Number(url.searchParams.get("ano")) || new Date().getFullYear();
   const inicio = `${ano}-01-01`;
   const fim = `${ano + 1}-01-01`;
-  const { data: agendamentos, error } = await db.from("agendamentos")
+  // O filtro em `datas.data` só filtra o embed (não há !inner): a leitura traz
+  // todos os agendamentos, por isso precisa ser paginada.
+  const leituraMensal = await lerTodasAsLinhas<any>(() => db.from("agendamentos")
     .select("id,cliente_id,valor_contrato,status,datas(data),clientes(nome_completo,consultora,status_financeiro,status_cirurgia)")
     .gte("datas.data", inicio)
     .lt("datas.data", fim)
-    .order("created_at", { ascending: true });
-  if (error) return json({ erro: publicError(error) }, 500);
+    .order("created_at", { ascending: true }));
+  if (leituraMensal.error) return json({ erro: publicError(leituraMensal.error) }, 500);
+  if (leituraMensal.truncado) return json({ erro: MENSAGEM_LEITURA_TRUNCADA }, 500);
+  const agendamentos = leituraMensal.data;
 
   const meses = MESES.map((nome, index) => {
     const mes = index + 1;

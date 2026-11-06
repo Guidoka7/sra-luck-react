@@ -1,5 +1,6 @@
 import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { lerTodasAsLinhas, MENSAGEM_LEITURA_TRUNCADA } from "./supabase-paginacao";
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { getCookie, verificarTokenAdmin } from "./session";
 import { calcularLiberacaoCirurgica } from "./surgery-release";
@@ -172,14 +173,18 @@ export async function adminFinance(request: Request, env: Env): Promise<Response
   }
 
   if (path === "/api/admin/monitoramento-app" && request.method === "GET") {
-    const [{ data: clientes, error: erroClientes }, { data: devices, error: erroDevices }] = await Promise.all([
-      db.from("clientes").select("id,nome_completo,cpf,ativo").eq("ativo", true).order("nome_completo", { ascending: true }),
-      db.from("cliente_app_devices").select("cliente_id,device_key,device_type,display_mode,is_pwa_installed,notification_permission,push_active,user_agent,first_access_at,last_access_at,pwa_installed_at,notifications_activated_at").order("last_access_at", { ascending: false }),
+    // Uma linha por cliente ativa e por dispositivo: paginado para não cortar em 1.000.
+    const [leituraClientes, leituraDevices] = await Promise.all([
+      lerTodasAsLinhas<any>(() => db.from("clientes").select("id,nome_completo,cpf,ativo").eq("ativo", true).order("nome_completo", { ascending: true })),
+      lerTodasAsLinhas<any>(() => db.from("cliente_app_devices").select("cliente_id,device_key,device_type,display_mode,is_pwa_installed,notification_permission,push_active,user_agent,first_access_at,last_access_at,pwa_installed_at,notifications_activated_at").order("last_access_at", { ascending: false })),
     ]);
-    if (erroClientes) return json({ erro: publicError(erroClientes) }, 500);
-    if (erroDevices) return json({ erro: publicError(erroDevices) }, 500);
+    if (leituraClientes.error) return json({ erro: publicError(leituraClientes.error) }, 500);
+    if (leituraDevices.error) return json({ erro: publicError(leituraDevices.error) }, 500);
+    if (leituraClientes.truncado || leituraDevices.truncado) return json({ erro: MENSAGEM_LEITURA_TRUNCADA }, 500);
+    const clientes = leituraClientes.data;
+    const devices = leituraDevices.data;
     const mapa = new Map<string, any[]>();
-    for (const d of devices ?? []) {
+    for (const d of devices) {
       const lista = mapa.get(d.cliente_id) ?? [];
       lista.push(d);
       mapa.set(d.cliente_id, lista);

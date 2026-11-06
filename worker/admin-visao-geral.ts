@@ -1,6 +1,7 @@
 import { publicError } from "./http-security";
 import { opcoesAcessoApp } from "./regras-operacionais";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { lerTodasAsLinhas } from "./supabase-paginacao";
 import { hojeSaoPaulo } from "../src/lib/dataCivil";
 import {
   montarVisaoGeral,
@@ -34,22 +35,6 @@ function json(data: unknown, status = 200) {
   });
 }
 
-async function todasAsLinhas<T>(
-  carregar: (de: number, ate: number) => PromiseLike<{ data: unknown[] | null; error: any }>,
-): Promise<{ data: T[]; error: any }> {
-  const data: T[] = [];
-  const tamanho = 1000;
-  for (let pagina = 0; pagina < 100; pagina++) {
-    const de = pagina * tamanho;
-    const resultado = await carregar(de, de + tamanho - 1);
-    if (resultado.error) return { data, error: resultado.error };
-    const lote = (resultado.data ?? []) as T[];
-    data.push(...lote);
-    if (lote.length < tamanho) return { data, error: null };
-  }
-  return { data, error: { message: "Leitura excedeu o limite operacional de 100 mil registros." } };
-}
-
 function periodoSolicitado(url: URL, hoje: string) {
   const anoPadrao = Number(hoje.slice(0, 4));
   const mesPadrao = Number(hoje.slice(5, 7));
@@ -77,12 +62,13 @@ export async function adminVisaoGeral(request: Request, env: Env): Promise<Respo
       pushHojeRes,
       credenciaisRes,
     ] = await Promise.all([
-      todasAsLinhas<ClienteLinha>((de, ate) => supabase.from("clientes").select(COLUNAS_CLIENTES).order("created_at", { ascending: false }).range(de, ate)),
-      todasAsLinhas<BoletoLinha>((de, ate) => supabase.from("boletos").select(COLUNAS_BOLETOS).order("id", { ascending: true }).range(de, ate)),
-      todasAsLinhas<AgendamentoLinha>((de, ate) => supabase.from("agendamentos").select(COLUNAS_AGENDAMENTOS).in("status", ["confirmado", "realizado"]).order("id", { ascending: true }).range(de, ate)),
-      todasAsLinhas<RecebimentoLinha>((de, ate) => supabase.from("financeiro_recebimentos").select(COLUNAS_RECEBIMENTOS).eq("status_validacao", "validado").order("created_at", { ascending: true }).range(de, ate)),
+      // Paginação compartilhada: desempate por `id` e teto com `truncado`.
+      lerTodasAsLinhas<ClienteLinha>(() => supabase.from("clientes").select(COLUNAS_CLIENTES).order("created_at", { ascending: false })),
+      lerTodasAsLinhas<BoletoLinha>(() => supabase.from("boletos").select(COLUNAS_BOLETOS)),
+      lerTodasAsLinhas<AgendamentoLinha>(() => supabase.from("agendamentos").select(COLUNAS_AGENDAMENTOS).in("status", ["confirmado", "realizado"])),
+      lerTodasAsLinhas<RecebimentoLinha>(() => supabase.from("financeiro_recebimentos").select(COLUNAS_RECEBIMENTOS).eq("status_validacao", "validado").order("created_at", { ascending: true })),
       supabase.from("novas_vendas").select("id,nome_completo,data_venda,created_at", { count: "exact" }).eq("status", "aguardando_cadastro").is("cliente_id", null).order("data_venda", { ascending: true }).limit(6),
-      supabase.from("cliente_app_devices").select("is_pwa_installed,last_access_at"),
+      lerTodasAsLinhas<{ is_pwa_installed: boolean | null; last_access_at: string | null }>(() => supabase.from("cliente_app_devices").select("is_pwa_installed,last_access_at")),
       supabase.from("notificacao_logs").select("id", { count: "exact", head: true }).gte("created_at", inicioDiaUtc).lt("created_at", fimDiaUtc).gt("push_enviadas", 0),
       supabase.from("integracoes_credenciais").select("chave").eq("provedor", "web_push").eq("ativo", true),
     ]);
@@ -93,6 +79,9 @@ export async function adminVisaoGeral(request: Request, env: Env): Promise<Respo
     }
 
     const avisos: string[] = [];
+    if ([clientesRes, boletosRes, agendamentosRes, recebimentosRes, devicesRes].some((result) => result.truncado)) {
+      avisos.push("A leitura atingiu o limite operacional de registros: os números deste painel estão incompletos.");
+    }
     if (recebimentosRes.error) avisos.push("Recebimentos validados indisponíveis: valores recebidos consideram apenas parcelas pagas.");
     if (vendasRes.error) avisos.push("Vendas do CRM aguardando cadastro indisponíveis.");
 
@@ -100,7 +89,7 @@ export async function adminVisaoGeral(request: Request, env: Env): Promise<Respo
     if (devicesRes.error || credenciaisRes.error) {
       avisos.push("Indicadores do app da cliente indisponíveis.");
     } else {
-      const dispositivos = (devicesRes.data ?? []) as { is_pwa_installed: boolean | null; last_access_at: string | null }[];
+      const dispositivos = devicesRes.data;
       const limiteSemAcesso = agora.getTime() - 7 * DIA_MS;
       const pwaInstalados = dispositivos.filter((dv) => dv.is_pwa_installed === true).length;
       const chaves = new Set(((credenciaisRes.data ?? []) as { chave: string }[]).map((c) => c.chave));

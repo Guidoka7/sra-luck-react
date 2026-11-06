@@ -9,6 +9,7 @@ import { hojeSaoPaulo, intervaloDiaOperacionalUtc } from "../src/lib/dataCivil";
 import { dataFinanceiraValida as dataValida, periodoFinanceiro as periodo } from "./financeiro-periodo";
 import { dinheiro, indiceRecebimentos, realizacaoDaParcela, receitaAdministrativaDoValor, relacao } from "./financeiro-calculos";
 import { registrarEvolucaoFinanceira, type EvolucaoFinanceira } from "./financeiro-evolucao";
+import { lerTodasAsLinhas } from "./supabase-paginacao";
 
 type Json = Record<string, any>;
 type Db = ReturnType<typeof createServiceSupabaseClient>;
@@ -84,18 +85,25 @@ function origemSegura(request: Request) {
   try { return new URL(origin).origin === new URL(request.url).origin; } catch { return false; }
 }
 
+// Base completa de parcelas e recebimentos, paginada (o PostgREST corta cada
+// resposta em 1.000 linhas). `truncado` só fica verdadeiro quando alguma das
+// leituras passou do teto operacional e os números estão de fato incompletos.
 async function carregarBase(db: Db) {
   const [boletosResult, recebimentosResult] = await Promise.all([
-    db.from("boletos_todos").select(BOLETO_SELECT, { count: "exact" }).order("data_vencimento", { ascending: true }).limit(5000),
-    db.from("financeiro_recebimentos").select(RECEBIMENTO_SELECT).order("created_at", { ascending: false }).limit(5000),
+    lerTodasAsLinhas<any>(() => db.from("boletos_todos").select(BOLETO_SELECT).order("data_vencimento", { ascending: true })),
+    lerTodasAsLinhas<any>(() => db.from("financeiro_recebimentos").select(RECEBIMENTO_SELECT).order("created_at", { ascending: false })),
   ]);
-  if (boletosResult.error) throw new Error(boletosResult.error.message);
-  if (recebimentosResult.error) throw new Error(recebimentosResult.error.message);
+  if (boletosResult.error) throw new Error(mensagemErro(boletosResult.error));
+  if (recebimentosResult.error) throw new Error(mensagemErro(recebimentosResult.error));
   return {
-    boletos: boletosResult.data ?? [],
-    recebimentos: recebimentosResult.data ?? [],
-    truncado: Number(boletosResult.count ?? 0) > 5000,
+    boletos: boletosResult.data,
+    recebimentos: recebimentosResult.data,
+    truncado: boletosResult.truncado || recebimentosResult.truncado,
   };
+}
+
+function mensagemErro(error: unknown) {
+  return String((error as { message?: unknown } | null)?.message ?? error);
 }
 
 function receitaAdministrativa(boleto: any, valor: number) {
@@ -304,12 +312,17 @@ type FunilCliente = "aguardando_conferencia" | "ativos" | "todos" | "suspensos" 
  * anormal (suspenso/negativado/cancelado) — nunca é inferido do carnê.
  */
 async function clientesFunil(db: Db) {
-  const [{ data: todosClientes, error: erroClientes }, { boletos, recebimentos }, { data: vendasRows }] = await Promise.all([
-    db.from("clientes").select("id,nome_completo,cpf,status_contrato,valor_contrato,custo_total,consultora").order("nome_completo", { ascending: true }),
+  const [clientesResult, base, vendasResult] = await Promise.all([
+    lerTodasAsLinhas<any>(() => db.from("clientes").select("id,nome_completo,cpf,status_contrato,valor_contrato,custo_total,consultora").order("nome_completo", { ascending: true })),
     carregarBase(db),
-    db.from("novas_vendas").select("cliente_id,origem_venda").not("cliente_id", "is", null),
+    lerTodasAsLinhas<any>(() => db.from("novas_vendas").select("cliente_id,origem_venda").not("cliente_id", "is", null)),
   ]);
-  if (erroClientes) throw new Error(erroClientes.message);
+  if (clientesResult.error) throw new Error(mensagemErro(clientesResult.error));
+  const todosClientes = clientesResult.data;
+  const { boletos, recebimentos } = base;
+  // Campanha é só exibição: falha nessa leitura não derruba o funil (como antes).
+  const vendasRows = vendasResult.data;
+  const truncado = clientesResult.truncado || base.truncado || vendasResult.truncado;
 
   const origemPorCliente = new Map<string, string>();
   for (const v of (vendasRows ?? []) as any[]) if (v.cliente_id && !origemPorCliente.has(v.cliente_id) && v.origem_venda) origemPorCliente.set(v.cliente_id, v.origem_venda);
@@ -371,7 +384,7 @@ async function clientesFunil(db: Db) {
     { bucket: "cancelados" as const, total: itens.filter((i) => i.bucket === "cancelados").length },
   ];
 
-  return { itens, funis };
+  return { itens, funis, truncado };
 }
 
 async function encaminharParcelas(request: Request, env: Env, clienteId: string, payload: Json) {

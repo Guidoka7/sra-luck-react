@@ -2,6 +2,7 @@ import { publicError } from "./http-security";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import * as XLSX from "xlsx";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { exigirLeituraCompleta, lerTodasAsLinhas } from "./supabase-paginacao";
 import { getCookie, verificarTokenAdmin } from "./session";
 import { buscarColaboradorAdminAtivo, temPermissaoAdmin, PERMISSOES_ADMIN } from "./admin-auth";
 import { forecastLiberacoes } from "./admin-reports";
@@ -194,52 +195,47 @@ const LABEL_STATUS_CIRURGIA: Record<string, string> = { nao_agendada: "Não agen
 const LABEL_STATUS_NOVA_VENDA: Record<string, string> = { aguardando_cadastro: "Aguardando cadastro", aguardando_boletos: "Aguardando boletos", financeiro_concluido: "Financeiro concluído" };
 const LABEL_SITUACAO_FORECAST: Record<string, string> = { sem_regra: "Sem regra", elegivel: "Elegível", em_risco: "Em risco", no_ritmo: "No ritmo", sem_previsao: "Sem previsão" };
 
+/**
+ * Relatório exportado não pode sair incompleto: sem `range` o PostgREST
+ * devolveria só as primeiras 1.000 linhas (SL-08). Lê todas as páginas e
+ * falha explicitamente se a leitura passar do teto operacional.
+ */
+async function lerTabela(db: Db, tabela: string, colunas: string) {
+  return exigirLeituraCompleta(await lerTodasAsLinhas<any>(() => db.from(tabela).select(colunas)), `Relatório (${tabela})`);
+}
+
 async function fetchClientes(db: Db) {
-  const { data, error } = await db.from("clientes").select(
-    "id,nome_completo,cpf,status_contrato,status_cirurgia,consultora,vendedora_id,procedimento,valor_contrato,ativo,created_at,updated_at,suspenso_desde,financeiro_confirmado_em,status_revisao_financeira",
-  );
-  if (error) throw new Error(error.message);
-  return data ?? [];
+  return lerTabela(db, "clientes", "id,nome_completo,cpf,status_contrato,status_cirurgia,consultora,vendedora_id,procedimento,valor_contrato,ativo,created_at,updated_at,suspenso_desde,financeiro_confirmado_em,status_revisao_financeira");
 }
 
 async function fetchBoletos(db: Db, historico = false) {
-  const { data, error } = await db
-    .from(historico ? "boletos_todos" : "boletos")
-    .select("id,cliente_id,numero_parcela,total_parcelas,valor,data_vencimento,status,data_pagamento,carne_id,clientes(nome_completo,cpf,consultora)");
-  if (error) throw new Error(error.message);
-  return data ?? [];
+  return lerTabela(db, historico ? "boletos_todos" : "boletos", "id,cliente_id,numero_parcela,total_parcelas,valor,data_vencimento,status,data_pagamento,carne_id,clientes(nome_completo,cpf,consultora)");
 }
 
 async function fetchRecebimentos(db: Db) {
-  const { data, error } = await db
-    .from("financeiro_recebimentos")
-    .select("id,cliente_id,valor_recebido,data_pagamento,forma_pagamento,origem,status_validacao,comprovante_url,clientes(nome_completo,cpf,consultora)");
-  if (error) throw new Error(error.message);
-  return data ?? [];
+  return lerTabela(db, "financeiro_recebimentos", "id,cliente_id,valor_recebido,data_pagamento,forma_pagamento,origem,status_validacao,comprovante_url,clientes(nome_completo,cpf,consultora)");
 }
 
 async function fetchAgendamentos(db: Db) {
-  const { data, error } = await db
-    .from("agendamentos")
-    .select("id,cliente_id,status,termos_assinados_em,data_cirurgia,previsao_liberacao_financeira,agenda_cirurgica_liberada_em,prazo_cirurgico_dias_extras,created_at,clientes(nome_completo,cpf,status_cirurgia,consultora,custeio_confirmado_em)");
-  if (error) throw new Error(error.message);
-  return data ?? [];
+  return lerTabela(db, "agendamentos", "id,cliente_id,status,termos_assinados_em,data_cirurgia,previsao_liberacao_financeira,agenda_cirurgica_liberada_em,prazo_cirurgico_dias_extras,created_at,clientes(nome_completo,cpf,status_cirurgia,consultora,custeio_confirmado_em)");
 }
 
+// Janela dos 2.000 registros mais recentes (regra existente). Antes o
+// PostgREST cortava em 1.000; agora a janela pedida é respeitada.
+const JANELA_LOGS = 2000;
+
 async function fetchLogs(db: Db, entidade?: string) {
-  let query = db.from("logs_alteracoes").select("id,usuario,acao,entidade,entidade_id,detalhes,created_at").order("created_at", { ascending: false }).limit(2000);
-  if (entidade) query = query.eq("entidade", entidade);
-  const { data, error } = await query;
-  if (error) throw new Error(error.message);
-  return data ?? [];
+  const leitura = await lerTodasAsLinhas<any>(() => {
+    let query = db.from("logs_alteracoes").select("id,usuario,acao,entidade,entidade_id,detalhes,created_at").order("created_at", { ascending: false });
+    if (entidade) query = query.eq("entidade", entidade);
+    return query;
+  }, { limite: JANELA_LOGS, chaveUnicaAscendente: false });
+  if (leitura.error) throw new Error(`Relatório (logs_alteracoes): ${String((leitura.error as { message?: unknown }).message ?? leitura.error)}`);
+  return leitura.data;
 }
 
 async function fetchDevices(db: Db) {
-  const { data, error } = await db
-    .from("cliente_app_devices")
-    .select("id,cliente_id,device_type,is_pwa_installed,notification_permission,first_access_at,last_access_at,clientes(nome_completo)");
-  if (error) throw new Error(error.message);
-  return data ?? [];
+  return lerTabela(db, "cliente_app_devices", "id,cliente_id,device_type,is_pwa_installed,notification_permission,first_access_at,last_access_at,clientes(nome_completo)");
 }
 
 async function fetchColaboradores(db: Db) {
@@ -249,49 +245,27 @@ async function fetchColaboradores(db: Db) {
 }
 
 async function fetchCarnes(db: Db) {
-  const { data, error } = await db.from("carnes").select("id,cliente_id,instituicao_financeira,quantidade_parcelas,valor_total,status,data_geracao,clientes(nome_completo)");
-  if (error) throw new Error(error.message);
-  return data ?? [];
+  return lerTabela(db, "carnes", "id,cliente_id,instituicao_financeira,quantidade_parcelas,valor_total,status,data_geracao,clientes(nome_completo)");
 }
 
 async function fetchImportacoes(db: Db) {
-  const { data, error } = await db
-    .from("importacoes_boletos")
-    .select("id,cliente_id,status,status_vinculacao,nivel_confianca,arquivo_nome,created_at,clientes(nome_completo)");
-  if (error) throw new Error(error.message);
-  return data ?? [];
+  return lerTabela(db, "importacoes_boletos", "id,cliente_id,status,status_vinculacao,nivel_confianca,arquivo_nome,created_at,clientes(nome_completo)");
 }
 
 async function fetchSolicitacoesLiberacao(db: Db) {
-  const { data, error } = await db
-    .from("solicitacoes_liberacao_financeira")
-    .select("id,cliente_id,status,saldo_restante,forma_custeio,created_at,clientes(nome_completo,cpf)");
-  if (error) throw new Error(error.message);
-  return data ?? [];
+  return lerTabela(db, "solicitacoes_liberacao_financeira", "id,cliente_id,status,saldo_restante,forma_custeio,created_at,clientes(nome_completo,cpf)");
 }
 
 async function fetchRemarcacoes(db: Db) {
-  const { data, error } = await db
-    .from("solicitacoes_remarcacao_agendamento")
-    .select("id,cliente_id,tipo,data_solicitada,status,created_at,clientes(nome_completo)");
-  if (error) throw new Error(error.message);
-  return data ?? [];
+  return lerTabela(db, "solicitacoes_remarcacao_agendamento", "id,cliente_id,tipo,data_solicitada,status,created_at,clientes(nome_completo)");
 }
 
 async function fetchNotificacaoLogs(db: Db) {
-  const { data, error } = await db
-    .from("notificacao_logs")
-    .select("id,cliente_id,tipo,titulo,status,push_enviadas,push_falhas,created_at,clientes(nome_completo)");
-  if (error) throw new Error(error.message);
-  return data ?? [];
+  return lerTabela(db, "notificacao_logs", "id,cliente_id,tipo,titulo,status,push_enviadas,push_falhas,created_at,clientes(nome_completo)");
 }
 
 async function fetchNovasVendas(db: Db) {
-  const { data, error } = await db
-    .from("novas_vendas")
-    .select("id,cliente_id,nome_completo,cpf,vendedora_responsavel,valor_contrato,status,origem_venda,created_at");
-  if (error) throw new Error(error.message);
-  return data ?? [];
+  return lerTabela(db, "novas_vendas", "id,cliente_id,nome_completo,cpf,vendedora_responsavel,valor_contrato,status,origem_venda,created_at");
 }
 
 async function fetchCredenciaisIntegracoes(db: Db) {

@@ -1,6 +1,7 @@
 import { publicError } from "./http-security";
 import { buscarColaboradorAdminAtivo, exigirAdmin, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { lerTodasAsLinhas, MENSAGEM_LEITURA_TRUNCADA } from "./supabase-paginacao";
 import { ADMIN_COOKIE_NAME, getCookie, verificarTokenAdmin } from "./session";
 import { agoraSaoPaulo, calcularLiberacaoCirurgica, dataSaoPaulo } from "./surgery-release";
 
@@ -53,15 +54,16 @@ function erroAgendaCirurgica(error: any, liberacaoMinima?: string | null) {
 
 async function listarAgendamentosTermos(env: Env) {
   const db = createServiceSupabaseClient(env);
-  const { data, error } = await db.from("agendamentos")
+  const leitura = await lerTodasAsLinhas<any>(() => db.from("agendamentos")
     .select("id,cliente_id,status,horario_termos,termos_assinados_em,created_at,valor_contrato,clientes(id,nome_completo,cpf,status_revisao_financeira,status_financeiro,status_cirurgia,financeiro_saldo_restante,financeiro_formas_custeio,custeio_confirmado_em),datas!inner(data)")
     .eq("status", "confirmado")
     .order("data", { ascending: true, foreignTable: "datas" })
-    .order("horario_termos", { ascending: true });
-  if (error) return json({ erro: publicError(error) }, 500);
+    .order("horario_termos", { ascending: true }));
+  if (leitura.error) return json({ erro: publicError(leitura.error) }, 500);
+  if (leitura.truncado) return json({ erro: MENSAGEM_LEITURA_TRUNCADA }, 500);
 
   const hoje = agoraSaoPaulo();
-  const agendamentos = (data ?? []).map((a: any) => {
+  const agendamentos = leitura.data.map((a: any) => {
     const cliente = one(a.clientes);
     const dataAgenda = one(a.datas);
     const dataAgendada = dataAgenda?.data ?? null;
@@ -92,11 +94,14 @@ async function listarCirurgiasConfirmadas(env: Env) {
   const db = createServiceSupabaseClient(env);
   // data_cirurgia (migration_041) é a data real da cirurgia — não confundir com
   // previsao_liberacao_financeira, que é o prazo de liberação da agenda.
-  const { data, error } = await db.from("agendamentos")
+  // Histórico de cirurgias só cresce (usado em Previsões): paginado.
+  const leitura = await lerTodasAsLinhas<any>(() => db.from("agendamentos")
     .select("id,cliente_id,data_cirurgia,valor_contrato,clientes(id,nome_completo,cpf,status_cirurgia)")
     .not("data_cirurgia", "is", null)
-    .order("data_cirurgia", { ascending: true });
-  if (error) return json({ erro: publicError(error) }, 500);
+    .order("data_cirurgia", { ascending: true }));
+  if (leitura.error) return json({ erro: publicError(leitura.error) }, 500);
+  if (leitura.truncado) return json({ erro: MENSAGEM_LEITURA_TRUNCADA }, 500);
+  const data = leitura.data;
 
   const hoje = agoraSaoPaulo().data;
   const cirurgias = (data ?? []).map((a: any) => {
@@ -322,11 +327,16 @@ async function liberacaoInteligente(url: URL, env: Env) {
   const { data: config } = await db.from("configuracoes").select("meta_orcamento_mensal").eq("id", 1).maybeSingle();
   const orcamentoMensal = Number(config?.meta_orcamento_mensal ?? 100000);
   const fim = ano + 2;
-  const [{ data: liberadas }, { data: confirmadas }] = await Promise.all([
-    db.from("datas_liberacao_financeira").select("data").eq("status", "disponivel").gte("data", `${ano}-01-01`).lte("data", `${fim}-12-31`),
-    db.from("agendamentos").select("cliente_id,valor_contrato,previsao_liberacao_financeira,clientes(nome_completo)").not("previsao_liberacao_financeira", "is", null).gte("previsao_liberacao_financeira", `${ano}-01-01`).lte("previsao_liberacao_financeira", `${fim}-12-31`),
+  // Três anos de datas e ocupações podem passar de 1.000 linhas: paginado.
+  // Erro continua virando lista vazia (como antes); teto excedido vira erro.
+  const [leituraLiberadas, leituraConfirmadas] = await Promise.all([
+    lerTodasAsLinhas<any>(() => db.from("datas_liberacao_financeira").select("data").eq("status", "disponivel").gte("data", `${ano}-01-01`).lte("data", `${fim}-12-31`)),
+    lerTodasAsLinhas<any>(() => db.from("agendamentos").select("cliente_id,valor_contrato,previsao_liberacao_financeira,clientes(nome_completo)").not("previsao_liberacao_financeira", "is", null).gte("previsao_liberacao_financeira", `${ano}-01-01`).lte("previsao_liberacao_financeira", `${fim}-12-31`)),
   ]);
-  const disponibilizadas = new Set((liberadas ?? []).map((item: any) => item.data));
+  if (leituraLiberadas.truncado || leituraConfirmadas.truncado) return json({ erro: MENSAGEM_LEITURA_TRUNCADA }, 500);
+  const liberadas = leituraLiberadas.data;
+  const confirmadas = leituraConfirmadas.data;
+  const disponibilizadas = new Set(liberadas.map((item: any) => item.data));
   const ocupadas = new Map<string, any>();
   const porMes = new Map<string, number>();
   for (const item of confirmadas ?? []) {
