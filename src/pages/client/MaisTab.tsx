@@ -28,7 +28,7 @@ const faqs = () => [
   { pergunta: "Como funciona a liberação da minha agenda?", resposta: `Ao atingir o percentual mínimo de parcelas pagas do seu plano, você pode solicitar a liberação financeira no app. Aprovado o levantamento e confirmado o custeio do saldo, você segue para os termos. Depois da assinatura dos termos e da quitação confirmada, é iniciada a liberação da agenda da cirurgia, que ocorre em até ${prazoLiberacaoDiasUteis()} dias úteis.` },
   { pergunta: "Onde vejo meus comprovantes enviados?", resposta: "Na aba Financeiro, cada parcela mostra o status do comprovante: em análise, confirmado ou rejeitado." },
   { pergunta: "Posso pagar uma parcela no cartão de crédito?", resposta: "Sim. Ao abrir o pagamento de uma parcela, a opção de cartão leva você para o checkout seguro do Mercado Pago." },
-  { pergunta: "Como funcionam os pontos do Clube de Vantagens?", resposta: "Na aba Prêmios você acompanha o saldo, as movimentações, indicações e os benefícios disponíveis no Clube de vantagens." },
+  { pergunta: "O que é o Clube de Vantagens?", resposta: "É um espaço que a Sra. Luck está preparando para celebrar as conquistas da sua jornada. Ele ainda está em desenvolvimento: por enquanto não há pontos, prêmios ou indicações para acompanhar no app. Quando estiver disponível, ele aparecerá na aba Prêmios." },
 ];
 
 function IconeMenu({ tipo }: { tipo: "documentos" | "jornada" | "atendimento" | "faq" | "configuracoes" | "seguranca" | "sair" }) {

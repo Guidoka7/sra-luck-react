@@ -1,3 +1,5 @@
+import { CLUBE_DISPONIVEL_NO_APP } from "../clube/disponibilidade";
+
 export type HomeCampaignDestination =
   | "historia"
   | "clube"
@@ -104,7 +106,8 @@ export const HOME_CAMPAIGN_SLIDES: HomeCampaignSlideConfig[] = [
     action: "clube",
     tema: "vinho",
     arte: "clube",
-    active: true,
+    // Desligado enquanto o Clube não existe no app (a aba Prêmios só avisa "Em desenvolvimento").
+    active: false,
     order: 20,
     availability: "always",
     backgroundColor: "#7A2632",
@@ -126,7 +129,8 @@ export const HOME_CAMPAIGN_SLIDES: HomeCampaignSlideConfig[] = [
     action: "clube",
     tema: "rose",
     arte: "indicacao",
-    active: true,
+    // Desligado enquanto o Clube não existe no app: não há indicação nem pontos a creditar.
+    active: false,
     order: 30,
     availability: "always",
     backgroundColor: "#C58A8C",
@@ -345,13 +349,16 @@ export function primeiroNome(nomeCompleto: string | null | undefined): string {
  */
 export function resolveHomeCampaignSlides(
   slides: HomeCampaignSlideConfig[] = HOME_CAMPAIGN_SLIDES,
-  { campaignConfigAvailable = false }: { campaignConfigAvailable?: boolean } = {},
+  { campaignConfigAvailable = false, clubeDisponivel = CLUBE_DISPONIVEL_NO_APP }: { campaignConfigAvailable?: boolean; clubeDisponivel?: boolean } = {},
 ): ResolvedHomeCampaignSlide[] {
   // Oferta comercial só aparece com configuração real de campanha persistida;
   // enquanto ela não existe, nem um `active: true` acidental promete desconto/isenção.
+  // Do mesmo modo, nenhum cartão (padrão, ligado por ajuste ou novo) leva ao Clube
+  // enquanto ele não estiver disponível no app.
   const activeSlides = slides
     .filter((slide) => slide.active)
     .filter((slide) => slide.availability !== "requires-campaign-config" || campaignConfigAvailable)
+    .filter((slide) => slide.action !== "clube" || clubeDisponivel)
     .slice()
     .sort((a, b) => a.order - b.order);
 
