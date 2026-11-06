@@ -51,6 +51,12 @@ Antes da troca de domínio, inventarie os destinos atualmente configurados:
 - Revise URLs de webhook e OAuth nos provedores RD Station, Conta Azul,
   Mercado Pago e bancos que estiverem ativos. Mude cada callback somente
   depois de testar HTTPS e autenticação no domínio novo.
+- A Conta Azul fica **desligada** no contêiner (fora da Vercel não existe
+  `VERCEL_ENV`; a trava é fail-closed). Como esta hospedagem usa o Supabase de
+  produção, só defina `CONTA_AZUL_PRODUCAO_PERMITIDA=1` (runtime) com
+  autorização do responsável e quando este ambiente for assumir a
+  sincronização. Sem a variável, as rotas da Conta Azul respondem 503 e a
+  sincronização agendada não executa.
 - Web Push e service workers pertencem à origem do navegador: valide a
   inscrição de push no domínio novo. Uma inscrição da origem antiga não se
   transfere automaticamente.

@@ -508,15 +508,18 @@ export async function lerMudancasContaAzul(env: Env, d: Deps, prazo: number) {
 // ------------------------------------------------------------------ execução completa
 
 /**
- * Trava de ambiente: num Preview da Vercel a Conta Azul só funciona com CONTA_AZUL_PREVIEW_PERMITIDO=1,
- * definido apenas no Preview ligado ao banco de TESTE. Evita que um Preview que herdou as variáveis
- * de produção fale com a Conta Azul usando dados reais.
+ * Trava de ambiente (fail-closed): a Conta Azul fica DESLIGADA em qualquer ambiente que não tenha
+ * autorização explícita. Ela cobre leitura e escrita (sincronizar baixas grava no banco ligado).
+ *
+ * - Preview da Vercel: só com CONTA_AZUL_PREVIEW_PERMITIDO=1, definido apenas no Preview ligado ao
+ *   banco de TESTE. Evita que um Preview que herdou as variáveis de produção use dados reais.
+ * - Qualquer outro ambiente — Production da Vercel, `vercel dev`, wrangler, Docker/Coolify, local,
+ *   testes, ou VERCEL_ENV ausente/desconhecido: só com CONTA_AZUL_PRODUCAO_PERMITIDA=1, independente
+ *   da hospedagem. Sem a variável, nada fala com a Conta Azul (o Coolify usa o banco de produção).
  */
 export function contaAzulBloqueadaNoAmbiente(env: Env) {
   if (env.VERCEL_ENV === "preview") return env.CONTA_AZUL_PREVIEW_PERMITIDO !== "1";
-  // Produção: DESLIGADA até autorização explícita (CONTA_AZUL_PRODUCAO_PERMITIDA=1 na Vercel).
-  if (env.VERCEL_ENV === "production") return env.CONTA_AZUL_PRODUCAO_PERMITIDA !== "1";
-  return false;
+  return env.CONTA_AZUL_PRODUCAO_PERMITIDA !== "1";
 }
 export const MENSAGEM_PREVIEW_BLOQUEADO = "Conta Azul — Produção: DESATIVADA / NÃO CONFIGURADA. Nada da Conta Azul é gravado aqui; as credenciais do App de Desenvolvimento pertencem ao ambiente de desenvolvimento.";
 

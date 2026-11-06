@@ -142,7 +142,7 @@ qualquer outra chamada antes de sair do servidor (`escrita_bloqueada`; guardrail
 | Revisão | Paga só no Sra Luck (fecha sozinha quando a Conta Azul confirmar); baixa que não corresponde com segurança (valor, soma das baixas, parcela suspensa); cancelada/renegociada/perdida/parcial/excluída na Conta Azul; baixa removida lá. |
 | Admin | Parcela vinculada: sem "Registrar pagamento" nem "Confirmar comprovante" (a API também recusa: `PAGAMENTO_CONTA_AZUL`). Ações: Pagamento controlado pela Conta Azul, Sincronizar agora, Ver vínculo, Ver detalhes, Ver comprovante. |
 | Comprovantes | Ficam no Sra Luck (a API não tem upload de anexo). Cliente envia → Financeiro analisa → baixa feita na Conta Azul → sincronização. Receber comprovante nunca marca parcela como paga. |
-| Ambientes | Production: desligada até `CONTA_AZUL_PRODUCAO_PERMITIDA=1`. Preview: só com `CONTA_AZUL_PREVIEW_PERMITIDO=1` (banco de teste). Sem a `migration_124`, o bloco da cliente some e o Financeiro segue igual. |
+| Ambientes | Trava fail-closed. Production e qualquer ambiente fora da Vercel (Docker/Coolify, wrangler, local, sem `VERCEL_ENV`): desligada até `CONTA_AZUL_PRODUCAO_PERMITIDA=1`. Preview: só com `CONTA_AZUL_PREVIEW_PERMITIDO=1` (banco de teste). Sem a `migration_124`, o bloco da cliente some e o Financeiro segue igual. |
 
 ### Para ligar
 1. Aplicar `migration_091` (depois da 090).
