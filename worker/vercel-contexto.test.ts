@@ -119,6 +119,20 @@ describe("api/index.ts entrega o trabalho pesado ao waitUntil oficial da Vercel"
     filaComPortao();
     const semSegredo = await api.fetch(new Request("https://app.teste/api/cron/integracoes/rd-webhooks", { method: "POST" }));
     expect(semSegredo.status).toBe(401);
+    // SL-10: o User-Agent do Vercel Cron não é credencial, com ou sem CRON_SECRET na hospedagem.
+    const soUserAgent = () => api.fetch(new Request("https://app.teste/api/cron/integracoes/rd-webhooks", { method: "POST", headers: { "User-Agent": "vercel-cron/1.0" } }));
+    expect((await soUserAgent()).status).toBe(401);
+    delete process.env.CRON_SECRET;
+    const aviso = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const semCronSecret = await soUserAgent();
+      expect(semCronSecret.status).toBe(503);
+      expect(((await semCronSecret.json()) as { erro: string }).erro).toContain("CRON_SECRET");
+    } finally {
+      process.env.CRON_SECRET = CRON;
+      aviso.mockRestore();
+    }
+    expect(waitUntil).not.toHaveBeenCalled();
     const resposta = await api.fetch(new Request("https://app.teste/api/cron/integracoes/rd-webhooks", { method: "POST", headers: { Authorization: `Bearer ${CRON}` } }));
     expect(resposta.status).toBe(202);
     expect(await resposta.json()).toMatchObject({ fila: { agendada: true, processamento: "segundo_plano" } });

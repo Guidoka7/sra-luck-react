@@ -332,8 +332,8 @@ describe("autorização da rotina", () => {
     expect(rotinaAutorizada(req({ authorization: "Bearer outro" }), e)).toBe(false);
     expect(rotinaAutorizada(req({ "user-agent": "vercel-cron/1.0" }), e)).toBe(false);
   });
-  it("sem CRON_SECRET aceita o Vercel Cron e o segredo interno", () => {
-    expect(rotinaAutorizada(req({ "user-agent": "vercel-cron/1.0" }), {} as Env)).toBe(true);
+  it("sem CRON_SECRET recusa o User-Agent do Vercel Cron; o segredo interno continua valendo", () => {
+    expect(rotinaAutorizada(req({ "user-agent": "vercel-cron/1.0" }), {} as Env)).toBe(false);
     expect(rotinaAutorizada(req({ "x-notificacoes-cron-secret": "abc" }), { NOTIFICACOES_CRON_SECRET: "abc" } as Env)).toBe(true);
     expect(rotinaAutorizada(req({}), {} as Env)).toBe(false);
   });

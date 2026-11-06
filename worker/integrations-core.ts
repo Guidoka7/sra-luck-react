@@ -1,4 +1,4 @@
-import { rotinaAgendadaAutorizada } from "./cron-auth";
+import { recusaRotinaAgendada } from "./cron-auth";
 import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
@@ -393,7 +393,8 @@ type BackgroundContext = { waitUntil?: (p: Promise<unknown>) => void };
 export { cronAutorizadoPeloBanco } from "./cron-auth";
 
 async function cronIntegracoes(request: Request, env: Env, ctx?: BackgroundContext) {
-  if (!(await rotinaAgendadaAutorizada(request, env))) return json({ erro: "Não autorizado." }, 401);
+  const recusa = await recusaRotinaAgendada(request, env);
+  if (recusa) return recusa;
   const resultado: Record<string, unknown> = {};
 
   try { resultado.rdWebhooks = await garantirWebhooksRd(env, "sistema:agendador"); }
@@ -445,7 +446,8 @@ async function importacaoCrmLigada(env: Env) {
 }
 
 async function cronContinuacaoCrm(request: Request, env: Env, ctx?: BackgroundContext) {
-  if (!(await rotinaAgendadaAutorizada(request, env))) return json({ erro: "Não autorizado." }, 401);
+  const recusa = await recusaRotinaAgendada(request, env);
+  if (recusa) return recusa;
   // Antes, a varredura do espelho recomeçava sozinha a cada 6 h mesmo com a importação desligada
   // (25 mil negociações + 36 mil contatos relidos e regravados): o Supabase estourou a cota (07/10/2026).
   if (!(await importacaoCrmLigada(env))) return json({ crm: { executada: false, motivo: "importacao_desligada" } });
@@ -515,7 +517,8 @@ async function cronContinuacaoCrm(request: Request, env: Env, ctx?: BackgroundCo
  * plano (servidor local), roda a mesma rodada curta na requisição: limitada pelo orçamento, nunca 300 s.
  */
 async function cronFilaWebhooksRd(request: Request, env: Env, ctx?: BackgroundContext) {
-  if (!(await rotinaAgendadaAutorizada(request, env))) return json({ erro: "Não autorizado." }, 401);
+  const recusa = await recusaRotinaAgendada(request, env);
+  if (recusa) return recusa;
   const opcoes = { orcamentoMs: ORCAMENTO_AGENDADO_MS, origem: "agendada" as const, requestId: getRequestId(request) };
   if (typeof ctx?.waitUntil === "function") {
     const agendada = agendarProcessamentoFila(env, ctx, opcoes);

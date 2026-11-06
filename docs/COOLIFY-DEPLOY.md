@@ -45,6 +45,22 @@ Ative as tarefas apenas após verificar que a Vercel não executará os mesmos
 crons, evitando envios duplicados. Verifique a primeira execução e o histórico
 de cada tarefa antes de mudar o domínio.
 
+### `CRON_SECRET` é obrigatório (desde 06/11/2026, SL-10)
+
+As rotas `/api/cron/*` e `/api/internal/notificacoes/despachar` são
+fail-closed (`worker/cron-auth.ts`). Só abrem com uma destas credenciais:
+
+- `Authorization: Bearer <CRON_SECRET>` (Vercel Cron e `run-cron.mjs mensagem-do-dia`);
+- `x-notificacoes-cron-secret: <NOTIFICACOES_CRON_SECRET>` (`run-cron.mjs notificacoes-financeiras`);
+- `Authorization: Bearer <segredo do cofre>` enviado pelo pg_cron/pg_net do
+  Supabase e confirmado pelo banco (`integracoes_cron_autorizado`, migration 117).
+
+O `User-Agent` nunca é aceito como credencial. Sem `CRON_SECRET` no ambiente
+(Vercel, Coolify ou outro), qualquer chamada que não traga uma das outras duas
+credenciais recebe **503** e o log avisa que o segredo falta. Defina
+`CRON_SECRET` com 32 caracteres ou mais em todo ambiente **antes** do deploy e
+mantenha o mesmo valor em `sra_luck_cron_secret` no Vault do Supabase.
+
 ## Endereços e integrações
 
 Antes da troca de domínio, inventarie os destinos atualmente configurados:

@@ -7,8 +7,7 @@ import { enviarPushParaClienteTodosCanais } from "./push-multicanal";
 import { statusCanaisPush } from "./push-settings";
 import { adicionarDiasCivil, hojeSaoPaulo, intervaloDiaOperacionalUtc } from "../src/lib/dataCivil";
 import { DEV_CONSOLE_SYNTHETIC_COLABORADOR_ID } from "./dev-console-auth";
-import { rotinaAutorizada } from "./frase-do-dia";
-import { rotinaAgendadaAutorizada } from "./cron-auth";
+import { recusaRotinaAgendada, segredosIguais } from "./cron-auth";
 import { DIA_RECORRENTE, TEMPLATES_PADRAO, VARIAVEIS_TEMPLATE } from "./notificacao-templates-padrao";
 import { EVENTOS_PADRAO, NOMES_CATEGORIA } from "./notificacao-eventos-padrao";
 import { despacharPushPendentes } from "./notificacoes-despacho";
@@ -39,19 +38,10 @@ function sameOrigin(request: Request) {
   try { return origin === new URL(request.url).origin; } catch { return false; }
 }
 
-function safeEqual(a: string, b: string) {
-  const aa = new TextEncoder().encode(a);
-  const bb = new TextEncoder().encode(b);
-  if (aa.length !== bb.length) return false;
-  let diff = 0;
-  for (let i = 0; i < aa.length; i++) diff |= aa[i] ^ bb[i];
-  return diff === 0;
-}
-
 function cronAuthorized(request: Request, env: Env) {
   const configured = env.NOTIFICACOES_CRON_SECRET?.trim();
   const provided = request.headers.get("x-notificacoes-cron-secret")?.trim();
-  return Boolean(configured && provided && safeEqual(configured, provided));
+  return Boolean(configured && provided && segredosIguais(configured, provided));
 }
 
 async function adminId(request: Request, env: Env) {
@@ -466,10 +456,12 @@ export async function adminNotificacoes(request: Request, env: Env): Promise<Res
     catch (error) { console.error("Falha na automação de notificações:", error); return json({ erro: "Falha ao executar automação." }, 500); }
   }
 
-  // Entrega do Web Push dos avisos gravados pelo banco (notificar_cliente, migration_093).
+  // Entrega do Web Push dos avisos gravados pelo banco (notificar_cliente, migration_093). O banco chama
+  // com o Bearer do cofre (sra_luck_cron_secret): o mesmo portão das rotinas agendadas (cron-auth.ts).
   if (path === "/api/internal/notificacoes/despachar") {
     if (request.method !== "POST" && request.method !== "GET") return json({ erro: "Método não suportado." }, 405);
-    if (!rotinaAutorizada(request, env)) return json({ erro: "Rotina não autorizada." }, 401);
+    const recusa = await recusaRotinaAgendada(request, env);
+    if (recusa) return recusa;
     const body = request.method === "POST" ? await parse(request) : {};
     const notificacaoId = typeof body.notificacaoId === "string" && /^[0-9a-f-]{36}$/i.test(body.notificacaoId) ? body.notificacaoId : undefined;
     return json(await despacharPushPendentes(env, { notificacaoId, limite: notificacaoId ? 1 : 50 }));
@@ -482,7 +474,8 @@ export async function adminNotificacoes(request: Request, env: Env): Promise<Res
   // a rotina não fazia nada e nenhum lembrete automático saiu desde 24/09/2026.
   if (path === "/api/cron/notificacoes-financeiras") {
     if (request.method !== "GET" && request.method !== "POST") return json({ erro: "Método não suportado." }, 405);
-    if (!(await rotinaAgendadaAutorizada(request, env))) return json({ erro: "Rotina não autorizada." }, 401);
+    const recusa = await recusaRotinaAgendada(request, env);
+    if (recusa) return recusa;
     try {
       const db = createServiceSupabaseClient(env);
       const central = (await carregarConfigCentral(db)).ativa
