@@ -217,7 +217,9 @@ async function fetchRecebimentos(db: Db) {
 }
 
 async function fetchAgendamentos(db: Db) {
-  return lerTabela(db, "agendamentos", "id,cliente_id,status,termos_assinados_em,data_cirurgia,previsao_liberacao_financeira,agenda_cirurgica_liberada_em,prazo_cirurgico_dias_extras,created_at,clientes(nome_completo,cpf,status_cirurgia,consultora,custeio_confirmado_em)");
+  // Ajuste do prazo cirúrgico em dias úteis: coluna real da migration_064
+  // (`prazo_cirurgico_dias_extras` nunca existiu e derrubava a8/p9/a9 com 42703).
+  return lerTabela(db, "agendamentos", "id,cliente_id,status,termos_assinados_em,data_cirurgia,previsao_liberacao_financeira,agenda_cirurgica_liberada_em,agenda_cirurgica_prazo_ajuste_dias,created_at,clientes(nome_completo,cpf,status_cirurgia,consultora,custeio_confirmado_em)");
 }
 
 // Janela dos 2.000 registros mais recentes (regra existente). Antes o
@@ -289,7 +291,7 @@ function agrupar<T>(rows: T[], chave: (row: T) => string) {
   return mapa;
 }
 
-async function executarRelatorio(id: string, db: Db, filtros: Filtros): Promise<ResultadoRelatorio> {
+export async function executarRelatorio(id: string, db: Db, filtros: Filtros): Promise<ResultadoRelatorio> {
   switch (id) {
     case "c1": {
       const rows = (await fetchClientes(db)).filter((c) => dentroPeriodo(c.created_at, filtros) && combinaBusca([c.nome_completo, c.cpf], filtros));
@@ -439,7 +441,7 @@ async function executarRelatorio(id: string, db: Db, filtros: Filtros): Promise<
         .filter((a) => a.termos_assinados_em && rel<any>(a.clientes)?.custeio_confirmado_em)
         .map((a) => {
           const c = rel<any>(a.clientes);
-          const prazo = calcularPrazoCirurgicoComAjuste(a.termos_assinados_em, c?.custeio_confirmado_em ?? null, (a as any).prazo_cirurgico_dias_extras ?? 0);
+          const prazo = calcularPrazoCirurgicoComAjuste(a.termos_assinados_em, c?.custeio_confirmado_em ?? null, a.agenda_cirurgica_prazo_ajuste_dias ?? 0);
           const diasRestantes = prazo ? Math.max(0, Math.round((new Date(`${prazo}T00:00:00Z`).getTime() - new Date(`${hoje}T00:00:00Z`).getTime()) / 86400000)) : null;
           return { a, c, prazo, diasRestantes };
         })

@@ -129,7 +129,8 @@ export function calcularLiberacaoCirurgica(
 
 /**
  * Aplica a extensão manual (em dias úteis, acumulada) por cima do prazo
- * padrão. `diasExtras` vem de `agendamentos.prazo_cirurgico_dias_extras`.
+ * padrão. `diasExtras` vem de `agendamentos.agenda_cirurgica_prazo_ajuste_dias`
+ * (migration_064).
  */
 export function calcularPrazoCirurgicoComAjuste(
   termosAssinadosEm: string | null | undefined,

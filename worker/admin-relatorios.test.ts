@@ -1,6 +1,29 @@
-import { describe, expect, it } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import * as XLSX from "xlsx";
-import { REPORT_CATALOG, moeda, dataBr, dentroPeriodo, combinaBusca, gerarPdfBuffer, gerarXlsxBuffer } from "./admin-relatorios";
+import { REPORT_CATALOG, moeda, dataBr, dentroPeriodo, combinaBusca, executarRelatorio, gerarPdfBuffer, gerarXlsxBuffer } from "./admin-relatorios";
+import { calcularPrazoCirurgicoComAjuste } from "./surgery-release";
+
+/** Banco falso mínimo: registra o select de cada tabela e devolve as linhas dentro do range pedido. */
+function bancoFalso(tabelas: Record<string, Record<string, unknown>[]>) {
+  const selects: Record<string, string> = {};
+  const from = (tabela: string) => {
+    let de = 0;
+    let ate = Number.POSITIVE_INFINITY;
+    const q: any = {
+      select: (colunas: string) => { selects[tabela] = colunas; return q; },
+      order: () => q,
+      range: (a: number, b: number) => { de = a; ate = b; return q; },
+      then: (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
+        Promise.resolve({ data: (tabelas[tabela] ?? []).slice(de, ate + 1), error: null }).then(resolve, reject),
+    };
+    return q;
+  };
+  return { db: { from } as any, selects };
+}
+
+/** Colunas de primeiro nível de um select do PostgREST (ignora relações embutidas). */
+const colunasDoSelect = (select: string) => select.replace(/\w+\([^)]*\)/g, "").split(",").map((c) => c.trim()).filter(Boolean);
 
 describe("catálogo de relatórios (Fase 10)", () => {
   it("cobre os 7 módulos do ZIP com ids únicos", () => {
@@ -58,5 +81,48 @@ describe("geração real de arquivo (Fase 10 — PDF e XLSX de verdade, não fic
     expect(linhas[0]).toEqual(["Cliente", "Valor"]);
     expect(linhas[1]).toEqual(["Maria Eduarda", "520.83"]);
     expect(linhas.length).toBe(3);
+  });
+});
+
+describe("relatórios do prazo cirúrgico (SL-16)", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  const termos = "2026-11-05T13:00:00.000Z";
+  const custeio = "2026-11-06T12:00:00.000Z";
+  const agendamento = (ajuste: number) => ({
+    id: `ag-${ajuste}`, cliente_id: `cliente-${ajuste}`, status: "confirmado", termos_assinados_em: termos,
+    data_cirurgia: "2026-12-01", agenda_cirurgica_prazo_ajuste_dias: ajuste,
+    clientes: { nome_completo: `Cliente ${ajuste}`, cpf: "000.000.000-00", custeio_confirmado_em: custeio },
+  });
+
+  it("lê o ajuste de dias úteis da coluna real agenda_cirurgica_prazo_ajuste_dias", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-06T15:00:00.000Z"));
+    const { db, selects } = bancoFalso({ agendamentos: [agendamento(0), agendamento(2)] });
+
+    const resultado = await executarRelatorio("a8", db, {});
+
+    expect(colunasDoSelect(selects.agendamentos)).toContain("agenda_cirurgica_prazo_ajuste_dias");
+    expect(selects.agendamentos).not.toContain("prazo_cirurgico_dias_extras");
+    const prazoPorCliente = Object.fromEntries(resultado.linhas.map((linha) => [linha[0], linha[3]]));
+    const semAjuste = calcularPrazoCirurgicoComAjuste(termos, custeio, 0)!;
+    const comAjuste = calcularPrazoCirurgicoComAjuste(termos, custeio, 2)!;
+    expect(comAjuste > semAjuste).toBe(true);
+    expect(prazoPorCliente).toEqual({ "Cliente 0": dataBr(semAjuste), "Cliente 2": dataBr(comAjuste) });
+  });
+
+  it("a9 lista as cirurgias agendadas", async () => {
+    const { db } = bancoFalso({ agendamentos: [agendamento(0), { ...agendamento(1), data_cirurgia: null }] });
+    const resultado = await executarRelatorio("a9", db, {});
+    expect(resultado.linhas).toEqual([["Cliente 0", "000.000.000-00", "01/12/2026"]]);
+  });
+
+  it("toda coluna de agendamentos lida pelos relatórios existe em alguma migration", async () => {
+    const { db, selects } = bancoFalso({});
+    await executarRelatorio("a9", db, {});
+    const pasta = new URL("../supabase/", import.meta.url);
+    const sql = readdirSync(pasta).filter((nome) => nome.endsWith(".sql")).map((nome) => readFileSync(new URL(nome, pasta), "utf8")).join("\n");
+    const ausentes = colunasDoSelect(selects.agendamentos).filter((coluna) => !new RegExp(`\\b${coluna}\\b`).test(sql));
+    expect(ausentes).toEqual([]);
   });
 });
