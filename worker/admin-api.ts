@@ -10,6 +10,7 @@ import { dataNascimentoValida, getAppAccessRequirements } from "./app-access";
 import { hojeSaoPaulo } from "../src/lib/dataCivil";
 import { validarGeografiaDoPerfil } from "./cliente-geografia";
 import { colunaRegiaoAusente, semColunaRegiao } from "./regiao-compat";
+import { alteracoesConfiguracao, CODIGO_CONFIRMACAO_PIX, detalhesAuditoriaConfiguracao, resumoAlteracaoPix } from "./configuracoes-auditoria";
 
 type Json = Record<string, any>;
 
@@ -47,6 +48,12 @@ async function exigirPermissao(request: Request, env: Env, permissao: string, me
   } catch {
     return json({ erro: "Não foi possível validar sua permissão agora." }, 503);
   }
+}
+
+/** Ator gravado em logs_alteracoes, no padrão do Financeiro (admin:<adminId>; o Dev Console vira admin:dev-console:<ator>). */
+async function atorAdmin(request: Request, env: Env): Promise<string> {
+  const sessao = env.CLIENTE_SESSION_SECRET ? await verificarTokenAdmin(getCookie(request, "admin_session"), env.CLIENTE_SESSION_SECRET) : null;
+  return sessao ? `admin:${sessao.adminId}` : "admin";
 }
 
 async function checarRegiao(db:ReturnType<typeof createServiceSupabaseClient>,patch:Record<string,any>,novo:boolean):Promise<Response|null>{
@@ -324,9 +331,25 @@ export async function adminApi(request: Request, env: Env): Promise<Response | n
       if(b.temaCorPrimaria!==undefined){const v=hex(b.temaCorPrimaria);if(!v)return json({erro:"Cor principal inválida."},400);patch.tema_cor_primaria=v;}
       if(b.temaCorSecundaria!==undefined){const v=hex(b.temaCorSecundaria);if(!v)return json({erro:"Cor secundária inválida."},400);patch.tema_cor_secundaria=v;}
       if(b.temaCorDestaque!==undefined){const v=hex(b.temaCorDestaque);if(!v)return json({erro:"Cor de destaque inválida."},400);patch.tema_cor_destaque=v;}
+      // SL-06: toda alteração fica em logs_alteracoes (antes/depois) e a troca da
+      // chave PIX ou do QR Code, que as clientes usam para pagar, exige confirmação.
+      const {data:atual,error:erroAtual}=await supabase.from("configuracoes").select("*").eq("id",1).maybeSingle();
+      if(erroAtual)return json({erro:publicError(erroAtual)},500);
+      const alteracoes=alteracoesConfiguracao(atual,patch);
+      if(!alteracoes.length)return json({configuracoes:atual??{}});
+      const pix=resumoAlteracaoPix(alteracoes);
+      if(pix&&b.confirmarAlteracaoPix!==true)return json({erro:"A chave PIX e o QR Code são exibidos às clientes para pagamento. Confirme a alteração para salvar.",codigo:CODIGO_CONFIRMACAO_PIX,pix},409);
+      const usuario=await atorAdmin(request,env);
+      const detalhes=await detalhesAuditoriaConfiguracao(alteracoes);
+      // Auditoria antes da gravação: sem registro, nada é alterado.
+      const {data:log,error:erroLog}=await supabase.from("logs_alteracoes").insert({usuario,acao:pix?"alterou_pix_configuracoes":"alterou_configuracoes",entidade:"configuracoes",entidade_id:"1",detalhes:{...detalhes,confirmacao_explicita:Boolean(pix)}}).select("id").single();
+      if(erroLog||!log)return json({erro:"Não foi possível registrar a auditoria da alteração. Nada foi salvo."},503);
       patch.updated_at=new Date().toISOString();
       const r=await supabase.from("configuracoes").update(patch).eq("id",1).select("*").maybeSingle();
-      if(r.error)return json({erro:publicError(r.error)},400);
+      if(r.error){
+        await supabase.from("logs_alteracoes").insert({usuario,acao:"falhou_alterar_configuracoes",entidade:"configuracoes",entidade_id:"1",detalhes:{log_id:log.id,campos:detalhes.campos}});
+        return json({erro:publicError(r.error)},400);
+      }
       return json({configuracoes:r.data});
     }
   }
