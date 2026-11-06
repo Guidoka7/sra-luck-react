@@ -16,6 +16,8 @@ const UNICOS: Record<string, string[][]> = {
   novas_vendas: [["rd_station_id"]],
   integracoes_config: [["provedor", "funcao"]],
   integracao_cursores: [["provedor", "nome"]],
+  // Índice parcial da migration_093: só vale quando chave_dedupe (e evento) estão preenchidos.
+  notificacoes_cliente: [["cliente_id", "evento", "chave_dedupe"]],
 };
 
 const PADROES: Record<string, () => Linha> = {

@@ -16,7 +16,19 @@ import {
   listarLotes, prepararLote, reprocessarFalhas, rotinaFinanceira, SEGMENTOS, validarAlteracaoConfig, type Contexto,
 } from "./notificacoes-lotes";
 
-const DEFAULT_CONFIG = { atraso_habilitado: true, parcela_habilitada: true, frequencia_atraso_horas: 24, max_tentativas: 3, atraso_recorrente_intervalo_dias: 1 };
+/**
+ * "Enviar agora" (envio imediato, forcar=true) pula o intervalo da régua, mas nunca repete a cobrança:
+ * a cliente cujas parcelas em atraso já foram todas cobradas nas últimas envio_imediato_cooldown_horas
+ * (notificacoes_config; padrão 12 h, de 1 a 168) fica de fora. SL-11, auditoria de 06/11/2026.
+ */
+export const COOLDOWN_ENVIO_IMEDIATO_PADRAO_HORAS = 12;
+/** Um envio em massa por vez: outro "Enviar agora" só depois deste intervalo (trava com expiração no banco). */
+export const INTERVALO_MINIMO_ENVIO_MASSA_MIN = 10;
+const TRAVA_ENVIO_MASSA = "notificacoes_envio_imediato";
+/** Até quantas parcelas a chave de deduplicação lista por extenso (acima disso, guarda só o hash). */
+const LIMITE_PARCELAS_NA_CHAVE = 40;
+
+const DEFAULT_CONFIG = { atraso_habilitado: true, parcela_habilitada: true, frequencia_atraso_horas: 24, max_tentativas: 3, atraso_recorrente_intervalo_dias: 1, envio_imediato_cooldown_horas: COOLDOWN_ENVIO_IMEDIATO_PADRAO_HORAS };
 
 type Db = ReturnType<typeof createServiceSupabaseClient>;
 type AcaoAutomacao = "verificar_atrasos" | "verificar_momentos_especiais" | "enviar_agora_todas" | "central_rotina";
@@ -186,6 +198,95 @@ function novoResumoPush(): WebPushResultado {
   return { configurado: false, assinaturas: 0, enviadas: 0, falhas: 0, removidas: 0, erros: [] };
 }
 
+/** Horas entre 1 e 168; valor ausente ou inválido vira o padrão. */
+export function limitarHoras(valor: unknown, padrao: number) {
+  if (valor === undefined || valor === null || valor === "") return padrao;
+  const horas = Math.round(Number(valor));
+  return Number.isFinite(horas) ? Math.min(168, Math.max(1, horas)) : padrao;
+}
+
+/** Só as chaves da automação direta (o resto de notificacoes_config é da Central de lotes). */
+function configAutomacao(config: Record<string, unknown>) {
+  return Object.fromEntries(Object.keys(DEFAULT_CONFIG).map((chave) => [chave, config[chave] ?? null]));
+}
+
+async function sha256Hex(texto: string) {
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto)));
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Chave determinística do aviso de cobrança, gravada em notificacoes_cliente.chave_dedupe com
+ * evento = tipo. O índice único da migration_093 (cliente + evento + chave) faz o banco recusar o
+ * segundo aviso igual quando duas rodadas correm juntas (pg_cron, clique, retentativa).
+ * Formato: cobranca:<tipo>:<janela>:<ids das parcelas em ordem> (hash acima de 40 parcelas).
+ */
+export async function chaveDedupeCobranca(tipo: string, janela: string, boletoIds: string[]) {
+  const ids = [...new Set(boletoIds.map(String))].sort();
+  const lista = ids.length <= LIMITE_PARCELAS_NA_CHAVE ? ids.join(",") : `sha256:${await sha256Hex(ids.join(","))}`;
+  return `cobranca:${tipo}:${janela}:${lista}`;
+}
+
+/** Parcelas cobertas por um aviso, lidas da chave; null = não se sabe (aviso antigo, de lote ou resumido em hash). */
+export function parcelasDaChave(chave: string | null | undefined): string[] | null {
+  const m = /^cobranca:[a-z_]+:[^:]+:(.+)$/.exec(chave ?? "");
+  if (!m || m[1].startsWith("sha256:")) return null;
+  return m[1].split(",").filter(Boolean);
+}
+
+/**
+ * Envio imediato: a cliente fica de fora quando todas as parcelas de agora já foram cobradas no
+ * intervalo. Aviso sem lista de parcelas conta como cobrança de todas (na dúvida, não repete).
+ */
+export function jaCobradaNoIntervalo(boletoIds: string[], recentes: (string[] | null)[]) {
+  if (!recentes.length) return false;
+  if (recentes.some((r) => r === null)) return true;
+  const cobertas = new Set(recentes.flat());
+  return boletoIds.every((id) => cobertas.has(String(id)));
+}
+
+/** Parcelas cobradas por avisos do tipo desde a data (uma lista por aviso; null quando não se sabe). */
+async function parcelasCobradasDesde(db: Db, clienteId: string, tipo: string, desde: string): Promise<(string[] | null)[]> {
+  const { data: logs, error } = await db.from("notificacao_logs").select("notificacao_id")
+    .eq("cliente_id", clienteId).eq("tipo", tipo).gte("created_at", desde).limit(50);
+  if (error) throw new Error(error.message);
+  if (!logs?.length) return [];
+  const ids = [...new Set(logs.map((l: any) => l.notificacao_id).filter(Boolean).map(String))];
+  const chaves = new Map<string, string | null>();
+  if (ids.length) {
+    const { data: avisos, error: avisosError } = await db.from("notificacoes_cliente").select("id,chave_dedupe").in("id", ids);
+    // Sem a coluna (migration_093 ausente), a cobertura fica desconhecida: na dúvida, não repete.
+    if (!avisosError) for (const aviso of avisos ?? []) chaves.set(String((aviso as any).id), (aviso as any).chave_dedupe ?? null);
+  }
+  return logs.map((l: any) => parcelasDaChave(chaves.get(String(l.notificacao_id)) ?? null));
+}
+
+/** O banco recusou o aviso pela chave de deduplicação: outra rodada já registrou o mesmo aviso. */
+export class AvisoJaRegistrado extends Error {
+  constructor() { super("aviso_ja_registrado"); this.name = "AvisoJaRegistrado"; }
+}
+
+function colunaAusente(error: { code?: string } | null) {
+  return error?.code === "PGRST204" || error?.code === "42703";
+}
+
+/**
+ * Trava do envio em massa (integracao_tentar_trava, migration_091): atômica no banco e com
+ * expiração. Quem não consegue a trava recebe 409 com há quantos minutos foi o último envio.
+ */
+async function reservarEnvioEmMassa(db: Db): Promise<{ ok: true } | { ok: false; status: 409 | 503; erro: string; minutosDesdeUltimo: number | null }> {
+  const segundos = INTERVALO_MINIMO_ENVIO_MASSA_MIN * 60;
+  const { data, error } = await db.rpc("integracao_tentar_trava", { p_nome: TRAVA_ENVIO_MASSA, p_segundos: segundos });
+  if (error) return { ok: false, status: 503, erro: "Não foi possível reservar o envio em massa agora. Nada foi enviado; tente de novo em instantes.", minutosDesdeUltimo: null };
+  if (data === true) return { ok: true };
+  const { data: trava } = await db.from("integracao_travas").select("ate").eq("nome", TRAVA_ENVIO_MASSA).maybeSingle();
+  const ate = Date.parse(String((trava as any)?.ate ?? ""));
+  const minutos = Number.isFinite(ate) ? Math.max(0, Math.floor((Date.now() - (ate - segundos * 1000)) / 60_000)) : null;
+  const ha = minutos == null ? `menos de ${INTERVALO_MINIMO_ENVIO_MASSA_MIN} min` : minutos < 1 ? "menos de 1 min" : `${minutos} min`;
+  const espera = minutos == null ? "" : ` Aguarde ${Math.max(1, INTERVALO_MINIMO_ENVIO_MASSA_MIN - minutos)} min para enviar de novo.`;
+  return { ok: false, status: 409, erro: `Envio em massa já executado há ${ha}.${espera}`, minutosDesdeUltimo: minutos };
+}
+
 async function carregarConfig(db: Db) {
   const { data } = await db.from("notificacoes_config").select("chave,valor,tipo");
   const config: Record<string, any> = { ...DEFAULT_CONFIG };
@@ -208,8 +309,10 @@ export async function registrarNotificacao(env: Env, db: Db, input: {
   url?: string;
   tag?: string;
   action?: string | null;
+  /** Chave de deduplicação (chaveDedupeCobranca): o banco recusa o segundo aviso igual. */
+  chaveDedupe?: string;
 }) {
-  const { data: notificacao, error } = await db.from("notificacoes_cliente").insert({
+  const linha = {
     cliente_id: input.clienteId,
     tipo: input.tipo,
     titulo: input.titulo,
@@ -217,7 +320,13 @@ export async function registrarNotificacao(env: Env, db: Db, input: {
     emoji: input.emoji ?? "🔔",
     destino: input.destino ?? "agenda",
     referencia_id: input.referenciaId ?? null,
-  }).select("id,cliente_id,tipo,titulo,mensagem,emoji,destino,referencia_id,created_at").single();
+  };
+  const inserir = (dados: Record<string, unknown>) => db.from("notificacoes_cliente").insert(dados)
+    .select("id,cliente_id,tipo,titulo,mensagem,emoji,destino,referencia_id,created_at").single();
+  let { data: notificacao, error } = await inserir(input.chaveDedupe ? { ...linha, evento: input.tipo, chave_dedupe: input.chaveDedupe } : linha);
+  if (input.chaveDedupe && error?.code === "23505") throw new AvisoJaRegistrado();
+  // Ambiente sem a migration_093 (sem evento/chave_dedupe): grava sem a chave; o intervalo continua valendo.
+  if (input.chaveDedupe && colunaAusente(error)) ({ data: notificacao, error } = await inserir(linha));
   if (error || !notificacao) throw new Error(error?.message || "Falha ao registrar notificação.");
 
   const { error: logError } = await db.from("notificacao_logs").insert({
@@ -285,7 +394,9 @@ export async function registrarNotificacao(env: Env, db: Db, input: {
 
 async function executarVencimentos(env: Env, db: Db) {
   // Chave "Enviar notificações de parcela a vencer" desligada: nada é enviado.
-  if (!(await carregarConfig(db)).parcela_habilitada) return { executado: true, habilitado: false, enviadas: 0 };
+  if (!(await carregarConfig(db)).parcela_habilitada) {
+    return { executado: true, habilitado: false, enviadas: 0, mensagem: "Os lembretes de parcela a vencer estão desligados; nenhum aviso foi enviado." };
+  }
   const hoje = hojeSaoPaulo();
   const limite = adicionarDiasCivil(hoje, 2);
   const { inicio: inicioHoje, fimExclusivo: fimHoje } = intervaloDiaOperacionalUtc(hoje);
@@ -332,6 +443,7 @@ async function executarVencimentos(env: Env, db: Db) {
     try {
       const unica = grupo.boletos.length === 1;
       const resultado = await registrarNotificacao(env, db, {
+        chaveDedupe: await chaveDedupeCobranca("parcela_vencer", hoje, grupo.boletos.map((b) => String(b.id))),
         clienteId: grupo.clienteId,
         tipo: "parcela_vencer",
         titulo,
@@ -348,8 +460,11 @@ async function executarVencimentos(env: Env, db: Db) {
       parcelasIncluidas += grupo.boletos.length;
       porDiasParaVencer[String(diasParaVencer)] = (porDiasParaVencer[String(diasParaVencer)] ?? 0) + 1;
     } catch (error) {
-      falhas++;
-      console.error("Falha ao registrar lembrete de vencimento:", error);
+      if (error instanceof AvisoJaRegistrado) ignoradas++;
+      else {
+        falhas++;
+        console.error("Falha ao registrar lembrete de vencimento:", error);
+      }
     }
   }
   return { executado: true, enviadas, clientesNotificadas: enviadas, parcelasIncluidas, ignoradas, unificadasNoAtraso, falhas, porDiasParaVencer, push, data: hoje };
@@ -358,13 +473,16 @@ async function executarVencimentos(env: Env, db: Db) {
 async function executarAtrasos(env: Env, db: Db, forcar = false) {
   const config = await carregarConfig(db);
   if (!config.atraso_habilitado && !forcar) {
-    return { executado: true, habilitado: false, enviadas: 0, clientesNotificadas: 0, parcelasIncluidas: 0, ignoradas: 0, falhas: 0, porDiasAtraso: {}, push: novoResumoPush() };
+    return { executado: true, habilitado: false, enviadas: 0, clientesNotificadas: 0, parcelasIncluidas: 0, ignoradas: 0, falhas: 0, porDiasAtraso: {}, push: novoResumoPush(), mensagem: "O atraso automático está desligado; nenhum aviso foi enviado." };
   }
 
   const frequenciaHoras = Math.max(1, Number(config.frequencia_atraso_horas || 24));
-  const cutoff = new Date(Date.now() - frequenciaHoras * 60 * 60 * 1000).toISOString();
   const intervaloRecorrenteDias = Math.min(30, Math.max(1, Math.round(Number(config.atraso_recorrente_intervalo_dias) || 1)));
+  const cooldownHoras = limitarHoras(config.envio_imediato_cooldown_horas, COOLDOWN_ENVIO_IMEDIATO_PADRAO_HORAS);
   const hoje = hojeSaoPaulo();
+  // Janela da chave de deduplicação: a hora UTC do início da rodada. Avisos legítimos ficam ao menos
+  // 1 h distantes (intervalo mínimo), então só rodadas simultâneas caem na mesma chave.
+  const horaDaRodada = new Date().toISOString().slice(0, 13);
   const [{ data: templates, error: templatesError }, { data: boletos, error: boletosError }] = await Promise.all([
     db.from("notificacao_templates")
       .select("id,dias_referencia,titulo,corpo,titulo_multiplas,corpo_multiplas,emoji,updated_at")
@@ -388,11 +506,15 @@ async function executarAtrasos(env: Env, db: Db, forcar = false) {
     const template = escolherTemplateAtraso((templates ?? []) as any[], diasAtraso);
     if (!template) continue;
 
-    if (!forcar) {
-      // 31+ dias: o texto é único e o intervalo entre avisos é configurável.
-      const corte = diasAtraso >= DIA_RECORRENTE
-        ? new Date(Date.now() - Math.max(frequenciaHoras, intervaloRecorrenteDias * 24 - 1) * 60 * 60 * 1000).toISOString()
-        : cutoff;
+    // 31+ dias: o texto é único e o intervalo entre avisos é configurável.
+    const janelaHoras = diasAtraso >= DIA_RECORRENTE ? Math.max(frequenciaHoras, intervaloRecorrenteDias * 24 - 1) : frequenciaHoras;
+    const boletoIds = grupo.boletos.map((b) => String(b.id));
+    if (forcar) {
+      // Envio imediato: pula o intervalo da régua, nunca o cooldown (e nunca fica mais rígido que a régua).
+      const desde = new Date(Date.now() - Math.min(janelaHoras, cooldownHoras) * 60 * 60 * 1000).toISOString();
+      if (jaCobradaNoIntervalo(boletoIds, await parcelasCobradasDesde(db, grupo.clienteId, "parcela_atrasada", desde))) { ignoradas++; continue; }
+    } else {
+      const corte = new Date(Date.now() - janelaHoras * 60 * 60 * 1000).toISOString();
       const { data: recent, error: recentError } = await db.from("notificacao_logs").select("id")
         .eq("cliente_id", grupo.clienteId).eq("tipo", "parcela_atrasada")
         .gte("created_at", corte).limit(1);
@@ -404,6 +526,7 @@ async function executarAtrasos(env: Env, db: Db, forcar = false) {
     try {
       const unica = grupo.boletos.length === 1;
       const resultado = await registrarNotificacao(env, db, {
+        chaveDedupe: await chaveDedupeCobranca("parcela_atrasada", horaDaRodada, boletoIds),
         clienteId: grupo.clienteId,
         tipo: "parcela_atrasada",
         titulo,
@@ -420,12 +543,15 @@ async function executarAtrasos(env: Env, db: Db, forcar = false) {
       parcelasIncluidas += grupo.boletos.length;
       porDiasAtraso[String(diasAtraso)] = (porDiasAtraso[String(diasAtraso)] ?? 0) + 1;
     } catch (error) {
-      falhas++;
-      console.error("Falha ao registrar notificação de atraso:", error);
+      if (error instanceof AvisoJaRegistrado) ignoradas++;
+      else {
+        falhas++;
+        console.error("Falha ao registrar notificação de atraso:", error);
+      }
     }
   }
 
-  return { executado: true, habilitado: true, enviadas, clientesNotificadas: enviadas, parcelasIncluidas, ignoradas, falhas, frequencia_horas: frequenciaHoras, forcaram_envio: forcar, porDiasAtraso, push };
+  return { executado: true, habilitado: true, enviadas, clientesNotificadas: enviadas, parcelasIncluidas, ignoradas, falhas, frequencia_horas: frequenciaHoras, forcaram_envio: forcar, ...(forcar ? { cooldown_horas: cooldownHoras } : {}), porDiasAtraso, push };
 }
 
 function contextoCentral(env: Env, db: Db, ator: string): Contexto {
@@ -440,7 +566,52 @@ export async function executarAutomacaoNotificacoes(env: Env, acao: AcaoAutomaca
     return { executado: false, ignorado: "central_de_lotes_ativa", mensagem: "A Central de Notificações (lotes com aprovação) está ligada; a rotina automática direta não envia." };
   }
   if (acao === "verificar_momentos_especiais") return executarVencimentos(env, db);
-  return executarAtrasos(env, db, acao === "enviar_agora_todas");
+  if (acao !== "enviar_agora_todas") return executarAtrasos(env, db);
+  // Envio em massa forçado: um por vez, no máximo a cada INTERVALO_MINIMO_ENVIO_MASSA_MIN.
+  const reserva = await reservarEnvioEmMassa(db);
+  if (!reserva.ok) {
+    return { executado: false, bloqueado: reserva.status === 409 ? "envio_em_massa_recente" : "trava_indisponivel", status: reserva.status, erro: reserva.erro, minutosDesdeUltimo: reserva.minutosDesdeUltimo };
+  }
+  try {
+    return await executarAtrasos(env, db, true);
+  } catch (error) {
+    // A rodada não terminou: libera a trava para uma nova tentativa (o cooldown por cliente segue valendo).
+    await db.rpc("integracao_liberar_trava", { p_nome: TRAVA_ENVIO_MASSA }).then(() => undefined, () => undefined);
+    throw error;
+  }
+}
+
+type ResultadoAutomacao = Record<string, any>;
+
+/** Resposta HTTP da automação: envio em massa recusado pela trava vira 409/503 com o motivo real. */
+function respostaAutomacao(resultado: ResultadoAutomacao) {
+  if (resultado.bloqueado) return json({ erro: resultado.erro, codigo: resultado.bloqueado, minutosDesdeUltimo: resultado.minutosDesdeUltimo ?? null }, Number(resultado.status) || 409);
+  return json(resultado);
+}
+
+/** Auditoria de cada execução da automação (logs_alteracoes): quem, se forçou, quantos e por quê. */
+async function auditarExecucaoAutomacao(db: Db, usuario: string, acao: AcaoAutomacao, r: ResultadoAutomacao) {
+  try {
+    const { error } = await db.from("logs_alteracoes").insert({
+      usuario,
+      acao: "executou_automacao_notificacoes",
+      entidade: "notificacoes_cliente",
+      detalhes: {
+        acao,
+        forcar: acao === "enviar_agora_todas",
+        executado: r.executado !== false,
+        enviadas: Number(r.enviadas ?? 0),
+        ignoradas: Number(r.ignoradas ?? 0),
+        falhas: Number(r.falhas ?? 0),
+        parcelas_incluidas: Number(r.parcelasIncluidas ?? 0),
+        cooldown_horas: r.cooldown_horas ?? null,
+        motivo: r.bloqueado ?? r.ignorado ?? (r.habilitado === false ? "automacao_desligada" : r.motivo ?? null),
+      },
+    });
+    if (error) console.error("Falha ao registrar auditoria da automação de notificações:", error.message);
+  } catch (error) {
+    console.error("Falha ao registrar auditoria da automação de notificações:", error);
+  }
 }
 
 export async function adminNotificacoes(request: Request, env: Env): Promise<Response | null> {
@@ -452,7 +623,12 @@ export async function adminNotificacoes(request: Request, env: Env): Promise<Res
     const body = await parse(request);
     const acao = String(body.acao || "") as AcaoAutomacao;
     if (!["verificar_atrasos", "verificar_momentos_especiais", "enviar_agora_todas", "central_rotina"].includes(acao)) return json({ erro: "Ação inválida." }, 400);
-    try { return json(await executarAutomacaoNotificacoes(env, acao)); }
+    try {
+      const resultado = await executarAutomacaoNotificacoes(env, acao);
+      // O envio em massa sempre fica na auditoria, também quando vem do agendador externo.
+      if (acao === "enviar_agora_todas") await auditarExecucaoAutomacao(createServiceSupabaseClient(env), "sistema:automacao-interna", acao, resultado);
+      return respostaAutomacao(resultado);
+    }
     catch (error) { console.error("Falha na automação de notificações:", error); return json({ erro: "Falha ao executar automação." }, 500); }
   }
 
@@ -538,7 +714,8 @@ export async function adminNotificacoes(request: Request, env: Env): Promise<Res
       if (cfg.error || templates.error || logs.error || clientes.error || atrasadas.error || aVencer.error || subscriptions.error) return json({ erro: "Não foi possível carregar o painel de notificações." }, 500);
       const raw = Object.fromEntries((cfg.data ?? []).map((x: any) => [x.chave, x.valor]));
       return json({
-        config: { atraso_habilitado: raw.atraso_habilitado !== "false", frequencia_atraso_horas: Number(raw.frequencia_atraso_horas ?? 24), max_tentativas: Number(raw.max_tentativas ?? 3), atraso_recorrente_intervalo_dias: Number(raw.atraso_recorrente_intervalo_dias ?? 1) },
+        config: { atraso_habilitado: raw.atraso_habilitado !== "false", frequencia_atraso_horas: Number(raw.frequencia_atraso_horas ?? 24), max_tentativas: Number(raw.max_tentativas ?? 3), atraso_recorrente_intervalo_dias: Number(raw.atraso_recorrente_intervalo_dias ?? 1), envio_imediato_cooldown_horas: limitarHoras(raw.envio_imediato_cooldown_horas, COOLDOWN_ENVIO_IMEDIATO_PADRAO_HORAS) },
+        envioImediato: { intervaloMinimoMin: INTERVALO_MINIMO_ENVIO_MASSA_MIN },
         templates: templates.data ?? [], padroes: TEMPLATES_PADRAO, variaveis: VARIAVEIS_TEMPLATE, diaRecorrente: DIA_RECORRENTE, logs: logs.data ?? [], clientes: clientes.data ?? [], atrasadas: atrasadas.count ?? 0, aVencer: aVencer.count ?? 0,
         pushSubscriptions: subscriptions.count ?? 0,
         pushChannels: await statusCanaisPush(env),
@@ -554,24 +731,39 @@ export async function adminNotificacoes(request: Request, env: Env): Promise<Res
         frequencia_atraso_horas: b.frequencia_atraso_horas !== undefined ? Math.max(1, Number(b.frequencia_atraso_horas) || 24) : undefined,
         max_tentativas: b.max_tentativas !== undefined ? Math.max(1, Number(b.max_tentativas) || 3) : undefined,
         atraso_recorrente_intervalo_dias: b.atraso_recorrente_intervalo_dias !== undefined ? Math.min(30, Math.max(1, Math.round(Number(b.atraso_recorrente_intervalo_dias) || 1))) : undefined,
+        envio_imediato_cooldown_horas: b.envio_imediato_cooldown_horas !== undefined ? limitarHoras(b.envio_imediato_cooldown_horas, COOLDOWN_ENVIO_IMEDIATO_PADRAO_HORAS) : undefined,
       };
-      let alterou = false;
+      if (Object.values(values).every((valor) => valor === undefined)) return json({ erro: "Configuração inválida." }, 400);
+      const antes = configAutomacao(await carregarConfig(db));
+      let falha: unknown = null;
       for (const [chave, valor] of Object.entries(values)) {
         if (valor === undefined) continue;
-        alterou = true;
         const { error } = await db.from("notificacoes_config").upsert({ chave, valor: String(valor), tipo: typeof valor === "boolean" ? "boolean" : "number" }, { onConflict: "chave" });
-        if (error) return json({ erro: publicError(error) }, 400);
+        if (error) { falha = error; break; }
       }
-      if (!alterou) return json({ erro: "Configuração inválida." }, 400);
-      return json({ config: await carregarConfig(db), mensagem: "Configurações salvas." });
+      const config = await carregarConfig(db);
+      // Antes/depois na auditoria, também quando a gravação parou no meio.
+      await db.from("logs_alteracoes").insert({
+        usuario: atorNotificacoes ?? `admin:${admin}`, acao: "alterou_config_automacao_notificacoes", entidade: "notificacoes_config",
+        detalhes: { antes, depois: configAutomacao(config), ...(falha ? { gravacao_incompleta: true } : {}) },
+      });
+      if (falha) return json({ erro: publicError(falha) }, 400);
+      return json({ config, mensagem: "Configurações salvas." });
     }
 
     if (request.method === "POST") {
       const b = await parse(request);
       const acao = String(b.acao || "") as AcaoAutomacao;
       if (!["verificar_atrasos", "verificar_momentos_especiais", "enviar_agora_todas"].includes(acao)) return json({ erro: "Ação inválida." }, 400);
-      try { return json(await executarAutomacaoNotificacoes(env, acao)); }
-      catch (error) { return json({ erro: publicError(error, "Falha ao executar automação.") }, 500); }
+      const ator = atorNotificacoes ?? `admin:${admin}`;
+      try {
+        const resultado = await executarAutomacaoNotificacoes(env, acao);
+        await auditarExecucaoAutomacao(db, ator, acao, resultado);
+        return respostaAutomacao(resultado);
+      } catch (error) {
+        await auditarExecucaoAutomacao(db, ator, acao, { executado: false, motivo: "erro" });
+        return json({ erro: publicError(error, "Falha ao executar automação.") }, 500);
+      }
     }
   }
 
