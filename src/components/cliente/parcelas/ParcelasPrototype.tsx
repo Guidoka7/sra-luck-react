@@ -1,13 +1,14 @@
 import { lockBodyScroll } from "../../../lib/bodyScrollLock";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, ChevronDown, ChevronRight, Copy, CreditCard, Download, FileText, Loader2, Paperclip, QrCode, ShieldCheck, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Clock3, Copy, CreditCard, Download, FileText, Loader2, Paperclip, QrCode, ShieldCheck, X } from "lucide-react";
 import "@/styles/pagamento-folha.css";
 import "@/styles/parcelas-lista.css";
 import { MarcaSraLuck } from "@/components/cliente/MarcaSraLuck";
 import { toast } from "sonner";
 import { calcularEncargosAtraso } from "@/lib/financeiro/encargos";
 import { destinoFinanceiroPush } from "@/lib/androidNotificationNavigation";
+import { MENSAGEM_BLOQUEIO_PAGAMENTO, motivoBloqueioPagamento } from "@/lib/financeiro/parcelaPagavel";
 
 export type PagamentoConfig = {
   pixChave: string | null;
@@ -72,6 +73,28 @@ function calcularValores(boleto: Boleto, pagamento?: PagamentoConfig) {
   return { dias, vencida, juros, multa, encargos, percentualDescontoPix, temDescontoPix, economiaPix, valorAtualizado, valorHoje };
 }
 
+/**
+ * Resultado da tentativa de abrir o checkout do cartão. O Worker responde 409
+ * quando a parcela deixou de aceitar pagamento (ex.: o comprovante entrou em
+ * análise em outro aparelho); a tela então mostra a situação real, sem erro genérico.
+ */
+export type ResultadoCheckoutCartao =
+  | { tipo: "checkout"; url: string }
+  | { tipo: "em_analise"; mensagem: string }
+  | { tipo: "bloqueada"; mensagem: string }
+  | { tipo: "erro"; mensagem: string };
+
+export function interpretarCheckoutCartao(status: number, corpo: { checkoutUrl?: unknown; erro?: unknown; motivo?: unknown } | null): ResultadoCheckoutCartao {
+  const erro = typeof corpo?.erro === "string" && corpo.erro.trim() ? corpo.erro : null;
+  if (status === 409) {
+    return corpo?.motivo === "em_analise"
+      ? { tipo: "em_analise", mensagem: erro ?? MENSAGEM_BLOQUEIO_PAGAMENTO.em_analise }
+      : { tipo: "bloqueada", mensagem: erro ?? MENSAGEM_BLOQUEIO_PAGAMENTO.indisponivel };
+  }
+  if (status >= 200 && status < 300 && typeof corpo?.checkoutUrl === "string" && corpo.checkoutUrl) return { tipo: "checkout", url: corpo.checkoutUrl };
+  return { tipo: "erro", mensagem: erro ?? "Não foi possível abrir o pagamento por cartão." };
+}
+
 /** Frase do cabeçalho da aba Financeiro conforme a situação das parcelas. */
 export function resumoParcelas(boletos: Boleto[]): string {
   const pendentes = boletos.filter((b) => b.status !== "pago");
@@ -93,6 +116,7 @@ export function ParcelasPrototype({ pagamento, onResumo }: { pagamento?: Pagamen
   const [listaCompleta, setListaCompleta] = useState(false);
   const [selecionada, setSelecionada] = useState<Boleto | null>(null);
   const [detalhePago, setDetalhePago] = useState(false);
+  const [detalheAnalise, setDetalheAnalise] = useState(false);
   const [paySheet, setPaySheet] = useState(false);
   const [upload, setUpload] = useState(false);
   const [arquivo, setArquivo] = useState<File | null>(null);
@@ -142,13 +166,14 @@ export function ParcelasPrototype({ pagamento, onResumo }: { pagamento?: Pagamen
     if (!boleto) return;
     setSelecionada(boleto);
     setDetalhePago(false);
+    setDetalheAnalise(false);
     setPaySheet(false);
     setUpload(false);
     setPagandoCartao(false);
     if (destino.estado === "paid") {
       setDetalhePago(true);
     } else if (destino.estado === "review") {
-      toast.info("O comprovante dessa parcela já está em análise.");
+      setDetalheAnalise(true);
     } else if (destino.estado === "not_paid") {
       toast.info("O pagamento ainda não foi confirmado. Confira suas parcelas.");
     } else if (destino.estado === "payment") {
@@ -171,12 +196,20 @@ export function ParcelasPrototype({ pagamento, onResumo }: { pagamento?: Pagamen
   function abrirPagamento(boleto: Boleto) {
     setSelecionada(boleto);
     setPagandoCartao(false);
+    // Comprovante em análise: nenhuma forma de pagamento, para não cobrar a parcela duas vezes.
+    if (motivoBloqueioPagamento(boleto) === "em_analise") {
+      setPaySheet(false);
+      setDetalheAnalise(true);
+      return;
+    }
+    setDetalheAnalise(false);
     setPaySheet(true);
   }
 
   function abrirUpload(boleto: Boleto) {
     setSelecionada(boleto);
     setPaySheet(false);
+    setDetalheAnalise(false);
     setArquivo(null);
     setUpload(true);
   }
@@ -190,11 +223,25 @@ export function ParcelasPrototype({ pagamento, onResumo }: { pagamento?: Pagamen
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ boletoId: selecionada.id }),
       });
-      const corpo = await resposta.json();
-      if (!resposta.ok || !corpo.checkoutUrl) throw new Error(corpo.erro ?? "Não foi possível abrir o pagamento por cartão.");
-      window.location.href = corpo.checkoutUrl;
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível abrir o cartão.");
+      const corpo = await resposta.json().catch(() => null);
+      const resultado = interpretarCheckoutCartao(resposta.status, corpo);
+      if (resultado.tipo === "checkout") {
+        window.location.href = resultado.url;
+        return;
+      }
+      setPagandoCartao(false);
+      if (resultado.tipo === "erro") {
+        toast.error(resultado.mensagem);
+        return;
+      }
+      // 409: a parcela mudou de situação desde que a lista foi carregada.
+      // Fecha as formas de pagamento e atualiza a lista com o status real.
+      setPaySheet(false);
+      if (resultado.tipo === "em_analise") setDetalheAnalise(true);
+      else toast.info(resultado.mensagem);
+      void carregar();
+    } catch {
+      toast.error("Não foi possível abrir o pagamento por cartão.");
       setPagandoCartao(false);
     }
   }
@@ -320,6 +367,7 @@ export function ParcelasPrototype({ pagamento, onResumo }: { pagamento?: Pagamen
     </>}
 
     {detalhePago && selecionada && <PaidDetail boleto={selecionada} onClose={() => setDetalhePago(false)} />}
+    {detalheAnalise && selecionada && <AnaliseSheet boleto={selecionada} onClose={() => setDetalheAnalise(false)} onSubstituir={() => abrirUpload(selecionada)} />}
     {paySheet && selecionada && <PaymentSheet boleto={selecionada} pagamento={pagamento} onClose={() => setPaySheet(false)} onUpload={() => abrirUpload(selecionada)} onCard={() => void abrirCartao()} onBoleto={() => setBoletoPreview(selecionada)} cardBusy={pagandoCartao} />}
     {boletoPreview && <BoletoViewer boleto={boletoPreview} onClose={() => setBoletoPreview(null)} />}
     {upload && selecionada && <UploadSheet boleto={selecionada} arquivo={arquivo} setArquivo={setArquivo} onClose={() => setUpload(false)} onEnviar={() => void enviarComprovante()} enviando={enviando} />}
@@ -345,6 +393,70 @@ function PixChave({ chave }: { chave: string }) {
   }
 
   return <button type="button" onClick={copiar} className="sl-pag-chave"><span className="truncate">{chave}</span><span className="sl-pag-chave-acao">{copiado ? <><Check className="h-3.5 w-3.5" /> Copiada</> : <><Copy className="h-3.5 w-3.5" /> Copiar</>}</span></button>;
+}
+
+/**
+ * Parcela com comprovante em análise (`pendente_confirmacao`): informa a situação
+ * sem PIX, cartão ou boleto, para a cliente não pagar a mesma parcela duas vezes.
+ * Mantém a troca do comprovante (POST /anexar substitui o arquivo enquanto a parcela não está paga).
+ */
+export function AnaliseSheet({ boleto, onClose, onSubstituir }: { boleto: Boleto; onClose: () => void; onSubstituir: () => void }) {
+  useEffect(() => {
+    function aoPressionarTecla(evento: KeyboardEvent) {
+      if (evento.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", aoPressionarTecla);
+    return () => document.removeEventListener("keydown", aoPressionarTecla);
+  }, [onClose]);
+
+  return <div className="sl-pag-fundo" onClick={(evento) => { if (evento.target === evento.currentTarget) onClose(); }}>
+    <motion.div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Parcela ${boleto.numero_parcela} com comprovante em análise`}
+      initial={{ y: 42, opacity: 0.97 }}
+      animate={{ y: 0, opacity: 1 }}
+      transition={{ duration: 0.21, ease: [0.22, 1, 0.36, 1] }}
+      style={{ willChange: "transform, opacity" }}
+      className="sl-pag"
+    >
+      <div className="sl-pag-alca" aria-hidden="true" />
+      <div className="sl-pag-topo">
+        <div className="min-w-0">
+          <MarcaSraLuck className="sl-pag-marca" />
+          <h3 className="sl-pag-titulo">Parcela {boleto.numero_parcela}</h3>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Fechar" className="sl-pag-fechar"><X className="h-4 w-4" /></button>
+      </div>
+
+      <div className="sl-pag-rolagem">
+        <div className="sl-pag-valor">
+          <div className="sl-pag-valor-topo">
+            <span className="sl-pag-rotulo">Valor da parcela</span>
+            <span className="sl-pag-status sl-pag-status--analise">Em análise</span>
+          </div>
+          <strong className="sl-pag-quantia">{brl(boleto.valor)}</strong>
+          <span className="sl-pag-detalhe">Vencimento em {dataBr(boleto.data_vencimento)}.</span>
+        </div>
+
+        <div className="sl-pag-lista sl-pag-analise" role="status">
+          <div className="sl-pag-opcao">
+            <span className="sl-pag-icone sl-pag-icone--analise"><Clock3 className="h-[18px] w-[18px]" aria-hidden="true" /></span>
+            <span className="sl-pag-opcao-texto">
+              <b>Comprovante em análise</b>
+              <small>Recebemos o seu comprovante e o financeiro está conferindo o pagamento. Aguarde a validação: não é preciso pagar esta parcela de novo.</small>
+            </span>
+          </div>
+        </div>
+
+        <button type="button" onClick={onClose} className="sl-pag-ja-paguei">Entendi</button>
+        <button type="button" onClick={onSubstituir} className="sl-pag-substituir">
+          <Paperclip className="h-4 w-4" aria-hidden="true" /> Enviei o arquivo errado · substituir comprovante
+        </button>
+        <p className="sl-pag-nota"><ShieldCheck className="h-3.5 w-3.5 flex-none" aria-hidden="true" /> Assim que o financeiro confirmar, a parcela passa para Parcelas pagas.</p>
+      </div>
+    </motion.div>
+  </div>;
 }
 
 function PaymentSheet({ boleto, pagamento, onClose, onUpload, onCard, onBoleto, cardBusy }: { boleto: Boleto; pagamento?: PagamentoConfig; onClose: () => void; onUpload: () => void; onCard: () => void; onBoleto: () => void; cardBusy: boolean }) {

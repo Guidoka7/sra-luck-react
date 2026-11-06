@@ -20,6 +20,7 @@ import { atualizarCatalogoSeVencido } from "./crm-catalogo";
 import { pendenciasApi } from "./integracao-pendencias";
 import { catalogo, configDaFuncao, ESQUEMAS_CONFIG, salvarConfig, type ConfigCrm } from "./integracoes-registro";
 import { calcularEncargosAtraso } from "../src/lib/financeiro/encargos";
+import { MENSAGEM_BLOQUEIO_PAGAMENTO, motivoBloqueioPagamento } from "../src/lib/financeiro/parcelaPagavel";
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -90,15 +91,21 @@ async function createMercadoPagoPreference(request: Request, env: Env) {
   if (!boletoId) return json({ erro: "Parcela não informada." }, 400);
   const db = createServiceSupabaseClient(env);
   const { data: boleto, error } = await db.from("boletos")
-    .select("id,cliente_id,numero_parcela,total_parcelas,valor,status,data_vencimento,suspensa,clientes(financeiro_taxa_cartao)")
+    .select("id,cliente_id,numero_parcela,total_parcelas,valor,status,data_vencimento,suspensa,arquivada,clientes(financeiro_taxa_cartao)")
     .eq("id", boletoId).eq("cliente_id", client).maybeSingle();
   if (error) {
     log.error("Falha ao consultar parcela para checkout", { entityType: "boleto", entityId: boletoId, eventCode: "MP_BOLETO_LOOKUP_FAILED", statusCode: 500, error });
     return json({ erro: "Não foi possível validar a parcela." }, 500);
   }
   if (!boleto) return json({ erro: "Parcela não encontrada." }, 404);
-  if (boleto.status === "pago") return json({ erro: "Essa parcela já está paga." }, 409);
-  if (boleto.suspensa) return json({ erro: "Essa parcela está suspensa e não pode ser paga agora." }, 409);
+  // Só `nao_pago` e `rejeitado` aceitam novo pagamento. Em especial, a parcela
+  // `pendente_confirmacao` já tem comprovante (ou pagamento aprovado) em conferência:
+  // um novo checkout cobraria a cliente duas vezes.
+  const bloqueio = motivoBloqueioPagamento(boleto);
+  if (bloqueio) {
+    log.warn("Checkout recusado: parcela não aceita pagamento agora", { entityType: "boleto", entityId: boleto.id, eventCode: "MP_PREFERENCE_BLOCKED", statusCode: 409, motivo: bloqueio });
+    return json({ erro: MENSAGEM_BLOQUEIO_PAGAMENTO[bloqueio], codigo: "PARCELA_NAO_PAGAVEL", motivo: bloqueio }, 409);
+  }
 
   const valorNominal = Number(boleto.valor);
   const { encargos } = calcularEncargosAtraso(valorNominal, boleto.data_vencimento);
