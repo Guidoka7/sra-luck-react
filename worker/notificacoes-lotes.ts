@@ -359,7 +359,7 @@ export type EnviarNotificacao = (env: Env, db: Db, input: {
 }) => Promise<{ notificacao: { id: string }; pushStatus: string }>;
 
 export type ReenviarPush = (env: Env, db: Db, clienteId: string, payload: {
-  title: string; body: string; url?: string; tag?: string; notificationId?: string | null; installmentId?: string | null; action?: string | null; destino?: string | null;
+  title: string; body: string; url?: string; tag?: string; notificationId?: string | null; installmentId?: string | null; action?: string | null; tipo?: string | null; destino?: string | null;
 }) => Promise<{ configurado: boolean; enviadas: number; falhas: number; assinaturas: number }>;
 
 export type Contexto = {

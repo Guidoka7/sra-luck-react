@@ -37,7 +37,7 @@ export function definirRegrasApp(parcial: Partial<RegrasApp>) {
 export function carregarRegrasApp(admin = false): Promise<RegrasApp> {
   if (!pedido) {
     pedido = fetch(admin ? "/api/admin/regras-operacionais" : "/api/regras-operacionais", { cache: "no-store", credentials: "same-origin" })
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => (r.ok ? (r.json() as Promise<Partial<RegrasApp> & { regras?: Partial<RegrasApp> }>) : null))
       .then((d) => { if (d) definirRegrasApp(admin ? d.regras ?? {} : d); return atuais; })
       .catch(() => atuais);
   }
