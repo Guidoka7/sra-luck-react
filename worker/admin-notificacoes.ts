@@ -11,6 +11,7 @@ import { recusaRotinaAgendada, segredosIguais } from "./cron-auth";
 import { DIA_RECORRENTE, TEMPLATES_PADRAO, VARIAVEIS_TEMPLATE } from "./notificacao-templates-padrao";
 import { EVENTOS_PADRAO, NOMES_CATEGORIA } from "./notificacao-eventos-padrao";
 import { despacharPushPendentes } from "./notificacoes-despacho";
+import { exigirLeituraCompleta, lerTodasAsLinhas } from "./supabase-paginacao";
 import {
   aprovarLote, cancelarLote, carregarConfigCentral, conversarSobreLote, detalharLote, editarItem, explicarLote, gerarMensagens,
   listarLotes, prepararLote, reprocessarFalhas, rotinaFinanceira, SEGMENTOS, validarAlteracaoConfig, type Contexto,
@@ -400,25 +401,26 @@ async function executarVencimentos(env: Env, db: Db) {
   const hoje = hojeSaoPaulo();
   const limite = adicionarDiasCivil(hoje, 2);
   const { inicio: inicioHoje, fimExclusivo: fimHoje } = intervaloDiaOperacionalUtc(hoje);
-  const [{ data: templates, error: templatesError }, { data: boletos, error: boletosError }] = await Promise.all([
+  // Paginado (SL-08): o PostgREST corta em 1.000 linhas e clientes ficariam sem aviso em silêncio.
+  const [{ data: templates, error: templatesError }, leituraBoletos] = await Promise.all([
     db.from("notificacao_templates")
       .select("id,dias_referencia,titulo,corpo,titulo_multiplas,corpo_multiplas,emoji,updated_at")
       .eq("tipo", "parcela_vencer").eq("is_active", true)
       .order("dias_referencia", { ascending: true }).order("updated_at", { ascending: false }),
-    db.from("boletos")
+    lerTodasAsLinhas<any>(() => db.from("boletos")
       .select("id,cliente_id,numero_parcela,total_parcelas,valor,status,suspensa,data_vencimento,clientes(nome_completo,status_contrato,ativo)")
-      .gte("data_vencimento", hoje).lte("data_vencimento", limite).eq("status", "nao_pago"),
+      .gte("data_vencimento", hoje).lte("data_vencimento", limite).eq("status", "nao_pago")
+      .order("data_vencimento", { ascending: true })),
   ]);
   if (templatesError) throw new Error(templatesError.message);
-  if (boletosError) throw new Error(boletosError.message);
+  const boletos = exigirLeituraCompleta(leituraBoletos, "Parcelas a vencer");
 
   // Unificação: quem já tem parcela vencida recebe só o aviso de atraso (que é um só).
   const config = await carregarConfig(db);
   const comAtraso = new Set<string>();
   if (config.atraso_habilitado) {
-    const { data: vencidas, error: vencidasError } = await db.from("boletos").select("cliente_id").lt("data_vencimento", hoje).eq("status", "nao_pago");
-    if (vencidasError) throw new Error(vencidasError.message);
-    for (const v of vencidas ?? []) comAtraso.add(String((v as any).cliente_id));
+    const vencidas = exigirLeituraCompleta(await lerTodasAsLinhas<any>(() => db.from("boletos").select("id,cliente_id").lt("data_vencimento", hoje).eq("status", "nao_pago")), "Parcelas vencidas");
+    for (const v of vencidas) comAtraso.add(String((v as any).cliente_id));
   }
 
   let enviadas = 0, ignoradas = 0, falhas = 0, parcelasIncluidas = 0, unificadasNoAtraso = 0;
@@ -483,17 +485,19 @@ async function executarAtrasos(env: Env, db: Db, forcar = false) {
   // Janela da chave de deduplicação: a hora UTC do início da rodada. Avisos legítimos ficam ao menos
   // 1 h distantes (intervalo mínimo), então só rodadas simultâneas caem na mesma chave.
   const horaDaRodada = new Date().toISOString().slice(0, 13);
-  const [{ data: templates, error: templatesError }, { data: boletos, error: boletosError }] = await Promise.all([
+  // Paginado (SL-08): o PostgREST corta em 1.000 linhas e clientes ficariam sem cobrança em silêncio.
+  const [{ data: templates, error: templatesError }, leituraBoletos] = await Promise.all([
     db.from("notificacao_templates")
       .select("id,dias_referencia,titulo,corpo,titulo_multiplas,corpo_multiplas,emoji,updated_at")
       .eq("tipo", "parcela_atrasada").eq("is_active", true)
       .order("dias_referencia", { ascending: true }).order("updated_at", { ascending: false }),
-    db.from("boletos")
+    lerTodasAsLinhas<any>(() => db.from("boletos")
       .select("id,cliente_id,numero_parcela,total_parcelas,valor,status,suspensa,data_vencimento,clientes(nome_completo,status_contrato,ativo)")
-      .lt("data_vencimento", hoje).eq("status", "nao_pago"),
+      .lt("data_vencimento", hoje).eq("status", "nao_pago")
+      .order("data_vencimento", { ascending: true })),
   ]);
   if (templatesError) throw new Error(templatesError.message);
-  if (boletosError) throw new Error(boletosError.message);
+  const boletos = exigirLeituraCompleta(leituraBoletos, "Parcelas em atraso");
 
   let enviadas = 0, ignoradas = 0, falhas = 0, parcelasIncluidas = 0;
   const porDiasAtraso: Record<string, number> = {};
@@ -705,7 +709,7 @@ export async function adminNotificacoes(request: Request, env: Env): Promise<Res
         db.from("notificacoes_config").select("chave,valor,tipo"),
         db.from("notificacao_templates").select("*").in("tipo", ["parcela_vencer", "parcela_atrasada"]).order("tipo").order("dias_referencia"),
         db.from("notificacao_logs").select("id,cliente_id,tipo,titulo,corpo,status,erro_mensagem,push_enviadas,push_falhas,push_status,created_at,clientes(nome_completo)").order("created_at", { ascending: false }).limit(200),
-        db.from("clientes").select("id,nome_completo,telefone,ativo").eq("ativo", true).order("nome_completo"),
+        lerTodasAsLinhas<any>(() => db.from("clientes").select("id,nome_completo,telefone,ativo").eq("ativo", true).order("nome_completo")),
         db.from("boletos").select("id", { count: "exact", head: true }).lt("data_vencimento", hojeSaoPaulo()).eq("status", "nao_pago"),
         db.from("boletos").select("id", { count: "exact", head: true }).gte("data_vencimento", hojeSaoPaulo()).lte("data_vencimento", adicionarDiasCivil(hojeSaoPaulo(), 2)).eq("status", "nao_pago"),
         db.from("web_push_subscriptions").select("id", { count: "exact", head: true }),

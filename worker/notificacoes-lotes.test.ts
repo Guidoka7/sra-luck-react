@@ -17,7 +17,7 @@ function bancoFalso(inicial: Record<string, Linha[]> = {}) {
   const novoId = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`;
   function from(nome: string) {
     tabelas[nome] ??= [];
-    const st: { op: string; linhas?: Linha[]; patch?: Linha; filtros: ((l: Linha) => boolean)[]; ordem?: [string, boolean]; limite: number; conflito?: string } = { op: "select", filtros: [], limite: Infinity };
+    const st: { op: string; linhas?: Linha[]; patch?: Linha; filtros: ((l: Linha) => boolean)[]; ordens: [string, boolean][]; inicio: number; limite: number; conflito?: string } = { op: "select", filtros: [], ordens: [], inicio: 0, limite: Infinity };
     const executar = async () => {
       const tabela = tabelas[nome];
       if (st.op === "insert") {
@@ -35,8 +35,11 @@ function bancoFalso(inicial: Record<string, Linha[]> = {}) {
       }
       let lista = tabela.filter((l) => st.filtros.every((f) => f(l)));
       if (st.op === "update") lista.forEach((l) => Object.assign(l, st.patch));
-      if (st.ordem) { const [c, asc] = st.ordem; lista = [...lista].sort((a, b) => (a[c] < b[c] ? -1 : 1) * (asc ? 1 : -1)); }
-      return { data: lista.slice(0, st.limite).map((l) => ({ ...l })), error: null };
+      if (st.ordens.length) lista = [...lista].sort((a, b) => {
+        for (const [c, asc] of st.ordens) if (a[c] !== b[c]) return (a[c] < b[c] ? -1 : 1) * (asc ? 1 : -1);
+        return 0;
+      });
+      return { data: lista.slice(st.inicio, st.inicio + st.limite).map((l) => ({ ...l })), error: null };
     };
     const q: any = {
       select: () => q,
@@ -49,8 +52,10 @@ function bancoFalso(inicial: Record<string, Linha[]> = {}) {
       gte: (c: string, v: any) => { st.filtros.push((l) => l[c] >= v); return q; },
       lte: (c: string, v: any) => { st.filtros.push((l) => l[c] <= v); return q; },
       lt: (c: string, v: any) => { st.filtros.push((l) => l[c] < v); return q; },
-      order: (c: string, o: { ascending: boolean }) => { st.ordem = [c, o.ascending]; return q; },
+      order: (c: string, o: { ascending: boolean }) => { st.ordens.push([c, o.ascending]); return q; },
       limit: (n: number) => { st.limite = n; return q; },
+      // Leituras em massa passam por lerTodasAsLinhas (supabase-paginacao), que pagina com range.
+      range: (de: number, ate: number) => { st.inicio = de; st.limite = ate - de + 1; return q; },
       maybeSingle: async () => { const r = await executar(); return { data: r.data?.[0] ?? null, error: null }; },
       single: async () => { const r = await executar(); return r.data?.length ? { data: r.data[0], error: null } : { data: null, error: { code: "PGRST116" } }; },
       then: (ok: any, erro: any) => executar().then(ok, erro),
