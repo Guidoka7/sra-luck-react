@@ -15,6 +15,7 @@ import { adminParcelas } from "./admin-parcelas";
 import { adminNotificacoes } from "./admin-notificacoes";
 import { agendarDespacho } from "./notificacoes-despacho";
 import { atualizarRegrasOperacionais, regrasOperacionaisApi } from "./regras-operacionais";
+import { clientLoginCapabilitiesApi } from "./client-login-capabilities";
 import { rotaExclusivaDoDev } from "./admin-rotas-dev";
 import { DEV_CONSOLE_ADMIN_PREFIX } from "./dev-console-auth";
 import { adminFinance } from "./admin-finance";
@@ -371,6 +372,11 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil?: (p:
       return json({ ok: false, status: "not_ready", checks: { database: false } }, 503);
     }
   }
+
+  // Read-only capability handshake: before customer-session guard and with no PII.
+  // Dev Console can distinguish implemented auth flows from future ideas.
+  const clientAuthFeatures = clientLoginCapabilitiesApi(request);
+  if (clientAuthFeatures) return clientAuthFeatures;
 
   if (url.pathname === "/api/cliente/auth" && request.method === "POST") {
     const grande = bloquearJsonGrande(request, 16_384);

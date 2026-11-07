@@ -1,0 +1,27 @@
+name: Cliente · Auth Capabilities QA
+on:
+  push:
+    branches:
+      - feat/cliente-auth-capabilities-qa-20261010
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Contrato de acesso da cliente
+        run: npx vitest run worker/client-login-capabilities.test.ts
+      - name: Typecheck do React e do Worker
+        run: npm run lint
+      - name: Build do aplicativo
+        run: npm run build
