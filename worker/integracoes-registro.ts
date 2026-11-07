@@ -14,6 +14,7 @@
  * Fontes das capacidades: docs/INTEGRACOES-MAPA.md.
  */
 import { CATALOGO_PROVEDORES } from "./integrations-credenciais";
+import { funilRdProibido } from "./crm-fechamento";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { hojeSaoPaulo } from "../src/lib/dataCivil";
 
@@ -457,6 +458,7 @@ export function validarConfigCrm(bruto: unknown): Validacao<ConfigCrm> {
 
       const pipelineId = typeof funil.pipelineId === "string" ? funil.pipelineId : "";
       if (!ID_RD.test(pipelineId)) return { ok: false, erro: "Funil inválido." };
+      if (funilRdProibido(pipelineId)) return { ok: false, erro: "Os funis Inadimplentes e Vendas estão bloqueados para sincronização." };
       if (ids.has(pipelineId)) return { ok: false, erro: "O mesmo funil não pode ser selecionado duas vezes." };
       ids.add(pipelineId);
 

@@ -46,8 +46,22 @@ describe("importação por Data de fechamento preenchida", () => {
   it("consulta todos os status e etapas dos funis escolhidos", () => {
     expect(filtroRdql(config)).toBe(`pipeline_id:${pipelineId}`);
     expect(segmentosDaImportacao(config)).toEqual([`pipeline_id:${pipelineId}`]);
-    expect(segmentosDaImportacao({ ...config, todosFunis: true })).toEqual([""]);
+    expect(segmentosDaImportacao({ ...config, todosFunis: true })).toEqual([]); // vedado buscar todos os funis
     expect(segmentosDaImportacao({ ...config, funis: [] })).toEqual([]);
+  });
+  it("exclui Inadimplentes e Vendas mesmo com fechamento e tipo preenchidos", () => {
+    const elegivel = { closed_at: "2026-10-15T12:00:00Z",
+      custom_fields: { "tipo-de-agendamento-presencial-ou-online": "Online" } };
+    const bloqueados = ["6a8b75848c852b0025915449", "6a7dbf8ba0fbb100297edb76"];
+    for (const id of bloqueados) {
+      const c = { ...config, funis: [
+        ...config.funis, { ...config.funis[0], pipelineId: id },
+      ] };
+      expect(passaNoFiltro(snapshot(elegivel, "won", id), c)).toContain("excluído");
+      expect(segmentosDaImportacao(c)).not.toContain(`pipeline_id:${id}`);
+      expect(validarConfigCrm(c).ok).toBe(false);
+      expect(passaNoFiltro(snapshot(elegivel, "lost", id), { ...c, todosFunis: true })).toContain("excluído");
+    }
   });
   it("aceita data preenchida em qualquer status, etapa e responsável", () => {
     for (const status of ["won", "lost", "ongoing", null]) {

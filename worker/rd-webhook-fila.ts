@@ -33,6 +33,7 @@
  */
 import { carregarIndice, carregarIndiceDaNegociacao, importarDoWebhook, type IndiceDedupe } from "./crm-importacao";
 import { configDaFuncao, type ConfigCrm } from "./integracoes-registro";
+import { funilRdProibido } from "./crm-fechamento";
 import { registrarPendencia } from "./integracao-pendencias";
 import { createLogger, getRequestId, requestLogger, type Logger } from "./logger";
 import { objectValue, rdGet, registrarEvento, statusEntradaWebhook, stringValue, type RdDealSnapshot } from "./rd-station-readonly";
@@ -257,6 +258,22 @@ export const processarJobRd: ProcessarJob = async (job, contexto) => {
   const transacao = stringValue(p.transaction_uuid) || null;
   if (!EVENTO_RE.test(evento) || !ID_RE.test(dealId) || stringValue(documento.id) !== dealId) throw new ErroFilaRd("PAYLOAD_INVALIDO", false);
   const { env, db } = contexto;
+  // Nunca atualizar cadastros locais originados de Vendas ou Inadimplentes.
+  // A checagem é feita também em exclusões (quando o webhook pode não trazer o funil).
+  const pipelineEvento = stringValue(documento.pipeline_id)
+    || stringValue(objectValue(documento.pipeline).id)
+    || stringValue(objectValue(documento.deal_pipeline).id);
+  if (funilRdProibido(pipelineEvento)) {
+    return { resultado: "ignorada", vendaId: null, motivo: "Funil excluído da sincronização." };
+  }
+  if (evento === "crm_deal_deleted") {
+    const { data: vendaLocal, error: erroLocal } = await db.from("novas_vendas")
+      .select("rd_pipeline_id").eq("rd_station_id", dealId).maybeSingle();
+    if (erroLocal) throw new ErroFilaRd("SUPABASE_INDISPONIVEL", true);
+    if (funilRdProibido(stringValue((vendaLocal as Json | null)?.rd_pipeline_id))) {
+      return { resultado: "ignorada", vendaId: null, motivo: "Funil excluído da sincronização." };
+    }
+  }
 
   let snapshot: RdDealSnapshot | null = null;
   let resultado: ResultadoJob;
