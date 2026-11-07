@@ -219,6 +219,7 @@ export function AdminSettingsPanel() {
               <input style={{ ...fieldInput, flex: 1 }} value={palette[key]} onChange={(e) => setPalette({ ...palette, [key]: e.target.value })} />
             </div>
           </div>)}
+          <div style={{ fontSize: 10, color: "var(--soft)", lineHeight: 1.5 }}>As cores personalizadas valem para o tema claro do painel (menu, botões, destaques, listas e agenda). O tema escuro mantém a paleta própria para preservar o contraste.</div>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 7 }}><button onClick={() => setPalette(DEFAULT_ADMIN_PALETTE)} style={{ height: 32, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 9, background: "var(--s0)", color: "var(--soft)", fontSize: 11, fontWeight: 700 }}>Restaurar padrão</button><button disabled={saving === "appearance"} onClick={() => void saveAppearance()} style={{ height: 32, padding: "0 13px", border: "1px solid var(--bg)", borderRadius: 9, background: "var(--bg)", color: "var(--on-accent)", fontSize: 11, fontWeight: 700 }}>{saving === "appearance" ? "Salvando…" : "Salvar aparência"}</button></div>
         </div>}
 

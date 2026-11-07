@@ -3,13 +3,14 @@
   --bg:#fffdfc;
   --bg-soft:#faf7f7;
   --surface:#fff;
-  --wine:#7a2632;
-  --wine-dark:#64202a;
-  --wine-hover:#8c2d3a;
-  --rose:#ad686b;
+  /* Paleta editável do painel (SL-15): sem personalização valem os valores originais. */
+  --wine:var(--sl-zip-primary,#7a2632);
+  --wine-dark:var(--sl-zip-primary-dark,#64202a);
+  --wine-hover:var(--sl-zip-primary-light,#8c2d3a);
+  --rose:var(--sl-zip-accent,#ad686b);
   --rose-soft:#f8edef;
   --rose-soft-2:#f5e8ea;
-  --gold:#c9a15a;
+  --gold:var(--sl-zip-highlight,#c9a15a);
   --text:#35282a;
   --text-secondary:#796a6d;
   --text-muted:#a08f92;
