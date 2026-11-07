@@ -1,0 +1,28 @@
+name: Sra Luck Public HTTP Health
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/check-public-health.yml"
+      - "qa/public-health-probe.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  public-health:
+    name: Public production health (read-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check out this commit without credentials
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Probe only the four public routes (GET, no secrets)
+        run: node qa/public-health-probe.mjs
