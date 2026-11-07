@@ -67,9 +67,9 @@
 .mk-geo-pie-wrap{display:grid;place-items:center;position:relative;min-height:270px;margin:4px 0 0}
 .mk-geo-pie-wrap:before{content:"";position:absolute;inset:7% 18%;border-radius:50%;background:radial-gradient(circle,#f7e7ed99,transparent 70%);filter:blur(20px);pointer-events:none}
 .mk-geo-pie{max-width:269px;width:min(100%,259px);height:auto;overflow:visible;filter:drop-shadow(0 8px 17px #9a637611)}
-.mk-geo-pie-slices path{cursor:pointer;transform-origin:113px 113px;transition:filter .2s}
+.mk-geo-pie-slices path{outline:none;cursor:pointer;transform-origin:113px 113px;transition:filter .2s}
 .mk-geo-pie-slices path:hover{filter:brightness(1.04) drop-shadow(0 2px 7px #a4708266)}
-.mk-geo-pie-slices path:focus-visible{outline:2px solid #9f697c}
+.mk-geo-pie-slices path:focus-visible{stroke:#9f697c;stroke-width:3;filter:drop-shadow(0 0 4px #9f697c66)}
 .mk-geo-pie-total{font-size:25px;font-weight:860;letter-spacing:-.06em;fill:#414b62;font-family:Inter,'Segoe UI',sans-serif}
 .mk-geo-pie-sub{font-size:8px;letter-spacing:.1em;font-weight:810;fill:#aeb5c4;font-family:Inter,'Segoe UI',sans-serif}
 .mk-geo-channel-legend{display:flex;flex-direction:column;gap:8px;margin-top:auto}
