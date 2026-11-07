@@ -14,7 +14,7 @@ vi.mock("./supabase", () => ({
     rpc: async (nome: string) => { state.rpcs.push(nome); return { data: null, error: null }; },
     from: (table: string) => {
       const q: any = {
-        select: () => q, eq: () => q, neq: () => q, in: () => q, order: () => q, limit: () => q, not: () => q, gte: () => q, lt: () => q, lte: () => q,
+        select: () => q, eq: () => q, neq: () => q, in: () => q, order: () => q, limit: () => q, range: () => q, not: () => q, gte: () => q, lt: () => q, lte: () => q,
         update: (value: unknown) => { state.ops.push({ table, op: "update", value }); return q; },
         insert: (value: unknown) => { state.ops.push({ table, op: "insert", value }); return q; },
         delete: () => { state.ops.push({ table, op: "delete" }); return q; },
