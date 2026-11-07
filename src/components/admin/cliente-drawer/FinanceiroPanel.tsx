@@ -12,6 +12,7 @@ import { ADMIN_PERMISSIONS, usePermissaoAdmin } from "@/lib/adminAccess";
 import { ContaAzulVinculo } from "./ContaAzulVinculo";
 import { resumoParcelamento, simularNovoParcelamento } from "@/lib/financeiro/resumoParcelamento";
 import { QuantidadeParcelasField } from "./QuantidadeParcelasField";
+import { BANCOS_PERFIL, unirOpcoesVenda } from "@/lib/opcoesVenda";
 
 export interface FinanceiroPanelHandle { salvar: () => Promise<void>; editando: () => boolean }
 
@@ -533,18 +534,47 @@ export function ComprovanteBanner({ cad, onConfirmar, onRejeitar }: { cad: Clien
 
 /** Baixa manual (registrar pagamento) — renderizado no nível do drawer. */
 export function BaixaManualModal({ cad }: { cad: ClienteCadastro }) {
+  const [bancosDisponiveis, setBancosDisponiveis] = useState<string[]>(BANCOS_PERFIL);
+  useEffect(() => {
+    if (!cad.baixaAlvo) return;
+    const controller = new AbortController();
+    fetch("/api/admin/clientes/opcoes-venda", { signal: controller.signal, cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Catálogo de bancos indisponível");
+        return res.json();
+      })
+      .then((dados) => {
+        if (!controller.signal.aborted) setBancosDisponiveis(unirOpcoesVenda(BANCOS_PERFIL, dados.bancos ?? []));
+      })
+      .catch(() => { /* Conserva os bancos padrão e permite digitar qualquer outro. */ });
+    return () => controller.abort();
+  }, [cad.baixaAlvo?.id]);
   if (!cad.baixaAlvo) return null;
   return <Shell titulo={`Registrar pagamento · parcela ${cad.baixaAlvo.numero_parcela}/${cad.baixaAlvo.total_parcelas || cad.boletos.length}`} onClose={() => { if (!cad.salvandoBaixa) cad.setBaixaAlvo(null); }}>
       <form onSubmit={async (e) => { e.preventDefault(); await cad.confirmarBaixaManual(); }}>
         <div className={styles.modalGrid}>
           <Box label="Valor original" value={formatCurrency(cad.baixaAlvo.valor)} />
-          <Field label="Data do pagamento" id="bx-data"><input id="bx-data" className={styles.input} type="date" value={cad.baixaData} onChange={(e) => cad.setBaixaData(e.target.value)} /></Field>
+          <Field label="Data do pagamento" id="bx-data"><input id="bx-data" className={styles.input} type="date" value={cad.baixaData} onChange={(e) => cad.alterarBaixaData(e.target.value)} /></Field>
           <Field label="Forma de pagamento" id="bx-forma"><select id="bx-forma" className={styles.input} value={cad.baixaForma} onChange={(e) => cad.setBaixaForma(e.target.value)}>{FORMAS_BAIXA.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
-          <Field label="Instituição / banco" id="bx-banco"><input id="bx-banco" className={styles.input} value={cad.baixaBanco} onChange={(e) => cad.setBaixaBanco(e.target.value)} placeholder="Ex.: Santander" /></Field>
+          <Field label="Instituição / banco" id="bx-banco"><input id="bx-banco" list="bx-bancos-cadastrados" className={styles.input} value={cad.baixaBanco} onChange={(e) => cad.setBaixaBanco(e.target.value)} placeholder="Selecione ou digite o banco" /><datalist id="bx-bancos-cadastrados">{unirOpcoesVenda(bancosDisponiveis, [cad.baixaBanco]).map((nome) => <option key={nome} value={nome} />)}</datalist></Field>
           <Field label="Juros" id="bx-juros"><input id="bx-juros" className={styles.input} inputMode="decimal" value={cad.baixaJuros} onChange={(e) => cad.setBaixaJuros(e.target.value)} /></Field>
           <Field label="Multa" id="bx-multa"><input id="bx-multa" className={styles.input} inputMode="decimal" value={cad.baixaMulta} onChange={(e) => cad.setBaixaMulta(e.target.value)} /></Field>
           <Field label="Observação" id="bx-obs" wide><textarea id="bx-obs" className={styles.input} rows={2} value={cad.baixaObs} onChange={(e) => cad.setBaixaObs(e.target.value)} /></Field>
-          <Field label="Comprovante (opcional)" id="bx-arq" wide><input id="bx-arq" className={styles.input} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={(e) => cad.setBaixaArquivo(e.target.files?.[0] ?? null)} /></Field>
+          <Field label="Comprovante (opcional)" id="bx-arq" wide>
+            <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => {
+              e.preventDefault();
+              const arquivo = e.dataTransfer.files?.[0];
+              if (!arquivo) return;
+              if (!/\.(pdf|jpe?g|png|webp)$/i.test(arquivo.name)) {
+                toast.error("Selecione um comprovante PDF ou imagem JPG, PNG ou WEBP.");
+                return;
+              }
+              cad.setBaixaArquivo(arquivo);
+            }}>
+              <input id="bx-arq" className={styles.input} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={(e) => cad.setBaixaArquivo(e.target.files?.[0] ?? null)} />
+              <p className={styles.muted}>{cad.baixaArquivo ? `Selecionado: ${cad.baixaArquivo.name}` : "Também é possível arrastar o comprovante para esta área se o seletor do Windows travar."}</p>
+            </div>
+          </Field>
         </div>
         <p className={styles.muted}>O total é validado e recalculado no servidor.</p>
         <Acoes busy={cad.salvandoBaixa} rotulo="Confirmar pagamento" onCancel={() => cad.setBaixaAlvo(null)} />
