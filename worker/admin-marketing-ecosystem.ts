@@ -128,7 +128,7 @@ export function agruparNegociosRd(rows:NegocioMin[]) {
 export async function marketingEcossistemaApi(request:Request,env:Env):Promise<Response|null>{
  const u=new URL(request.url),path=u.pathname;
  if(!path.startsWith("/api/admin/marketing/"))return null;
- if(!["/api/admin/marketing/vendas-mapa","/api/admin/marketing/vendas-relatorio"].includes(path))return json({erro:"Rota do Marketing ainda não implementada."},404);
+ if(!["/api/admin/marketing/vendas-mapa","/api/admin/marketing/vendas-relatorio","/api/admin/marketing/evolucao"].includes(path))return json({erro:"Rota do Marketing ainda não implementada."},404);
  if(request.method!=="GET")return json({erro:"Apenas leitura autorizada."},405);
  const gate=await exigirAdmin(request,env,[PERMISSOES_ADMIN.RELATORIOS_VISUALIZAR]);
  if(gate)return gate;
@@ -162,6 +162,22 @@ export async function marketingEcossistemaApi(request:Request,env:Env):Promise<R
      cobertura:{vendasGanhasVinculadas:vinculadas.vendasVinculadas,
        clientesDistintas:vinculadas.clientesDistintas,...resultado.cobertura},
      aviso:"Somente clientes vinculadas a negócios ganhos no RD e com localidade declarada. Ganho no RD não comprova assinatura ou recebimento; sem coordenadas validadas não há pontos geográficos."});
+  }
+  if(path.endsWith("/evolucao")){
+    const tipo=u.searchParams.get("tipo")||"clientes",canal=u.searchParams.get("canal")||"ambos",uf=(u.searchParams.get("uf")||"").toUpperCase();
+    if(!["clientes","contratos"].includes(tipo)||!["ambos","online","presencial"].includes(canal)||(uf&&!UFS_BR.has(uf)))return json({erro:"Filtro inválido"},400);
+    const rows=tipo==="clientes"?await paginarMarketing<ClienteMin>(db,"clientes","id,data_fechamento_contrato,modalidade_venda,uf_origem",ano,"data_fechamento_contrato"):(await carregarClientesComVendaGanha(db,ano)).clientes;
+    const meses=Array.from({length:12},(_,i)=>({mes:i+1,total:0,online:0,presencial:0}));
+    const ids=new Set<string>();
+    for(const c of rows){
+      if(!c.id||ids.has(c.id))continue;
+      ids.add(c.id);
+      const dt=String(c.data_fechamento_contrato||"");
+      const mes=Number(dt.slice(5,7)),mod=modalidadeComprovada(c.modalidade_venda);
+      if(!/^\d{4}-\d{2}-\d{2}/.test(dt)||Number(dt.slice(0,4))!==ano||mes<1||mes>12||!mod||(uf&&c.uf_origem!==uf)||(canal!=="ambos"&&canal!==mod))continue;
+      meses[mes-1].total++;meses[mes-1][mod]++;
+    }
+    return json({ano,tipo,canal,uf,meses,metrica:tipo==="clientes"?"clientes_com_fechamento":"clientes_vinculadas_rd_won",aviso:"Clientes distintas com fechamento e modalidade documentados; negócio ganho não comprova assinatura."});
   }
   const rows=await paginarMarketing<NegocioMin>(db,"novas_vendas","id,rd_station_id,rd_status,origem_venda,campanha_local,tipo_venda,valor_contrato,data_venda",ano,"data_venda",q=>q.eq("rd_status","won"),mes);
   const resultado=agruparNegociosRd(rows);
