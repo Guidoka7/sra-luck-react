@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { HomeCampaignDestination } from "./homeCampaigns";
+import { CLUBE_DISPONIVEL_NO_APP } from "../clube/disponibilidade";
 
 const ATALHOS: { destino: HomeCampaignDestination; rotulo: string; icone: ReactNode }[] = [
   {
@@ -24,13 +25,18 @@ const ATALHOS: { destino: HomeCampaignDestination; rotulo: string; icone: ReactN
   },
 ];
 
+/** Atalhos visíveis: "Meus prêmios" só aparece quando o Clube existir no app. */
+export function atalhosDisponiveis(clubeDisponivel = CLUBE_DISPONIVEL_NO_APP) {
+  return ATALHOS.filter((a) => a.destino !== "clube" || clubeDisponivel);
+}
+
 /** Atalhos da Início para os destinos mais usados (mesma navegação dos cartões). */
 export function AcessoRapido({ onAbrir }: { onAbrir: (destino: HomeCampaignDestination) => void }) {
   return (
     <section className="sl-atalhos" aria-label="Acesso rápido">
       <span className="sl-secao-rotulo">Acesso rápido</span>
       <div className="sl-atalhos-grade">
-        {ATALHOS.map((a) => (
+        {atalhosDisponiveis().map((a) => (
           <button key={a.destino} type="button" className="sl-atalho" onClick={() => onAbrir(a.destino)}>
             <span className="sl-atalho-icone" aria-hidden="true">{a.icone}</span>
             <span className="sl-atalho-rotulo">{a.rotulo}</span>

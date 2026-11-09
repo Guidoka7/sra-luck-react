@@ -1,6 +1,7 @@
 import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
+import { isDevConsoleSyntheticAdminId } from "./dev-console-auth";
 import { PERMISSOES_VALIDAS } from "../src/lib/permissoesEquipe";
 import {
   clearStaffSessionCookie,
@@ -94,6 +95,25 @@ function permissoesValidas(value: unknown): string[] | null {
       .map((item) => item.trim())
       .filter((item) => PERMISSOES_CONHECIDAS.has(item)),
   )].slice(0, 100);
+}
+
+const CAMPOS_REVERSIVEIS_COLABORADOR = ["nome", "email", "cargo", "ativo", "permissoes"] as const;
+
+/**
+ * Valores anteriores dos campos que o PATCH alterou, no formato aceito por
+ * admin_salvar_colaborador_auditado. Usado para desfazer o cadastro quando o
+ * login (Supabase Auth) recusa a troca de e-mail/senha depois da RPC.
+ */
+function valoresAnterioresColaborador(atual: Record<string, unknown>, patch: Record<string, unknown>) {
+  const reversao: Record<string, unknown> = {};
+  for (const campo of CAMPOS_REVERSIVEIS_COLABORADOR) {
+    if (!(campo in patch)) continue;
+    const anterior = atual[campo];
+    if (campo === "permissoes") reversao.permissoes = Array.isArray(anterior) ? anterior : [];
+    else if (campo === "ativo") reversao.ativo = Boolean(anterior);
+    else if (typeof anterior === "string" && anterior) reversao[campo] = anterior;
+  }
+  return reversao;
 }
 
 async function staffSessionAtiva(request: Request, env: Env): Promise<{ session: StaffSessionPayload; staff: ColaboradorAtivo } | null> {
@@ -317,6 +337,16 @@ export async function staffApi(request: Request, env: Env): Promise<Response | n
     if (autorizacao instanceof Response) return autorizacao;
     const { adminId, colaboradorId: adminColaboradorId, cargo: adminCargo } = autorizacao;
     if (["POST", "PATCH", "DELETE"].includes(request.method) && !sameOrigin(request)) return json({ erro: "Requisição de origem não autorizada." }, 403);
+    // As RPCs auditadas da equipe identificam o ator pelo auth_user_id (uuid) e
+    // não aceitam ator textual. A sessão técnica "dev-console:<ator>" não tem esse
+    // vínculo, então a RPC sempre falharia — e, antes dela, o login já teria sido
+    // criado ou a senha trocada. Recusa aqui, antes de qualquer efeito.
+    if (["POST", "PATCH", "DELETE"].includes(request.method) && isDevConsoleSyntheticAdminId(adminId)) {
+      return json({
+        erro: "Alterações na equipe exigem um colaborador Administrativo identificado na auditoria. Use o painel administrativo.",
+        codigo: "STAFF_AUDIT_ACTOR_REQUIRED",
+      }, 403);
+    }
 
     if (path === "/api/admin/staff" && request.method === "GET") {
       const { data, error } = await db.from("colaboradores").select("id,nome,email,cargo,ativo,permissoes,created_at,updated_at").order("nome");
@@ -363,7 +393,7 @@ export async function staffApi(request: Request, env: Env): Promise<Response | n
     if (staffMatch && request.method === "PATCH") {
       const id = decodeURIComponent(staffMatch[1]);
       const b = await parseBody(request);
-      const { data: atual, error: atualError } = await db.from("colaboradores").select("id,auth_user_id,email,cargo,ativo,permissoes").eq("id", id).maybeSingle();
+      const { data: atual, error: atualError } = await db.from("colaboradores").select("id,auth_user_id,nome,email,cargo,ativo,permissoes").eq("id", id).maybeSingle();
       if (atualError || !atual) return json({ erro: "Colaborador não encontrado." }, 404);
       if (adminCargo !== "administrativo") {
         if (atual.cargo === "administrativo" || atual.cargo === "gestao") {
@@ -397,29 +427,49 @@ export async function staffApi(request: Request, env: Env): Promise<Response | n
       }
       if (novoEmail !== null && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(novoEmail)) return json({ erro: "E-mail inválido." }, 400);
       if (novaSenha !== null && novaSenha.length < 12) return json({ erro: "A senha temporária deve ter ao menos 12 caracteres." }, 400);
-      if (novoEmail !== null || novaSenha !== null) {
-        const { error: authErro } = await db.auth.admin.updateUserById(String(atual.auth_user_id), {
-          ...(novoEmail !== null ? { email: novoEmail, email_confirm: true } : {}),
-          ...(novaSenha !== null ? { password: novaSenha } : {}),
-        });
-        if (authErro) return json({ erro: publicError(authErro, "Não foi possível atualizar o acesso.") }, 400);
-        if (novoEmail !== null) patch.email = novoEmail;
-        if (novaSenha !== null) {
-          await db.from("logs_alteracoes").insert({ usuario: adminColaboradorId, acao: "redefiniu_senha_colaborador", entidade: "colaboradores", entidade_id: id, detalhes: {} });
-        }
-      }
+      if (novoEmail !== null) patch.email = novoEmail;
       if (novoCargo) patch.cargo = novoCargo;
       if (b.ativo !== undefined) patch.ativo = novoAtivo;
       const permissoes = permissoesValidas(b.permissoes);
       if (permissoes !== null) patch.permissoes = permissoes;
 
+      // 1) Cadastro + auditoria numa transação só. A RPC revalida o ator, os campos
+      //    e a autotrava ANTES de qualquer efeito irreversível no login: se ela
+      //    recusar, nem e-mail nem senha mudam.
       const { data, error } = await db.rpc("admin_salvar_colaborador_auditado", {
         p_actor_auth_id: adminId, p_id: id, p_dados: patch,
       });
-      if (error) {
-        // Mantém login e cadastro coerentes: se o cadastro não salvou, o e-mail de login volta.
-        if (novoEmail !== null && atual.email) await db.auth.admin.updateUserById(String(atual.auth_user_id), { email: String(atual.email), email_confirm: true }).catch(() => undefined);
-        return json({ erro: publicError(error) }, error.code === "42501" ? 403 : 400);
+      if (error) return json({ erro: publicError(error) }, error.code === "42501" ? 403 : 400);
+
+      // 2) Login (e-mail e/ou senha) só depois do cadastro auditado.
+      if (novoEmail !== null || novaSenha !== null) {
+        const { error: authErro } = await db.auth.admin.updateUserById(String(atual.auth_user_id), {
+          ...(novoEmail !== null ? { email: novoEmail, email_confirm: true } : {}),
+          ...(novaSenha !== null ? { password: novaSenha } : {}),
+        });
+        if (authErro) {
+          // O login não mudou: devolve o cadastro ao estado anterior pela mesma RPC
+          // auditada (a trilha fica com a alteração e a reversão), para que a
+          // resposta de erro signifique "nada foi alterado".
+          const reversao = valoresAnterioresColaborador(atual, patch);
+          if (Object.keys(reversao).length > 0) {
+            const { error: reversaoErro } = await db.rpc("admin_salvar_colaborador_auditado", {
+              p_actor_auth_id: adminId, p_id: id, p_dados: { ...reversao, updated_at: new Date().toISOString() },
+            });
+            if (reversaoErro) {
+              console.error("STAFF_PATCH_REVERSAO_FALHOU: login inalterado, cadastro ficou com a alteração auditada.");
+              return json({
+                erro: "O acesso não foi atualizado, mas os dados do cadastro foram salvos. Recarregue a equipe e revise o colaborador.",
+                codigo: "STAFF_ACESSO_NAO_ATUALIZADO",
+              }, 500);
+            }
+          }
+          return json({ erro: publicError(authErro, "Não foi possível atualizar o acesso. Nenhuma alteração foi salva.") }, 400);
+        }
+        if (novaSenha !== null) {
+          const { error: logErro } = await db.from("logs_alteracoes").insert({ usuario: adminColaboradorId, acao: "redefiniu_senha_colaborador", entidade: "colaboradores", entidade_id: id, detalhes: {} });
+          if (logErro) console.error("STAFF_LOG_SENHA_FALHOU: senha redefinida; a alteração do cadastro já está auditada pela RPC.");
+        }
       }
       return json({ colaborador: data });
     }

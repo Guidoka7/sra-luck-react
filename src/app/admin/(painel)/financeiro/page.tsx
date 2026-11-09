@@ -7,7 +7,7 @@ import { ClienteDrawer, type AbaDrawer } from "@/components/admin/cliente-drawer
 import { formatarCpf } from "@/lib/cpf";
 import { formatarMoeda } from "@/lib/utils";
 import { financeiroApi } from "@/features/financeiro/financeiroApi";
-import { FUNIL_CLIENTE_LABEL } from "@/features/financeiro/types";
+import { AVISO_LEITURA_TRUNCADA, FUNIL_CLIENTE_LABEL } from "@/features/financeiro/types";
 import type { ClienteFunilItem, FunilClienteBucket, Recebivel, RecebidosSubfunil } from "@/features/financeiro/types";
 import type { Cliente } from "@/types/database";
 import styles from "@/components/admin/lista/AdminLista.module.css";
@@ -110,6 +110,7 @@ export default function FinanceiroPage() {
       setFunis(funil.funis);
       setClientesCompletos(lista as Cliente[]);
       setErro(null);
+      if (funil.truncado) toast.warning(AVISO_LEITURA_TRUNCADA);
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Falha ao carregar o funil de clientes.";
       setErro(msg); toast.error(msg);
@@ -127,6 +128,7 @@ export default function FinanceiroPage() {
       setRecebidosDia(recebidos.itens);
       setVencidosTotais(vencidos.itens);
       setErroRecebidos(null);
+      if (recebidos.truncado || vencidos.truncado) toast.warning(AVISO_LEITURA_TRUNCADA);
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Falha ao carregar recebidos e vencidos.";
       setErroRecebidos(msg);

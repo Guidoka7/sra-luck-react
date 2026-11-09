@@ -1,6 +1,7 @@
 import { etapaOperacionalValida, type DirecionamentoEtapa } from "../src/lib/etapaOperacional";
 import { fluxoValido, type FluxoReal } from "../src/lib/fluxoEtapa";
 import { createServiceSupabaseClient } from "./supabase";
+import { exigirLeituraCompleta, lerTodasAsLinhas } from "./supabase-paginacao";
 
 /**
  * Audit trail append-only: nenhuma coluna de contrato/parcelas/agendamentos
@@ -16,16 +17,15 @@ export async function carregarEtapasOperacionais(db: Db, clienteIds: string[]) {
   // Evita IN excessivo em bases grandes; preserva os últimos registros por cliente.
   for (let i = 0; i < clienteIds.length; i += 150) {
     const lote = clienteIds.slice(i, i + 150);
-    const { data, error } = await db.from("logs_alteracoes")
+    // Paginado: o `.limit(10000)` anterior era cortado em 1.000 pelo PostgREST
+    // e podia esconder o único direcionamento de uma cliente (SL-08).
+    const data = exigirLeituraCompleta(await lerTodasAsLinhas<any>(() => db.from("logs_alteracoes")
       .select("id,entidade_id,usuario,acao,created_at,detalhes")
       .eq("entidade", ENTIDADE)
       .eq("acao", ACAO)
       .in("entidade_id", lote)
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false })
-      .limit(10000);
-    if (error) throw error;
-    for (const log of data ?? []) {
+      .order("created_at", { ascending: false }), { chaveUnicaAscendente: false }), "Direcionamentos operacionais");
+    for (const log of data) {
       const id = String(log.entidade_id ?? "");
       if (!id || resultado.has(id)) continue;
       const etapa = (log.detalhes as Record<string, unknown> | null)?.etapa;

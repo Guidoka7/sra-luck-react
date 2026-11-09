@@ -87,6 +87,22 @@ describe("configuração e utilitários", () => {
     expect(contaAzulBloqueadaNoAmbiente({ VERCEL_ENV: "production", CONTA_AZUL_PRODUCAO_PERMITIDA: "1" } as Env)).toBe(false);
     expect(contaAzulBloqueadaNoAmbiente({ VERCEL_ENV: "preview" } as Env)).toBe(true);
     expect(contaAzulBloqueadaNoAmbiente({ VERCEL_ENV: "preview", CONTA_AZUL_PREVIEW_PERMITIDO: "1" } as Env)).toBe(false);
+    // Preview nunca herda a autorização de produção.
+    expect(contaAzulBloqueadaNoAmbiente({ VERCEL_ENV: "preview", CONTA_AZUL_PRODUCAO_PERMITIDA: "1" } as Env)).toBe(true);
+  });
+  it("fail-closed fora da Vercel: sem VERCEL_ENV (Docker/Coolify, wrangler, local, testes) fica desligada", () => {
+    expect(contaAzulBloqueadaNoAmbiente({} as Env)).toBe(true);
+    expect(contaAzulBloqueadaNoAmbiente({ VERCEL_ENV: "" } as Env)).toBe(true);
+    expect(contaAzulBloqueadaNoAmbiente({ VERCEL_ENV: "development" } as Env)).toBe(true);
+    expect(contaAzulBloqueadaNoAmbiente({ VERCEL_ENV: "staging" } as Env)).toBe(true);
+    // Hospedagem própria de produção liga só com a mesma autorização explícita, e só com "1".
+    expect(contaAzulBloqueadaNoAmbiente({ CONTA_AZUL_PRODUCAO_PERMITIDA: "1" } as Env)).toBe(false);
+    expect(contaAzulBloqueadaNoAmbiente({ CONTA_AZUL_PRODUCAO_PERMITIDA: "true" } as Env)).toBe(true);
+    // A variável de Preview não libera fora de um Preview da Vercel.
+    expect(contaAzulBloqueadaNoAmbiente({ CONTA_AZUL_PREVIEW_PERMITIDO: "1" } as Env)).toBe(true);
+  });
+  it("sincronização sem autorização de ambiente não executa (env vazio)", async () => {
+    expect(await sincronizarContaAzul(env, { origem: "manual", ator: "x" })).toMatchObject({ executada: false, motivo: "ambiente_desligado" });
   });
   it("hora de Brasília sem fuso", () => {
     expect(horaSaoPaulo(new Date("2026-09-24T15:04:05Z"))).toBe("2026-09-24T12:04:05");
@@ -218,8 +234,10 @@ describe("Conta Azul → Sra Luck", () => {
       ["GET https://api-v2.contaazul.com/v1/financeiro/eventos-financeiros/E1/parcelas", () => [200, [quitadaCa()]]],
       ["GET https://api-v2.contaazul.com/v1/financeiro/eventos-financeiros/parcelas/P1", () => [200, quitadaCa()]],
     ], { conta_azul_vinculos: [vinculo()] });
-    const r1 = await sincronizarContaAzul(env, { origem: "manual", ator: "dev-console:owner" }, m5.deps);
-    const r2 = await sincronizarContaAzul(env, { origem: "manual", ator: "dev-console:owner" }, m5.deps);
+    // A sincronização completa passa pela trava de ambiente: o teste se autoriza explicitamente.
+    const envAutorizado = { CONTA_AZUL_PRODUCAO_PERMITIDA: "1" } as Env;
+    const r1 = await sincronizarContaAzul(envAutorizado, { origem: "manual", ator: "dev-console:owner" }, m5.deps);
+    const r2 = await sincronizarContaAzul(envAutorizado, { origem: "manual", ator: "dev-console:owner" }, m5.deps);
     expect(r1).toMatchObject({ executada: true, status: "processado", leitura: { baixasAplicadas: 1 } });
     expect(r2).toMatchObject({ executada: true, leitura: { baixasAplicadas: 0 } });
     expect(m5.tabela("financeiro_recebimentos")).toHaveLength(1);

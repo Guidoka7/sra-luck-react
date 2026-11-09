@@ -2,7 +2,7 @@
  * Leitor de carnês — revisão (admin, desktop-first, responsivo).
  * Tokens locais seguindo a identidade do drawer da cliente.
  */
-.layer{--wine:#7A2632;--wine2:#96313F;--rose:#AD686B;--soft:#FAF7F7;--blush:#F6E4E6;--text:#3D2A2C;--muted:#7A686C;--ok:#16833d;--okBg:rgba(22,163,74,.10);--warn:#9A6512;--warnBg:#FFF5D9;--err:#B42318;--errBg:#FDECEC;--border:rgba(122,38,50,.12);position:fixed;inset:0;z-index:1100;display:grid;place-items:center;padding:16px;background:rgba(19,15,16,.58);backdrop-filter:blur(2px);font-family:Inter,Arial,Helvetica,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased}
+.layer{--wine:var(--sl-zip-primary,#7A2632);--wine2:var(--sl-zip-primary-light,#96313F);--rose:var(--sl-zip-accent,#AD686B);--soft:#FAF7F7;--blush:#F6E4E6;--text:#3D2A2C;--muted:#7A686C;--ok:#16833d;--okBg:rgba(22,163,74,.10);--warn:#9A6512;--warnBg:#FFF5D9;--err:#B42318;--errBg:#FDECEC;--border:rgba(122,38,50,.12);position:fixed;inset:0;z-index:1100;display:grid;place-items:center;padding:16px;background:rgba(19,15,16,.58);backdrop-filter:blur(2px);font-family:Inter,Arial,Helvetica,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased}
 .layer *{box-sizing:border-box}
 :where(.layer) :where(button,input,select){font-family:inherit}
 .dialog{width:min(1180px,100%);height:min(860px,100%);display:flex;flex-direction:column;background:#FFFDFC;border-radius:12px;box-shadow:0 24px 70px rgba(25,15,18,.3);overflow:hidden}

@@ -3,12 +3,16 @@ import { chaveOpcaoVenda, validarCamposVenda } from "../src/lib/opcoesVenda";
 import { opcoesAcessoApp } from "./regras-operacionais";
 import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { lerPaginas, lerTodasAsLinhas } from "./supabase-paginacao";
 import { getCookie, verificarTokenAdmin } from "./session";
 import { buscarColaboradorAdminAtivo, temPermissaoAdmin, PERMISSOES_ADMIN } from "./admin-auth";
 import { dataNascimentoValida, getAppAccessRequirements } from "./app-access";
 import { hojeSaoPaulo } from "../src/lib/dataCivil";
 import { validarGeografiaDoPerfil } from "./cliente-geografia";
 import { colunaRegiaoAusente, semColunaRegiao } from "./regiao-compat";
+import { alteracoesConfiguracao, CODIGO_CONFIRMACAO_PIX, detalhesAuditoriaConfiguracao, resumoAlteracaoPix } from "./configuracoes-auditoria";
+import { adminBoletosLegado } from "./admin-boletos-legado";
+import { rotaLegadaDesativada } from "./rotas-legadas";
 
 type Json = Record<string, any>;
 
@@ -23,20 +27,15 @@ export function exclusaoClienteDeveArquivar(error: unknown): boolean {
 function json(data: unknown, status = 200) { return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } }); }
 async function body(request: Request): Promise<Json> { try { return await request.json(); } catch { return {}; } }
 
+// Paginação compartilhada (worker/supabase-paginacao.ts) com a assinatura
+// antiga: quem chama aplica ordenação e range. Sem canal para avisar a tela,
+// passar do teto continua sendo erro em vez de lista incompleta.
 async function todasAsLinhas<T = Json>(
   carregar: (de: number, ate: number) => PromiseLike<{ data: T[] | null; error: any }>,
 ): Promise<{ data: T[]; error: any }> {
-  const data: T[] = [];
-  const tamanho = 1000;
-  for (let pagina = 0; pagina < 100; pagina++) {
-    const de = pagina * tamanho;
-    const resultado = await carregar(de, de + tamanho - 1);
-    if (resultado.error) return { data, error: resultado.error };
-    const lote = resultado.data ?? [];
-    data.push(...lote);
-    if (lote.length < tamanho) return { data, error: null };
-  }
-  return { data, error: { message: "Leitura excedeu o limite operacional de 100 mil registros." } };
+  const leitura = await lerPaginas<T>(carregar);
+  if (leitura.truncado) return { data: [], error: { message: "Leitura excedeu o limite operacional de 100 mil registros." } };
+  return { data: leitura.data, error: leitura.error };
 }
 async function exigirAdmin(request: Request, env: Env) { if (!env.CLIENTE_SESSION_SECRET) return json({ erro: "Serviço temporariamente indisponível." }, 503); const token=getCookie(request,"admin_session"); return (await verificarTokenAdmin(token,env.CLIENTE_SESSION_SECRET))?null:json({erro:"Sessão administrativa expirada."},401); }
 
@@ -51,6 +50,12 @@ async function exigirPermissao(request: Request, env: Env, permissao: string, me
   } catch {
     return json({ erro: "Não foi possível validar sua permissão agora." }, 503);
   }
+}
+
+/** Ator gravado em logs_alteracoes, no padrão do Financeiro (admin:<adminId>; o Dev Console vira admin:dev-console:<ator>). */
+async function atorAdmin(request: Request, env: Env): Promise<string> {
+  const sessao = env.CLIENTE_SESSION_SECRET ? await verificarTokenAdmin(getCookie(request, "admin_session"), env.CLIENTE_SESSION_SECRET) : null;
+  return sessao ? `admin:${sessao.adminId}` : "admin";
 }
 
 async function checarRegiao(db:ReturnType<typeof createServiceSupabaseClient>,patch:Record<string,any>,novo:boolean):Promise<Response|null>{
@@ -300,12 +305,16 @@ export async function adminApi(request: Request, env: Env): Promise<Response | n
     return json({ok:true,arquivado:false});
   }
   const cb=path.match(/^\/api\/admin\/clientes\/([^/]+)\/(boletos|parcelas)$/);if(cb){const id=decodeURIComponent(cb[1]);if(request.method==="GET"){const {data,error}=await supabase.from("boletos").select("id,cliente_id,numero_parcela,total_parcelas,valor,data_vencimento,status,comprovante_url,boleto_url,data_pagamento,observacoes,suspensa,suspensa_em,suspensa_por,created_at,updated_at").eq("cliente_id",id).order("numero_parcela",{ascending:true});if(error)return json({erro:publicError(error)},500);return json({boletos:data??[],parcelas:data??[]});}const semPermissaoParcelas=await exigirPermissao(request,env,PERMISSOES_ADMIN.FINANCEIRO_BAIXA_MANUAL,"Seu papel não tem permissão para alterar parcelas.");if(semPermissaoParcelas)return semPermissaoParcelas;const b=await body(request);if(request.method==="POST"&&cb[2]==="boletos"){const {data:c}=await supabase.from("clientes").select("valor_contrato,quantidade_parcelas,taxa_administrativa_percentual").eq("id",id).maybeSingle();const total=Math.max(Number(b.totalParcelas??c?.quantidade_parcelas??1),1);const valor=Number(b.valor??((Number(c?.valor_contrato??0)*(1+Number(c?.taxa_administrativa_percentual??0)/100))/total));const rows=Array.from({length:total},(_,i)=>({cliente_id:id,numero_parcela:i+1,total_parcelas:total,valor,data_vencimento:b.dataVencimento??null,status:"pendente"}));const {data,error}=await supabase.from("boletos").insert(rows).select("*");if(error)return json({erro:publicError(error)},400);return json({boletos:data});}if(request.method==="POST"&&cb[2]==="parcelas"){if(b.acao==="excluir"&&b.boletoId){const {error}=await supabase.from("boletos").delete().eq("id",b.boletoId).eq("cliente_id",id);if(error)return json({erro:publicError(error)},400);return json({ok:true});}if(b.acao==="editar"&&b.boletoId){const patch:any={};if(b.valor!==undefined)patch.valor=Number(b.valor);if(b.dataVencimento!==undefined)patch.data_vencimento=b.dataVencimento||null;const {data,error}=await supabase.from("boletos").update(patch).eq("id",b.boletoId).eq("cliente_id",id).select("*").single();if(error)return json({erro:publicError(error)},400);return json({boleto:data});}}if(request.method==="PATCH"){const idB=b.boletoId;if(!idB)return json({erro:"Boleto não informado."},400);const patch:any={};if(b.valor!==undefined)patch.valor=Number(b.valor);if(b.dataVencimento!==undefined)patch.data_vencimento=b.dataVencimento||null;if(b.status!==undefined)patch.status=b.status;const {data,error}=await supabase.from("boletos").update(patch).eq("id",idB).eq("cliente_id",id).select("*").single();if(error)return json({erro:publicError(error)},400);return json({boleto:data});}}
-  if(path==="/api/admin/boletos"&&request.method==="GET"){let q=supabase.from("boletos").select("id,cliente_id,numero_parcela,total_parcelas,valor,data_vencimento,status,comprovante_url,boleto_url,data_pagamento,observacoes,suspensa,suspensa_em,suspensa_por,created_at,updated_at,clientes(id,nome_completo,cpf)").order("created_at",{ascending:false});const status=url.searchParams.get("status"),cid=url.searchParams.get("cliente_id");if(status&&status!=="todos")q=q.eq("status",status);if(cid)q=q.eq("cliente_id",cid);const {data,error}=await q;if(error)return json({erro:publicError(error)},500);return json({boletos:(data??[]).map((x:any)=>({...x,valor:Number(x.valor)}))});}
-  const boleto=path.match(/^\/api\/admin\/boletos\/([^/]+)$/);if(boleto&&request.method==="PATCH"){const id=decodeURIComponent(boleto[1]),b=await body(request),acao=b.acao;const permissao=acao==="confirmar"||acao==="rejeitar"?PERMISSOES_ADMIN.FINANCEIRO_VALIDAR_COMPROVANTE:PERMISSOES_ADMIN.FINANCEIRO_BAIXA_MANUAL;const semPermissao=await exigirPermissao(request,env,permissao,acao==="confirmar"||acao==="rejeitar"?"Seu papel não tem permissão para validar comprovantes.":"Seu papel não tem permissão para alterar o status financeiro.");if(semPermissao)return semPermissao;const status=acao==="confirmar"?"pago":acao==="rejeitar"?"rejeitado":b.status;if(!status)return json({erro:"Ação de pagamento inválida."},400);const {data,error}=await supabase.from("boletos").update({status,observacoes:b.observacoes??undefined,data_pagamento:acao==="confirmar"?hojeSaoPaulo():undefined}).eq("id",id).select("*").single();if(error)return json({erro:publicError(error)},400);return json({boleto:data});}
-  if(path==="/api/admin/boletos/lote"&&request.method==="PATCH"){const semPermissao=await exigirPermissao(request,env,PERMISSOES_ADMIN.FINANCEIRO_BAIXA_MANUAL,"Seu papel não tem permissão para realizar baixa em lote.");if(semPermissao)return semPermissao;const b=await body(request),ids=Array.isArray(b.ids)?b.ids:[];if(!ids.length)return json({erro:"Nenhum boleto selecionado."},400);const {data,error}=await supabase.from("boletos").update({status:b.status??"pago",data_pagamento:b.dataPagamento??hojeSaoPaulo()}).in("id",ids).select("*");if(error)return json({erro:publicError(error)},400);return json({boletos:data??[]});}
+  if(path==="/api/admin/boletos"&&request.method==="GET"){const status=url.searchParams.get("status"),cid=url.searchParams.get("cliente_id");const leitura=await lerTodasAsLinhas<any>(()=>{let q=supabase.from("boletos").select("id,cliente_id,numero_parcela,total_parcelas,valor,data_vencimento,status,comprovante_url,boleto_url,data_pagamento,observacoes,suspensa,suspensa_em,suspensa_por,created_at,updated_at,clientes(id,nome_completo,cpf)").order("created_at",{ascending:false});if(status&&status!=="todos")q=q.eq("status",status);if(cid)q=q.eq("cliente_id",cid);return q;});if(leitura.error)return json({erro:publicError(leitura.error)},500);return json({boletos:leitura.data.map((x:any)=>({...x,valor:Number(x.valor)})),truncado:leitura.truncado});}
+  // SL-07: PATCH /api/admin/boletos/:id e /lote não gravam mais status livre (ver admin-boletos-legado.ts).
+  const boletosLegado=await adminBoletosLegado(request,env,path);if(boletosLegado)return boletosLegado;
   if(path==="/api/admin/datas"&&request.method==="GET"){const ano=Number(url.searchParams.get("ano")),mes=Number(url.searchParams.get("mes"));let q=supabase.from("datas").select("*").order("data",{ascending:true});if(ano&&mes){const ini=`${ano}-${String(mes).padStart(2,"0")}-01`,next=mes===12?`${ano+1}-01-01`:`${ano}-${String(mes+1).padStart(2,"0")}-01`;q=q.gte("data",ini).lt("data",next);}const {data,error}=await q;if(error)return json({erro:publicError(error)},500);const ids=(data??[]).map((x:any)=>x.id);let ag:any[]=[];if(ids.length){const r=await supabase.from("agendamentos").select("data_id,cliente_id,status").in("data_id",ids).eq("status","confirmado");ag=r.data??[];}const counts=new Map<string,number>();for(const a of ag)counts.set(a.data_id,(counts.get(a.data_id)??0)+1);return json({datas:(data??[]).map((x:any)=>({...x,vagasOcupadas:counts.get(x.id)??0}))});}
   if(path==="/api/admin/datas"&&request.method==="POST"){const semPermissao=await exigirPermissao(request,env,PERMISSOES_ADMIN.AGENDA_GERENCIAR,"Seu papel não tem permissão para gerenciar a agenda.");if(semPermissao)return semPermissao;const b=await body(request);if(!b.data)return json({erro:"Data obrigatória."},400);const {data,error}=await supabase.from("datas").insert({data:b.data,vagas_totais:Number(b.vagasTotais??1),status:"disponivel"}).select("*").single();if(error)return json({erro:error.code==="23505"?"Esta data já está liberada.":publicError(error)},400);return json({data});}
-  const dm=path.match(/^\/api\/admin\/datas\/([^/]+)$/);if(dm&&(request.method==="PATCH"||request.method==="DELETE")){const semPermissao=await exigirPermissao(request,env,PERMISSOES_ADMIN.AGENDA_GERENCIAR,"Seu papel não tem permissão para gerenciar a agenda.");if(semPermissao)return semPermissao;const id=decodeURIComponent(dm[1]);if(request.method==="DELETE"){const {error}=await supabase.from("datas").delete().eq("id",id);if(error)return json({erro:publicError(error)},400);return json({ok:true});}const b=await body(request),patch:any={};if(b.status!==undefined)patch.status=b.status;if(b.vagasTotais!==undefined)patch.vagas_totais=Math.max(Number(b.vagasTotais),0);const {data,error}=await supabase.from("datas").update(patch).eq("id",id).select("*").single();if(error)return json({erro:publicError(error)},400);return json({data});}
+  const dm=path.match(/^\/api\/admin\/datas\/([^/]+)$/);
+  // SL-09: sem consumidor no frontend; a FK agendamentos.data_id é ON DELETE CASCADE,
+  // então a exclusão apagava os agendamentos do dia (com comparecimento e quitação).
+  if(dm&&request.method==="DELETE")return rotaLegadaDesativada("Excluir uma data da agenda foi desativado: a exclusão apagava em cascata os agendamentos do dia. Para impedir novos agendamentos, feche a data na Central da Agenda.",["POST /api/admin/central/termos/data"]);
+  if(dm&&request.method==="PATCH"){const semPermissao=await exigirPermissao(request,env,PERMISSOES_ADMIN.AGENDA_GERENCIAR,"Seu papel não tem permissão para gerenciar a agenda.");if(semPermissao)return semPermissao;const id=decodeURIComponent(dm[1]);const b=await body(request),patch:any={};if(b.status!==undefined)patch.status=b.status;if(b.vagasTotais!==undefined)patch.vagas_totais=Math.max(Number(b.vagasTotais),0);const {data,error}=await supabase.from("datas").update(patch).eq("id",id).select("*").single();if(error)return json({erro:publicError(error)},400);return json({data});}
   if(path==="/api/admin/configuracoes"){
     if(request.method==="GET"){
       const {data,error}=await supabase.from("configuracoes").select("*").maybeSingle();
@@ -328,9 +337,25 @@ export async function adminApi(request: Request, env: Env): Promise<Response | n
       if(b.temaCorPrimaria!==undefined){const v=hex(b.temaCorPrimaria);if(!v)return json({erro:"Cor principal inválida."},400);patch.tema_cor_primaria=v;}
       if(b.temaCorSecundaria!==undefined){const v=hex(b.temaCorSecundaria);if(!v)return json({erro:"Cor secundária inválida."},400);patch.tema_cor_secundaria=v;}
       if(b.temaCorDestaque!==undefined){const v=hex(b.temaCorDestaque);if(!v)return json({erro:"Cor de destaque inválida."},400);patch.tema_cor_destaque=v;}
+      // SL-06: toda alteração fica em logs_alteracoes (antes/depois) e a troca da
+      // chave PIX ou do QR Code, que as clientes usam para pagar, exige confirmação.
+      const {data:atual,error:erroAtual}=await supabase.from("configuracoes").select("*").eq("id",1).maybeSingle();
+      if(erroAtual)return json({erro:publicError(erroAtual)},500);
+      const alteracoes=alteracoesConfiguracao(atual,patch);
+      if(!alteracoes.length)return json({configuracoes:atual??{}});
+      const pix=resumoAlteracaoPix(alteracoes);
+      if(pix&&b.confirmarAlteracaoPix!==true)return json({erro:"A chave PIX e o QR Code são exibidos às clientes para pagamento. Confirme a alteração para salvar.",codigo:CODIGO_CONFIRMACAO_PIX,pix},409);
+      const usuario=await atorAdmin(request,env);
+      const detalhes=await detalhesAuditoriaConfiguracao(alteracoes);
+      // Auditoria antes da gravação: sem registro, nada é alterado.
+      const {data:log,error:erroLog}=await supabase.from("logs_alteracoes").insert({usuario,acao:pix?"alterou_pix_configuracoes":"alterou_configuracoes",entidade:"configuracoes",entidade_id:"1",detalhes:{...detalhes,confirmacao_explicita:Boolean(pix)}}).select("id").single();
+      if(erroLog||!log)return json({erro:"Não foi possível registrar a auditoria da alteração. Nada foi salvo."},503);
       patch.updated_at=new Date().toISOString();
       const r=await supabase.from("configuracoes").update(patch).eq("id",1).select("*").maybeSingle();
-      if(r.error)return json({erro:publicError(r.error)},400);
+      if(r.error){
+        await supabase.from("logs_alteracoes").insert({usuario,acao:"falhou_alterar_configuracoes",entidade:"configuracoes",entidade_id:"1",detalhes:{log_id:log.id,campos:detalhes.campos}});
+        return json({erro:publicError(r.error)},400);
+      }
       return json({configuracoes:r.data});
     }
   }
@@ -338,33 +363,9 @@ export async function adminApi(request: Request, env: Env): Promise<Response | n
   if(path==="/api/admin/agenda-mensal"&&request.method==="GET"){const ano=Number(url.searchParams.get("ano"))||new Date().getFullYear();const {data,error}=await supabase.from("agendamentos").select("id,cliente_id,status,horario_termos,datas(data),clientes(nome_completo)").gte("datas.data",`${ano}-01-01`).lt("datas.data",`${ano+1}-01-01`).order("created_at",{ascending:true});if(error)return json({erro:publicError(error)},500);return json({agendamentos:data??[]});}
   if(path==="/api/admin/remarcacoes"){
     if(request.method==="GET"){const {data,error}=await supabase.from("solicitacoes_remarcacao_agendamento").select("id,tipo,data_solicitada,horario_termos,status,created_at,clientes(nome_completo)").eq("status","pendente").order("created_at",{ascending:true}).limit(100);if(error)return json({remarcacoes:[]});return json({remarcacoes:data??[]});}
-    if(request.method==="POST"){
-      const semPermissao=await exigirPermissao(request,env,PERMISSOES_ADMIN.AGENDA_GERENCIAR,"Seu papel não tem permissão para analisar remarcações.");if(semPermissao)return semPermissao;
-      const b=await body(request);
-      if(!b.id||!["aprovar","recusar"].includes(b.acao))return json({erro:"Solicitação inválida."},400);
-      const {data:solicitacao,error:erroSolicitacao}=await supabase.from("solicitacoes_remarcacao_agendamento").select("id,agendamento_id,tipo,data_id,data_solicitada,horario_termos,status").eq("id",b.id).maybeSingle();
-      if(erroSolicitacao)return json({erro:publicError(erroSolicitacao)},500);
-      if(!solicitacao)return json({erro:"Solicitação não encontrada."},404);
-      if(solicitacao.status!=="pendente")return json({erro:"Esta solicitação já foi analisada."},409);
-      if(b.acao==="recusar"){const {data,error}=await supabase.from("solicitacoes_remarcacao_agendamento").update({status:"recusada",analisada_em:new Date().toISOString()}).eq("id",b.id).select("*").single();if(error)return json({erro:publicError(error)},400);return json({remarcacao:data});}
-      if(solicitacao.tipo==="termos"){
-        if(!solicitacao.data_id||!solicitacao.horario_termos)return json({erro:"Solicitação sem data ou horário válidos."},400);
-        const {data:dataAlvo}=await supabase.from("datas").select("id,vagas_totais,status").eq("id",solicitacao.data_id).maybeSingle();
-        if(!dataAlvo||dataAlvo.status!=="disponivel")return json({erro:"Essa data não está mais disponível para aprovar."},409);
-        const {count}=await supabase.from("agendamentos").select("id",{count:"exact",head:true}).eq("data_id",solicitacao.data_id).eq("status","confirmado").neq("id",solicitacao.agendamento_id);
-        if((count??0)>=dataAlvo.vagas_totais)return json({erro:"Essa data não está mais disponível para aprovar."},409);
-        const {error:erroAplicar,count:linhasAfetadas}=await supabase.from("agendamentos").update({data_id:solicitacao.data_id,horario_termos:solicitacao.horario_termos,updated_at:new Date().toISOString()},{count:"exact"}).eq("id",solicitacao.agendamento_id).eq("status","confirmado");
-        if(erroAplicar)return json({erro:"Não foi possível aplicar a nova data dos termos."},500);
-        if(!linhasAfetadas)return json({erro:"O agendamento não está mais disponível para alteração."},409);
-      } else {
-        if(!solicitacao.data_solicitada)return json({erro:"Solicitação sem data válida."},400);
-        const {error:erroAplicar}=await supabase.rpc("agendar_cirurgia_data",{p_agendamento_id:solicitacao.agendamento_id,p_data:solicitacao.data_solicitada});
-        if(erroAplicar){const m=String(erroAplicar.message??"");if(m.includes("DATA_CIRURGIA_OCUPADA")||m.includes("DATA_CIRURGIA_INDISPONIVEL"))return json({erro:"Essa data não está mais disponível para aprovar."},409);return json({erro:"Não foi possível aplicar a nova data da cirurgia."},500);}
-      }
-      const {data,error}=await supabase.from("solicitacoes_remarcacao_agendamento").update({status:"aprovada",analisada_em:new Date().toISOString()}).eq("id",b.id).select("*").single();
-      if(error)return json({erro:publicError(error)},400);
-      return json({remarcacao:data});
-    }
+    // SL-09: a análise (POST) não tem consumidor no frontend. A aprovação de cirurgia usava
+    // agendar_cirurgia_data (regra substituída) e a de termos contava vagas e depois gravava, sem trava.
+    if(request.method==="POST")return rotaLegadaDesativada("A análise de remarcações por esta rota foi desativada: ela usava a regra antiga da agenda e não travava as vagas. Remarque pela Central da Agenda.",["POST /api/admin/central/termos/reagendar","POST /api/admin/central/cirurgia/agendar"]);
   }
   if(path==="/api/admin/datas-liberacao-financeira"&&request.method==="GET"){const {data,error}=await supabase.from("datas_liberacao_financeira").select("*").order("data",{ascending:true});if(error)return json({erro:publicError(error)},500);return json({datas:data??[]});}
   if(path==="/api/admin/previsoes-liberacao"&&request.method==="GET"){const {data,error}=await supabase.from("agendamentos").select("id,cliente_id,previsao_liberacao_financeira,status,clientes(id,nome_completo,cpf)").not("previsao_liberacao_financeira","is",null).order("previsao_liberacao_financeira",{ascending:true});if(error)return json({previsoes:[]});return json({previsoes:data??[]});}

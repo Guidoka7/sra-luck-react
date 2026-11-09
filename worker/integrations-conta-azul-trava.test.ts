@@ -35,6 +35,14 @@ describe("Conta Azul desligada no ambiente: telas gerais de integração", () =>
     expect(await trava(liberado, "/api/admin/integrations/credenciais", { provedor: "conta_azul", chave: "client_id", valor: "x" })).toBeNull();
   });
 
+  it("sem VERCEL_ENV (Docker/Coolify, wrangler, local) também recusa, salvo autorização explícita", async () => {
+    const path = "/api/admin/integrations/estado";
+    const body = { provedor: "conta_azul", ativo: true };
+    expect((await trava({} as Env, path, body))?.status).toBe(503);
+    expect((await trava({ VERCEL_ENV: "development" } as Env, path, body))?.status).toBe(503);
+    expect(await trava({ CONTA_AZUL_PRODUCAO_PERMITIDA: "1" } as Env, path, body)).toBeNull();
+  });
+
   it("a trava não consome o corpo da requisição", async () => {
     const path = "/api/admin/integrations/credenciais";
     const req = post(path, { provedor: "rd_station", chave: "token", valor: "x" });

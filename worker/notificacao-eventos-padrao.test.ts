@@ -8,7 +8,8 @@ it("recusa variável que não pertence ao aviso", () => {
 });
 import { despacharPushPendentes, urlDoDestino } from "./notificacoes-despacho";
 
-const migration = readFileSync(new URL("../supabase/migration_093_avisos_jornada_cliente.sql", import.meta.url), "utf8");
+// Normaliza CRLF: no Windows (core.autocrlf=true) o checkout troca as quebras de linha.
+const migration = readFileSync(new URL("../supabase/migration_093_avisos_jornada_cliente.sql", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
 describe("catálogo dos avisos da jornada", () => {
   it("tem chaves únicas e textos válidos, só com as variáveis de cada aviso", () => {

@@ -5,8 +5,10 @@ import { ProfilePhotoPicker } from "@/components/cliente/ProfilePhotoPicker";
 import { registrarErro } from "@/lib/monitoramento";
 import { ConfiguracoesApp } from "@/pages/client/ConfiguracoesApp";
 import { prazoLiberacaoDiasUteis } from "@/lib/clienteAgenda";
+import { hrefTelefone } from "@/lib/contatoAtendimento";
 
-const TELEFONE_ATENDIMENTO = "0800 000-5282";
+/** Marcas locais da antiga ativação de biometria, removidas ao abrir o Mais. */
+const CHAVES_BIOMETRIA_ANTIGAS = ["sra-luck-biometria-ativa", "sra-luck-biometria-credential-id"];
 
 type SubTela = "documentos" | "jornada" | "atendimento" | "faq" | "configuracoes" | "seguranca" | null;
 export type MaisSubTelaInicial = Extract<SubTela, "jornada" | "atendimento" | "configuracoes">;
@@ -25,7 +27,7 @@ const faqs = () => [
   { pergunta: "Como funciona a liberação da minha agenda?", resposta: `Ao atingir o percentual mínimo de parcelas pagas do seu plano, você pode solicitar a liberação financeira no app. Aprovado o levantamento e confirmado o custeio do saldo, você segue para os termos. Depois da assinatura dos termos e da quitação confirmada, é iniciada a liberação da agenda da cirurgia, que ocorre em até ${prazoLiberacaoDiasUteis()} dias úteis.` },
   { pergunta: "Onde vejo meus comprovantes enviados?", resposta: "Na aba Financeiro, cada parcela mostra o status do comprovante: em análise, confirmado ou rejeitado." },
   { pergunta: "Posso pagar uma parcela no cartão de crédito?", resposta: "Sim. Ao abrir o pagamento de uma parcela, a opção de cartão leva você para o checkout seguro do Mercado Pago." },
-  { pergunta: "Como funcionam os pontos do Clube de Vantagens?", resposta: "Na aba Prêmios você acompanha o saldo, as movimentações, indicações e os benefícios disponíveis no Clube de vantagens." },
+  { pergunta: "O que é o Clube de Vantagens?", resposta: "É um espaço que a Sra. Luck está preparando para celebrar as conquistas da sua jornada. Ele ainda está em desenvolvimento: por enquanto não há pontos, prêmios ou indicações para acompanhar no app. Quando estiver disponível, ele aparecerá na aba Prêmios." },
 ];
 
 function IconeMenu({ tipo }: { tipo: "documentos" | "jornada" | "atendimento" | "faq" | "configuracoes" | "seguranca" | "sair" }) {
@@ -59,18 +61,11 @@ function FaqItem({ pergunta, resposta }: { pergunta: string; resposta: string })
   </div>;
 }
 
-function IconeBiometria() {
-  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round"><path d="M8.7 3.8A7.8 7.8 0 0 1 19.9 10"/><path d="M4.1 10a7.8 7.8 0 0 1 1.7-4.1"/><path d="M4 14.2c.3 2.4 1.3 4.5 3 6"/><path d="M8 11.2a4 4 0 0 1 7.9.8c0 3.9-1.1 7-3.2 9.2"/><path d="M8 15.1c.2 2.1.8 3.9 1.9 5.5"/><path d="M11.9 8a4 4 0 0 0-3.6 2.3"/></svg>;
-}
-
 export function MaisTab({ nomeCliente, onSair, renderJornada, initialSubTela = null, onInitialSubTelaConsumed }: MaisTabProps) {
   const [sub, setSub] = useState<SubTela>(initialSubTela);
-  const [contato, setContato] = useState<{ whatsapp: string | null; telefone: string | null }>({ whatsapp: null, telefone: TELEFONE_ATENDIMENTO });
+  // Canais vêm da configuração da equipe; sem valor configurado, a ação não aparece.
+  const [contato, setContato] = useState<{ whatsapp: string | null; telefone: string | null }>({ whatsapp: null, telefone: null });
   const [contatoFalhou, setContatoFalhou] = useState(false);
-  const [biometriaSuportada, setBiometriaSuportada] = useState<boolean | null>(null);
-  const [biometriaAtiva, setBiometriaAtiva] = useState(false);
-  const [biometriaProcessando, setBiometriaProcessando] = useState(false);
-  const [biometriaMensagem, setBiometriaMensagem] = useState<string | null>(null);
 
   useEffect(() => {
     if (!initialSubTela) return;
@@ -88,78 +83,26 @@ export function MaisTab({ nomeCliente, onSair, renderJornada, initialSubTela = n
         }
         return r.json();
       })
-      .then((dados) => { if (dados) setContato({ whatsapp: dados.whatsappContato ?? null, telefone: TELEFONE_ATENDIMENTO }); })
+      .then((dados) => { if (dados) setContato({ whatsapp: dados.whatsappContato ?? null, telefone: dados.telefoneContato ?? null }); })
       .catch((error) => {
         setContatoFalhou(true);
         registrarErro({ mensagem: error instanceof Error ? error.message : "Falha ao carregar canais de atendimento", nivel: "warn", codigo: "CLIENT_CONFIG_LOAD_FAILED", action: "client.config.read" });
       });
   }, []);
 
+  // A antiga "Ativar biometria" só gravava estas marcas locais, sem proteger o acesso.
   useEffect(() => {
-    try { setBiometriaAtiva(localStorage.getItem("sra-luck-biometria-ativa") === "true"); } catch {}
-    if (!window.isSecureContext || !("PublicKeyCredential" in window) || typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable !== "function") {
-      setBiometriaSuportada(false);
-      return;
-    }
-    void PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()
-      .then(setBiometriaSuportada)
-      .catch(() => setBiometriaSuportada(false));
+    try { for (const chave of CHAVES_BIOMETRIA_ANTIGAS) localStorage.removeItem(chave); } catch { /* armazenamento indisponível */ }
   }, []);
 
-  async function ativarBiometria() {
-    if (!biometriaSuportada || biometriaProcessando) return;
-    setBiometriaProcessando(true);
-    setBiometriaMensagem(null);
-    try {
-      const challenge = new Uint8Array(32);
-      const userId = new Uint8Array(16);
-      crypto.getRandomValues(challenge);
-      crypto.getRandomValues(userId);
-      const credential = await navigator.credentials.create({
-        publicKey: {
-          challenge,
-          rp: { name: "Sra. Luck" },
-          user: { id: userId, name: `cliente-local-${Date.now()}`, displayName: "Cliente Sra. Luck" },
-          pubKeyCredParams: [
-            { type: "public-key", alg: -7 },
-            { type: "public-key", alg: -257 },
-          ],
-          authenticatorSelection: { authenticatorAttachment: "platform", residentKey: "preferred", userVerification: "required" },
-          timeout: 60000,
-          attestation: "none",
-        },
-      });
-      if (!(credential instanceof PublicKeyCredential)) throw new Error("Não foi possível registrar a biometria neste aparelho.");
-      try {
-        localStorage.setItem("sra-luck-biometria-ativa", "true");
-        localStorage.setItem("sra-luck-biometria-credential-id", credential.id);
-      } catch {}
-      setBiometriaAtiva(true);
-      setBiometriaMensagem("Biometria ativada neste dispositivo.");
-    } catch (error) {
-      const cancelada = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "AbortError");
-      setBiometriaMensagem(cancelada ? "Ativação cancelada." : "Não foi possível ativar a biometria neste dispositivo.");
-      if (!cancelada) registrarErro({ mensagem: error instanceof Error ? error.message : "Falha ao ativar biometria", nivel: "warn", codigo: "CLIENT_BIOMETRIC_ENABLE_FAILED", action: "client.security.biometric.enable" });
-    } finally {
-      setBiometriaProcessando(false);
-    }
-  }
-
-  function desativarBiometria() {
-    try {
-      localStorage.removeItem("sra-luck-biometria-ativa");
-      localStorage.removeItem("sra-luck-biometria-credential-id");
-    } catch {}
-    setBiometriaAtiva(false);
-    setBiometriaMensagem("Biometria desativada neste dispositivo.");
-  }
+  const telefoneHref = hrefTelefone(contato.telefone);
 
   if (sub === "documentos") return <div className="sl-tab pb-6"><SubHeader titulo="Meus documentos" onVoltar={() => setSub(null)} /><div className="px-[18px] pt-4"><div className="rounded-[18px] border border-[#ECE2DF] bg-white p-4"><div className="flex h-10 w-10 items-center justify-center rounded-[13px] border border-[#E9D9D5] bg-[#FFF9F8] text-[#B86575]"><IconeMenu tipo="documentos"/></div><div className="pt-3 font-heading text-[19px] font-semibold text-[#43322F]">Documentos da sua jornada</div><p className="pt-1 text-[10.8px] font-light leading-[1.55] text-[#8D7D79]">Para solicitar uma cópia do contrato, comprovantes ou outro documento, fale com a equipe pelo Atendimento.</p><button type="button" onClick={() => setSub("atendimento")} className="mt-4 w-full rounded-[11px] bg-[#6B1F2E] px-3 py-[10px] text-[10.5px] font-semibold text-white">Ir para Atendimento</button></div></div></div>;
   if (sub === "jornada") return <>{renderJornada(() => setSub(null))}</>;
-  if (sub === "atendimento") return <div className="sl-tab pb-6"><SubHeader titulo="Atendimento" onVoltar={() => setSub(null)} /><div className="grid gap-[9px] px-[18px] pt-4">{contato.whatsapp && <a href={`https://wa.me/${contato.whatsapp}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-[17px] border border-[#E5D5D1] bg-white p-[14px]"><span className="sl-more-icon"><IconeMenu tipo="atendimento"/></span><span><span className="block text-[12.5px] font-medium text-[#4B3936]">WhatsApp</span><span className="block pt-[2px] text-[10px] font-light text-[#9A8A86]">Fale agora com a equipe</span></span></a>}{contato.telefone && <a href={`tel:${TELEFONE_ATENDIMENTO.replace(/\D/g, "")}`} className="flex items-center gap-3 rounded-[17px] border border-[#E5D5D1] bg-white p-[14px]"><span className="sl-more-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.45"><path d="M7.5 3.5 10 8 8 9.5c1.4 2.8 3.7 5.1 6.5 6.5l1.5-2 4.5 2.5c-.4 2.5-2.2 4-4.5 4C9.1 20.5 3.5 14.9 3.5 8c0-2.3 1.5-4.1 4-4.5Z"/></svg></span><span><span className="block text-[12.5px] font-medium text-[#4B3936]">Ligar para a equipe</span><span className="block pt-[2px] text-[10px] font-light text-[#9A8A86]">{TELEFONE_ATENDIMENTO}</span></span></a>}{!contato.whatsapp && !contato.telefone && <div className="rounded-[17px] border border-[#ECE2DF] bg-white p-4 text-[10.8px] font-light text-[#8D7D79]">{contatoFalhou ? "Não foi possível carregar os canais de atendimento agora. Tente novamente em instantes." : "Os canais de atendimento ainda não foram configurados pela equipe."}</div>}</div></div>;
+  if (sub === "atendimento") return <div className="sl-tab pb-6"><SubHeader titulo="Atendimento" onVoltar={() => setSub(null)} /><div className="grid gap-[9px] px-[18px] pt-4">{contato.whatsapp && <a href={`https://wa.me/${contato.whatsapp}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-[17px] border border-[#E5D5D1] bg-white p-[14px]"><span className="sl-more-icon"><IconeMenu tipo="atendimento"/></span><span><span className="block text-[12.5px] font-medium text-[#4B3936]">WhatsApp</span><span className="block pt-[2px] text-[10px] font-light text-[#9A8A86]">Fale agora com a equipe</span></span></a>}{contato.telefone && telefoneHref && <a href={telefoneHref} className="flex items-center gap-3 rounded-[17px] border border-[#E5D5D1] bg-white p-[14px]"><span className="sl-more-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.45"><path d="M7.5 3.5 10 8 8 9.5c1.4 2.8 3.7 5.1 6.5 6.5l1.5-2 4.5 2.5c-.4 2.5-2.2 4-4.5 4C9.1 20.5 3.5 14.9 3.5 8c0-2.3 1.5-4.1 4-4.5Z"/></svg></span><span><span className="block text-[12.5px] font-medium text-[#4B3936]">Ligar para a equipe</span><span className="block pt-[2px] text-[10px] font-light text-[#9A8A86]">{contato.telefone}</span></span></a>}{!contato.whatsapp && !telefoneHref && <div className="rounded-[17px] border border-[#ECE2DF] bg-white p-4 text-[10.8px] font-light text-[#8D7D79]">{contatoFalhou ? "Não foi possível carregar os canais de atendimento agora. Tente novamente em instantes." : "Os canais de atendimento ainda não foram configurados pela equipe."}</div>}</div></div>;
   if (sub === "faq") return <div className="sl-tab pb-6"><SubHeader titulo="Dúvidas frequentes" onVoltar={() => setSub(null)} /><div className="grid gap-2 px-[18px] pt-4">{faqs().map((item) => <FaqItem key={item.pergunta} {...item}/>)}</div></div>;
   if (sub === "configuracoes") return <ConfiguracoesApp onVoltar={() => setSub(null)} />;
-  if (sub === "seguranca") return <div className="sl-tab pb-6"><SubHeader titulo="Segurança" onVoltar={() => setSub(null)} /><div className="grid gap-[10px] px-[18px] pt-4"><div className="rounded-[18px] border border-[#ECE2DF] bg-white p-4"><div className="sl-more-icon"><IconeMenu tipo="seguranca"/></div><p className="pt-3 text-[10.8px] font-light leading-[1.55] text-[#7F6F6B]">Seu acesso é feito por CPF e data de nascimento. Nunca compartilhe dados bancários fora dos canais oficiais da Sra. Luck.</p></div><div className="rounded-[18px] border border-[#E7D8D4] bg-white p-4"><div className="flex items-start gap-3"><span className="flex h-10 w-10 flex-none items-center justify-center rounded-[13px] bg-[#F7EFED] text-[#7D2434]"><IconeBiometria/></span><div className="min-w-0 flex-1"><div className="text-[12.5px] font-semibold text-[#3F302D]">Ativar biometria</div><div className="pt-[2px] text-[10px] font-light leading-[1.45] text-[#8D7D79]">Use a biometria ou o bloqueio de tela deste aparelho para adicionar uma camada extra de proteção.</div></div></div><button type="button" disabled={biometriaSuportada !== true || biometriaProcessando} onClick={() => { if (biometriaAtiva) desativarBiometria(); else void ativarBiometria(); }} className={`mt-4 w-full rounded-[11px] px-3 py-[10px] text-[10.5px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${biometriaAtiva ? "border border-[#D8E7DC] bg-[#F1F7F2] text-[#3F7D5B]" : "bg-[#6B1F2E] text-white"}`}>{biometriaProcessando ? "Aguardando biometria…" : biometriaAtiva ? "Biometria ativada · Desativar" : biometriaSuportada === false ? "Biometria indisponível" : biometriaSuportada === null ? "Verificando dispositivo…" : "Ativar biometria"}</button>{biometriaMensagem && <div className={`pt-2 text-[9.8px] font-medium ${biometriaAtiva ? "text-[#4E7B5D]" : "text-[#9A6B64]"}`}>{biometriaMensagem}</div>}</div><button type="button" onClick={onSair} className="w-full rounded-[11px] border border-[#EAD0CF] bg-[#FBF0EF] px-3 py-[10px] text-[10.5px] font-semibold text-[#8F2A25]">Encerrar acesso com segurança</button></div></div>;
+  if (sub === "seguranca") return <div className="sl-tab pb-6"><SubHeader titulo="Segurança" onVoltar={() => setSub(null)} /><div className="grid gap-[10px] px-[18px] pt-4"><div className="rounded-[18px] border border-[#ECE2DF] bg-white p-4"><div className="sl-more-icon"><IconeMenu tipo="seguranca"/></div><p className="pt-3 text-[10.8px] font-light leading-[1.55] text-[#7F6F6B]">Seu acesso é feito por CPF e data de nascimento. Nunca compartilhe dados bancários fora dos canais oficiais da Sra. Luck.</p></div><button type="button" onClick={onSair} className="w-full rounded-[11px] border border-[#EAD0CF] bg-[#FBF0EF] px-3 py-[10px] text-[10.5px] font-semibold text-[#8F2A25]">Encerrar acesso com segurança</button></div></div>;
 
   const itens = [
     { id: "documentos" as const, nome: "Meus documentos", subtitulo: "Contrato e documentos da sua jornada" },
@@ -169,5 +112,5 @@ export function MaisTab({ nomeCliente, onSair, renderJornada, initialSubTela = n
     { id: "seguranca" as const, nome: "Segurança", subtitulo: "Acesso, privacidade e proteção dos seus dados" },
   ];
 
-  return <div className="sl-tab pb-5"><div className="px-5 pt-[calc(max(env(safe-area-inset-top),0px)+18px)]"><MarcaSraLuck className="sl-marca--aba mb-[13px]" /><div className="font-heading text-[29px] font-semibold leading-[1.1] text-[#2E2422]">Mais</div><div className="pt-1 text-[13px] font-light text-[#8A7B77]">Tudo o que você precisa, em um só lugar.</div></div><div className="sl-more-profile"><ProfilePhotoPicker fallback={iniciais(nomeCliente)} avatarClassName="sl-more-avatar relative flex items-center justify-center overflow-hidden" cameraClassName="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-[#6B1F2E] text-[#FBF7F5] shadow-sm" imageAlt="Foto de perfil" /><div className="min-w-0"><div className="truncate font-heading text-[21px] font-semibold leading-[1.15] text-[#2E2422]">{nomeCliente}</div><div className="sl-active-pill"><span className="h-[5px] w-[5px] rounded-full bg-[#3F7D5B]"/>Plano ativo</div></div></div><div className="sl-more-menu">{itens.map((item) => <button key={item.id} type="button" onClick={() => setSub(item.id)} className="sl-more-item"><span className="flex min-w-0 items-center gap-3"><span className="sl-more-icon"><IconeMenu tipo={item.id}/></span><span className="min-w-0"><span className="sl-more-name block">{item.nome}</span><span className="sl-more-sub block truncate">{item.subtitulo}</span></span></span><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#C8B9B5" strokeWidth="1.15"><path d="M5 3l4 4-4 4"/></svg></button>)}<LinhaModoEscuro /><button type="button" onClick={onSair} className="sl-more-item border-b-0"><span className="flex items-center gap-3"><span className="sl-more-icon"><IconeMenu tipo="sair"/></span><span><span className="sl-more-name block">Sair</span><span className="sl-more-sub block">Encerrar acesso com segurança</span></span></span><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#C8B9B5" strokeWidth="1.15"><path d="M5 3l4 4-4 4"/></svg></button></div></div>;
+  return <div className="sl-tab pb-5"><div className="px-5 pt-[calc(max(env(safe-area-inset-top),0px)+18px)]"><MarcaSraLuck className="sl-marca--aba mb-[13px]" /><div className="font-heading text-[29px] font-semibold leading-[1.1] text-[#2E2422]">Mais</div><div className="pt-1 text-[13px] font-light text-[#8A7B77]">Tudo o que você precisa, em um só lugar.</div></div><div className="sl-more-profile"><ProfilePhotoPicker fallback={iniciais(nomeCliente)} avatarClassName="sl-more-avatar relative flex items-center justify-center overflow-hidden" cameraClassName="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-[#6B1F2E] text-[#FBF7F5] shadow-sm" imageAlt="Foto de perfil" /><div className="min-w-0"><div className="truncate font-heading text-[21px] font-semibold leading-[1.15] text-[#2E2422]">{nomeCliente}</div></div></div><div className="sl-more-menu">{itens.map((item) => <button key={item.id} type="button" onClick={() => setSub(item.id)} className="sl-more-item"><span className="flex min-w-0 items-center gap-3"><span className="sl-more-icon"><IconeMenu tipo={item.id}/></span><span className="min-w-0"><span className="sl-more-name block">{item.nome}</span><span className="sl-more-sub block truncate">{item.subtitulo}</span></span></span><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#C8B9B5" strokeWidth="1.15"><path d="M5 3l4 4-4 4"/></svg></button>)}<LinhaModoEscuro /><button type="button" onClick={onSair} className="sl-more-item border-b-0"><span className="flex items-center gap-3"><span className="sl-more-icon"><IconeMenu tipo="sair"/></span><span><span className="sl-more-name block">Sair</span><span className="sl-more-sub block">Encerrar acesso com segurança</span></span></span><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#C8B9B5" strokeWidth="1.15"><path d="M5 3l4 4-4 4"/></svg></button></div></div>;
 }

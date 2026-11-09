@@ -33,13 +33,33 @@ const MAX_QR = 1.5 * 1024 * 1024;
 const DESCONTOS = [0, 5, 10, 15, 20, 25, 30];
 type CardId = "company" | "identity" | "pix" | "prefs";
 
+/** Mesmo formato do 409 CONFIRMACAO_PIX_NECESSARIA do Worker (worker/configuracoes-auditoria.ts). */
+type ResumoPix = { chaveAnterior: string; chaveNova: string; chaveAlterada: boolean; qrCode: "adicionado" | "substituido" | "removido" | null };
+type ErroApi = Error & { status?: number; body?: { codigo?: string; pix?: ResumoPix } };
+const QR_ROTULO: Record<NonNullable<ResumoPix["qrCode"]>, string> = {
+  adicionado: "será adicionado",
+  substituido: "será substituído",
+  removido: "será removido (as clientes deixarão de ver o QR Code)",
+};
+
 async function responseJson<T>(response: Response): Promise<T> {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = typeof body === "object" && body && "erro" in body && typeof body.erro === "string" ? body.erro : "Não foi possível concluir a operação.";
-    throw new Error(message);
+    throw Object.assign(new Error(message), { status: response.status, body });
   }
   return body as T;
+}
+
+/** Troca de chave ou de QR Code em relação ao que está salvo; null quando o PIX não muda. */
+function resumoPixLocal(salvo: ConfiguracoesData | null, atual: ConfiguracoesData): ResumoPix | null {
+  const chaveAnterior = String(salvo?.pix_chave ?? "").trim();
+  const chaveNova = String(atual.pix_chave ?? "").trim();
+  const qrAntes = String(salvo?.pix_qrcode_base64 ?? "");
+  const qrDepois = String(atual.pix_qrcode_base64 ?? "");
+  const chaveAlterada = chaveAnterior !== chaveNova;
+  const qrCode = qrAntes === qrDepois ? null : !qrAntes ? "adicionado" : !qrDepois ? "removido" : "substituido";
+  return chaveAlterada || qrCode ? { chaveAnterior, chaveNova, chaveAlterada, qrCode } : null;
 }
 
 const fieldLabel: React.CSSProperties = { display: "block", fontSize: 10, fontWeight: 700, color: "var(--soft)", marginBottom: 4 };
@@ -57,7 +77,12 @@ export function AdminSettingsPanel() {
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [palette, setPalette] = useState<AdminPalette>(DEFAULT_ADMIN_PALETTE);
   const [drawer, setDrawer] = useState<CardId | null>(null);
+  // Última versão salva no servidor: base da confirmação "chave atual → nova chave" (SL-06).
+  const [salvo, setSalvo] = useState<ConfiguracoesData | null>(null);
+  const [confirmarPix, setConfirmarPix] = useState<ResumoPix | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { if (drawer !== "pix") setConfirmarPix(null); }, [drawer]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -66,6 +91,7 @@ export function AdminSettingsPanel() {
       .then(({ configuracoes }) => {
         const next = configuracoes ?? {};
         setConfig(next);
+        setSalvo(next);
         setPalette(normalizarPaleta({
           primary: typeof next.tema_cor_primaria === "string" ? next.tema_cor_primaria : undefined,
           accent: typeof next.tema_cor_secundaria === "string" ? next.tema_cor_secundaria : undefined,
@@ -83,10 +109,13 @@ export function AdminSettingsPanel() {
     try {
       const response = await fetch("/api/admin/configuracoes", { method: "PATCH", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const data = await responseJson<{ configuracoes?: ConfiguracoesData }>(response);
-      if (data.configuracoes) setConfig(data.configuracoes);
+      if (data.configuracoes) { setConfig(data.configuracoes); setSalvo(data.configuracoes); }
       setFeedback({ tone: "ok", text: "Configurações salvas com sucesso." });
       return true;
     } catch (error) {
+      const erroApi = error as ErroApi;
+      // O servidor também exige a confirmação (ex.: o PIX salvo mudou desde que a tela abriu).
+      if (erroApi.status === 409 && erroApi.body?.codigo === "CONFIRMACAO_PIX_NECESSARIA" && erroApi.body.pix) setConfirmarPix(erroApi.body.pix);
       setFeedback({ tone: "error", text: error instanceof Error ? error.message : "Não foi possível salvar as configurações." });
       return false;
     } finally {
@@ -95,7 +124,22 @@ export function AdminSettingsPanel() {
   }
 
   function update<K extends keyof ConfiguracoesData>(key: K, value: ConfiguracoesData[K]) {
+    if (key === "pix_chave" || key === "pix_qrcode_base64") setConfirmarPix(null);
     setConfig((current) => ({ ...(current ?? {}), [key]: value }));
+  }
+
+  /** Chave PIX e QR Code são o destino dos pagamentos das clientes: troca só com confirmação explícita. */
+  async function salvarPix(confirmado: boolean) {
+    const atual = config ?? {};
+    const pendente = confirmado ? null : resumoPixLocal(salvo, atual);
+    if (pendente) { setFeedback(null); setConfirmarPix(pendente); return; }
+    const ok = await patchConfig("payments", {
+      pixChave: atual.pix_chave ?? "",
+      pixQrCodeBase64: atual.pix_qrcode_base64 ?? "",
+      pixDescontoPercentual: atual.pix_desconto_percentual ?? 0,
+      ...(confirmado ? { confirmarAlteracaoPix: true } : {}),
+    });
+    if (ok) setConfirmarPix(null);
   }
 
   function selectQr(file: File | null) {
@@ -175,6 +219,7 @@ export function AdminSettingsPanel() {
               <input style={{ ...fieldInput, flex: 1 }} value={palette[key]} onChange={(e) => setPalette({ ...palette, [key]: e.target.value })} />
             </div>
           </div>)}
+          <div style={{ fontSize: 10, color: "var(--soft)", lineHeight: 1.5 }}>As cores personalizadas valem para o tema claro do painel (menu, botões, destaques, listas e agenda). O tema escuro mantém a paleta própria para preservar o contraste.</div>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 7 }}><button onClick={() => setPalette(DEFAULT_ADMIN_PALETTE)} style={{ height: 32, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 9, background: "var(--s0)", color: "var(--soft)", fontSize: 11, fontWeight: 700 }}>Restaurar padrão</button><button disabled={saving === "appearance"} onClick={() => void saveAppearance()} style={{ height: 32, padding: "0 13px", border: "1px solid var(--bg)", borderRadius: 9, background: "var(--bg)", color: "var(--on-accent)", fontSize: 11, fontWeight: 700 }}>{saving === "appearance" ? "Salvando…" : "Salvar aparência"}</button></div>
         </div>}
 
@@ -186,7 +231,19 @@ export function AdminSettingsPanel() {
             {c.pix_qrcode_base64 ? <div style={{ display: "flex", alignItems: "center", gap: 10 }}><img src={String(c.pix_qrcode_base64)} alt="QR PIX" style={{ width: 56, height: 56, borderRadius: 8, border: "1px solid var(--line)" }} /><div style={{ display: "flex", gap: 6 }}><button onClick={() => fileRef.current?.click()} style={{ height: 30, padding: "0 10px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--s0)", fontSize: 10, fontWeight: 700 }}>Trocar</button><button onClick={() => update("pix_qrcode_base64", "")} style={{ height: 30, padding: "0 10px", border: "1px solid var(--badbg)", borderRadius: 8, background: "var(--badbg)", color: "var(--bad)", fontSize: 10, fontWeight: 700 }}>Remover</button></div></div> : <button onClick={() => fileRef.current?.click()} style={{ width: "100%", height: 60, border: "1px dashed var(--line)", borderRadius: 10, background: "var(--s1)", fontSize: 11, fontWeight: 700, color: "var(--bg)" }}>+ Adicionar QR Code do PIX</button>}
             <input ref={fileRef} type="file" hidden accept="image/png,image/jpeg,image/webp" onChange={(e) => selectQr(e.target.files?.[0] ?? null)} />
           </div>
-          <div style={{ display: "flex", justifyContent: "flex-end" }}><button disabled={saving === "payments"} onClick={() => void patchConfig("payments", { pixChave: c.pix_chave ?? "", pixQrCodeBase64: c.pix_qrcode_base64 ?? "", pixDescontoPercentual: c.pix_desconto_percentual ?? 0 })} style={{ height: 32, padding: "0 13px", border: "1px solid var(--bg)", borderRadius: 9, background: "var(--bg)", color: "var(--on-accent)", fontSize: 11, fontWeight: 700 }}>{saving === "payments" ? "Salvando…" : "Salvar alterações"}</button></div>
+          {confirmarPix && <div role="alertdialog" aria-labelledby="pix-confirmacao-titulo" style={{ border: "1px solid var(--badbg)", background: "var(--badbg)", color: "var(--bad)", borderRadius: 9, padding: "9px 10px", fontSize: 10.5, lineHeight: 1.5 }}>
+            <strong id="pix-confirmacao-titulo">Confirme a alteração do PIX.</strong> As clientes passarão a ver estes dados para pagar. A alteração fica registrada na auditoria.
+            {confirmarPix.chaveAlterada && <div style={{ marginTop: 6, display: "grid", gap: 2 }}>
+              <span>Chave atual: <b style={{ wordBreak: "break-all" }}>{confirmarPix.chaveAnterior || "não configurada"}</b></span>
+              <span>Nova chave: <b style={{ wordBreak: "break-all" }}>{confirmarPix.chaveNova || "nenhuma (chave removida)"}</b></span>
+            </div>}
+            {confirmarPix.qrCode && <div style={{ marginTop: 4 }}>QR Code: <b>{QR_ROTULO[confirmarPix.qrCode]}</b></div>}
+            <div style={{ marginTop: 8, display: "flex", justifyContent: "flex-end", gap: 6 }}>
+              <button type="button" disabled={saving === "payments"} onClick={() => setConfirmarPix(null)} style={{ height: 30, padding: "0 10px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--s0)", color: "var(--soft)", fontSize: 10.5, fontWeight: 700 }}>Cancelar</button>
+              <button type="button" disabled={saving === "payments"} onClick={() => void salvarPix(true)} style={{ height: 30, padding: "0 10px", border: "1px solid var(--bad)", borderRadius: 8, background: "var(--bad)", color: "white", fontSize: 10.5, fontWeight: 700 }}>{saving === "payments" ? "Salvando…" : "Confirmar alteração"}</button>
+            </div>
+          </div>}
+          <div style={{ display: "flex", justifyContent: "flex-end" }}><button disabled={saving === "payments" || Boolean(confirmarPix)} onClick={() => void salvarPix(false)} style={{ height: 32, padding: "0 13px", border: "1px solid var(--bg)", borderRadius: 9, background: "var(--bg)", color: "var(--on-accent)", fontSize: 11, fontWeight: 700, opacity: confirmarPix ? .55 : 1 }}>{saving === "payments" ? "Salvando…" : "Salvar alterações"}</button></div>
         </div>}
 
         {drawer === "prefs" && <div style={{ padding: "14px 15px", display: "flex", flexDirection: "column", gap: 10 }}>

@@ -25,11 +25,10 @@ describe("inteligência territorial com dados autorizados",()=>{
 describe("Mapa: opções visíveis de camadas",()=>{
  it("mantém somente Clientes, removendo os botões Contratos, Leads e Investimento",()=>{
   const code=fs.readFileSync(path.join(process.cwd(),"src/features/marketing/MarketingMappingSales.tsx"),"utf8");
-  const inicio=code.indexOf('className="mk-ti-layer-switch"');
-  const fim=code.indexOf("</div>",inicio);
-  const controls=inicio>=0&&fim>inicio?code.slice(inicio,fim):"";
-  expect(controls).toContain('key:"clientes",title:"Clientes"');
-  expect(controls).not.toMatch(/key:"(?:contratos|leads|investimento)"/);
+  // A troca de camadas saiu da tela em 7ed66da: a camada fica fixa em Clientes.
+  expect(code).not.toContain('className="mk-ti-layer-switch"');
+  expect(code).toContain('const [layer]=useState<TerritorialLayer>("clientes")');
+  expect(code).not.toMatch(/key:"(?:contratos|leads|investimento)"/);
   expect(code).toContain('layer==="clientes"?"clientes":"contratos"');
  });
 });

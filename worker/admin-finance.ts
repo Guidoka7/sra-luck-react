@@ -1,9 +1,11 @@
 import { publicError } from "./http-security";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { lerTodasAsLinhas, MENSAGEM_LEITURA_TRUNCADA } from "./supabase-paginacao";
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { getCookie, verificarTokenAdmin } from "./session";
 import { calcularLiberacaoCirurgica } from "./surgery-release";
 import { adminFinanceiro } from "./admin-financeiro";
+import { rotaLegadaDesativada } from "./rotas-legadas";
 
 type Json = Record<string, any>;
 
@@ -129,57 +131,32 @@ export async function adminFinance(request: Request, env: Env): Promise<Response
       return json({ solicitacoes });
     }
 
+    // SL-09: o PATCH definia a data cirúrgica com agendar_cirurgia_data (regra
+    // substituída dos 90 dias, sem vagas, teto mensal nem liberação da agenda
+    // cirúrgica) e não tem consumidor no frontend. A solicitação e a agenda
+    // cirúrgica são tratadas pela Central da Agenda.
     if (request.method === "PATCH") {
-      const semPermissao = await exigirPermissao(request, env, PERMISSOES_ADMIN.FINANCEIRO_REVISAO, "Seu papel não tem permissão para analisar liberações financeiras.");
-      if (semPermissao) return semPermissao;
-      const b = await body(request);
-      const id = typeof b.id === "string" ? b.id : null;
-      const status = typeof b.status === "string" ? b.status : null;
-      const dataLiberacao = typeof b.dataLiberacaoFinanceira === "string" ? b.dataLiberacaoFinanceira : null;
-      const observacao = typeof b.observacao === "string" ? b.observacao.trim() : null;
-      if (!id) return json({ erro: "Solicitação inválida." }, 400);
-      if (status && !["pendente", "em_analise", "aprovada", "recusada"].includes(status)) return json({ erro: "Status inválido." }, 400);
-      const { data: atual, error: erroAtual } = await db.from("solicitacoes_liberacao_financeira")
-        .select("id,cliente_id,agendamento_id,status,forma_custeio,saldo_restante,taxa_cartao,total_com_taxa")
-        .eq("id", id)
-        .single();
-      if (erroAtual || !atual) return json({ erro: "Solicitação não encontrada." }, 404);
-      const updates: Json = {};
-      if (status) updates.status = status;
-      if (observacao !== null) updates.observacao = observacao;
-      if (dataLiberacao) {
-        if (!atual.agendamento_id) return json({ erro: "A cliente ainda não possui agendamento confirmado para definir a data." }, 409);
-        updates.status = status ?? "aprovada";
-      }
-      const { data: atualizado, error } = await db.from("solicitacoes_liberacao_financeira")
-        .update(updates)
-        .eq("id", id)
-        .select("id,cliente_id,agendamento_id,status,forma_custeio,saldo_restante,taxa_cartao,total_com_taxa,observacao")
-        .single();
-      if (error) return json({ erro: publicError(error) }, 500);
-      if (dataLiberacao && atual.agendamento_id) {
-        const { data: agendamento } = await db.from("agendamentos").select("id,termos_assinados_em,clientes(custeio_confirmado_em)").eq("id", atual.agendamento_id).maybeSingle();
-        const cliente = one((agendamento as any)?.clientes);
-        const liberarEm = calcularLiberacaoCirurgica((agendamento as any)?.termos_assinados_em ?? null, cliente?.custeio_confirmado_em ?? null);
-        if (!liberarEm) return json({ erro: "A data cirúrgica só pode ser definida depois dos termos assinados e da quitação confirmada." }, 409);
-        if (dataLiberacao < liberarEm) return json({ erro: `A data precisa ser igual ou posterior a ${liberarEm.split("-").reverse().join("/")}.` }, 409);
-        const { error: erroAgenda } = await db.rpc("agendar_cirurgia_data", { p_agendamento_id: atual.agendamento_id, p_data: dataLiberacao });
-        if (erroAgenda) return json({ erro: "Não foi possível confirmar a data cirúrgica." }, 409);
-      }
-      return json({ solicitacao: atualizado, dataLiberacaoFinanceira: dataLiberacao });
+      return rotaLegadaDesativada(
+        "A análise de liberação financeira por esta rota foi desativada: ela usava a regra antiga da agenda cirúrgica. Use a Central da Agenda para a quitação e o agendamento da cirurgia.",
+        ["POST /api/admin/central/quitacao", "POST /api/admin/central/cirurgia/agendar"],
+      );
     }
     return json({ erro: "Método não suportado." }, 405);
   }
 
   if (path === "/api/admin/monitoramento-app" && request.method === "GET") {
-    const [{ data: clientes, error: erroClientes }, { data: devices, error: erroDevices }] = await Promise.all([
-      db.from("clientes").select("id,nome_completo,cpf,ativo").eq("ativo", true).order("nome_completo", { ascending: true }),
-      db.from("cliente_app_devices").select("cliente_id,device_key,device_type,display_mode,is_pwa_installed,notification_permission,push_active,user_agent,first_access_at,last_access_at,pwa_installed_at,notifications_activated_at").order("last_access_at", { ascending: false }),
+    // Uma linha por cliente ativa e por dispositivo: paginado para não cortar em 1.000.
+    const [leituraClientes, leituraDevices] = await Promise.all([
+      lerTodasAsLinhas<any>(() => db.from("clientes").select("id,nome_completo,cpf,ativo").eq("ativo", true).order("nome_completo", { ascending: true })),
+      lerTodasAsLinhas<any>(() => db.from("cliente_app_devices").select("cliente_id,device_key,device_type,display_mode,is_pwa_installed,notification_permission,push_active,user_agent,first_access_at,last_access_at,pwa_installed_at,notifications_activated_at").order("last_access_at", { ascending: false })),
     ]);
-    if (erroClientes) return json({ erro: publicError(erroClientes) }, 500);
-    if (erroDevices) return json({ erro: publicError(erroDevices) }, 500);
+    if (leituraClientes.error) return json({ erro: publicError(leituraClientes.error) }, 500);
+    if (leituraDevices.error) return json({ erro: publicError(leituraDevices.error) }, 500);
+    if (leituraClientes.truncado || leituraDevices.truncado) return json({ erro: MENSAGEM_LEITURA_TRUNCADA }, 500);
+    const clientes = leituraClientes.data;
+    const devices = leituraDevices.data;
     const mapa = new Map<string, any[]>();
-    for (const d of devices ?? []) {
+    for (const d of devices) {
       const lista = mapa.get(d.cliente_id) ?? [];
       lista.push(d);
       mapa.set(d.cliente_id, lista);

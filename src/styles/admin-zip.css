@@ -9,29 +9,37 @@
   --s0: #FFFDFC;
   --s1: #FAF7F7;
   --s2: #F6E4E6;
-  --bg: #7A2632;
-  --bgl: #96313F;
-  --rose: #AD686B;
+  /*
+   * Paleta editável em Configurações > Aparência do painel (SL-15). As
+   * variáveis --sl-zip-* só existem quando a cor escolhida difere da padrão
+   * (src/features/admin/adminAppearance.ts); sem elas valem os valores do ZIP.
+   * Os tons derivados usam color-mix com transparent, que reproduz exatamente
+   * os rgba originais na paleta padrão. O tema escuro (.dark .zip-admin)
+   * redefine todos esses tokens e não é afetado.
+   */
+  --bg: var(--sl-zip-primary, #7A2632);
+  --bgl: var(--sl-zip-primary-light, #96313F);
+  --rose: var(--sl-zip-accent, #AD686B);
   --ink: #3D2A2C;
   --soft: #7A5052;
-  --gold: #C9A15A;
+  --gold: var(--sl-zip-highlight, #C9A15A);
   --ok: #16A34A;
   --bad: #DC2626;
   --blue: #2563EB;
-  --line: rgba(122, 38, 50, .13);
-  --line2: rgba(122, 38, 50, .07);
+  --line: color-mix(in srgb, var(--bg) 13%, transparent);
+  --line2: color-mix(in srgb, var(--bg) 7%, transparent);
   --hov: rgba(246, 228, 230, .5);
   --panel: rgba(255, 255, 255, .86);
-  --sh: 0 18px 50px -28px rgba(122, 38, 50, .22);
+  --sh: 0 18px 50px -28px color-mix(in srgb, var(--bg) 22%, transparent);
   --okbg: rgba(22, 163, 74, .1);
   --badbg: rgba(220, 38, 38, .1);
-  --gobg: rgba(201, 161, 90, .16);
-  --robg: rgba(173, 104, 107, .13);
+  --gobg: color-mix(in srgb, var(--gold) 16%, transparent);
+  --robg: color-mix(in srgb, var(--rose) 13%, transparent);
   --bluebg: rgba(37, 99, 235, .1);
-  --on-accent: #FFFDFC;
-  --active-shadow: 0 12px 24px -16px rgba(122, 38, 50, .55);
-  --panel-shadow: 0 16px 40px -34px rgba(122, 38, 50, .35);
-  --tabs-shadow: 0 12px 28px -25px rgba(122, 38, 50, .30);
+  --on-accent: var(--sl-zip-on-accent, #FFFDFC);
+  --active-shadow: 0 12px 24px -16px color-mix(in srgb, var(--bg) 55%, transparent);
+  --panel-shadow: 0 16px 40px -34px color-mix(in srgb, var(--bg) 35%, transparent);
+  --tabs-shadow: 0 12px 28px -25px color-mix(in srgb, var(--bg) 30%, transparent);
   --overlay-bg: rgba(30, 12, 16, .42);
   --overlay-bg-strong: rgba(30, 12, 16, .50);
   /* Mesma progressão cromática do topo do app da cliente: rosé presente no início e transição contínua para o neutro do Admin. */
@@ -236,6 +244,15 @@
 }
 .dark .zip-admin [data-dark-overlay="strong"] {
   background: var(--overlay-bg-strong) !important;
+}
+
+/* Paleta editável do painel (SL-15) também na Central/Agenda V46, só no tema
+   claro e sem editar o CSS gerado. Sem personalização, valem os valores do V46. */
+html:not(.dark)[data-sra-admin="true"] .v46 {
+  --wine: var(--sl-zip-primary, #7a2632);
+  --wine-2: var(--sl-zip-primary-light, #9b3342);
+  --rose: var(--sl-zip-accent, #c98289);
+  --gold: var(--sl-zip-highlight, #c9a15a);
 }
 
 /* A Central/Agenda V46 é gerada automaticamente; estes overrides apenas

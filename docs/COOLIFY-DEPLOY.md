@@ -4,6 +4,13 @@ O Dockerfile serve o frontend Vite e o mesmo bundle de API gerado pelo build
 atual. O banco, Auth e Storage continuam no Supabase de produção. Esta
 preparação não altera dados, migrations, domínios ou o deploy da Vercel.
 
+A imagem final não tem `node_modules` nem TypeScript: leva `dist/client`, o
+bundle autocontido da API (`dist/server/vercel-handler.mjs`, gerado no
+`postbuild` por `scripts/build-vercel-api.mjs`) e os scripts
+`server/serve.mjs` e `server/run-cron.mjs`. `api/index.ts` é a entrada da
+Vercel e não entra na imagem. O build da imagem falha se o bundle passar a
+depender de um pacote que não está nela.
+
 ## Aplicação de homologação
 
 1. No Coolify, conecte `Guidoka7/sra-luck-react` como **Application / Dockerfile**
@@ -38,6 +45,22 @@ Ative as tarefas apenas após verificar que a Vercel não executará os mesmos
 crons, evitando envios duplicados. Verifique a primeira execução e o histórico
 de cada tarefa antes de mudar o domínio.
 
+### `CRON_SECRET` é obrigatório (desde 06/11/2026, SL-10)
+
+As rotas `/api/cron/*` e `/api/internal/notificacoes/despachar` são
+fail-closed (`worker/cron-auth.ts`). Só abrem com uma destas credenciais:
+
+- `Authorization: Bearer <CRON_SECRET>` (Vercel Cron e `run-cron.mjs mensagem-do-dia`);
+- `x-notificacoes-cron-secret: <NOTIFICACOES_CRON_SECRET>` (`run-cron.mjs notificacoes-financeiras`);
+- `Authorization: Bearer <segredo do cofre>` enviado pelo pg_cron/pg_net do
+  Supabase e confirmado pelo banco (`integracoes_cron_autorizado`, migration 117).
+
+O `User-Agent` nunca é aceito como credencial. Sem `CRON_SECRET` no ambiente
+(Vercel, Coolify ou outro), qualquer chamada que não traga uma das outras duas
+credenciais recebe **503** e o log avisa que o segredo falta. Defina
+`CRON_SECRET` com 32 caracteres ou mais em todo ambiente **antes** do deploy e
+mantenha o mesmo valor em `sra_luck_cron_secret` no Vault do Supabase.
+
 ## Endereços e integrações
 
 Antes da troca de domínio, inventarie os destinos atualmente configurados:
@@ -51,6 +74,12 @@ Antes da troca de domínio, inventarie os destinos atualmente configurados:
 - Revise URLs de webhook e OAuth nos provedores RD Station, Conta Azul,
   Mercado Pago e bancos que estiverem ativos. Mude cada callback somente
   depois de testar HTTPS e autenticação no domínio novo.
+- A Conta Azul fica **desligada** no contêiner (fora da Vercel não existe
+  `VERCEL_ENV`; a trava é fail-closed). Como esta hospedagem usa o Supabase de
+  produção, só defina `CONTA_AZUL_PRODUCAO_PERMITIDA=1` (runtime) com
+  autorização do responsável e quando este ambiente for assumir a
+  sincronização. Sem a variável, as rotas da Conta Azul respondem 503 e a
+  sincronização agendada não executa.
 - Web Push e service workers pertencem à origem do navegador: valide a
   inscrição de push no domínio novo. Uma inscrição da origem antiga não se
   transfere automaticamente.

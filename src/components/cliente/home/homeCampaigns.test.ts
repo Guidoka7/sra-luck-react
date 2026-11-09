@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HOME_CAMPAIGN_SLIDES, aplicarContexto, primeiroNome, resolveHomeCampaignNavigation, resolveHomeCampaignSlides } from "./homeCampaigns";
+import { atalhosDisponiveis } from "./AcessoRapido";
 
 describe("home campaign catalog", () => {
   it("keeps campaign-dependent offers disabled until a real campaign configuration exists", () => {
@@ -16,7 +17,7 @@ describe("home campaign catalog", () => {
     const resolved = resolveHomeCampaignSlides();
     const orders = resolved.map((slide) => slide.order);
 
-    expect(resolved).toHaveLength(6);
+    expect(resolved).toHaveLength(4);
     expect(orders).toEqual([...orders].sort((a, b) => a - b));
   });
 
@@ -33,12 +34,12 @@ describe("home campaign catalog", () => {
   it("recalculates continuity when the active selection changes", () => {
     const altered = HOME_CAMPAIGN_SLIDES.map((slide) => ({
       ...slide,
-      active: slide.id === "clube-vantagens" || slide.id === "acompanhe-jornada" || slide.id === "fale-com-a-gente",
+      active: slide.id === "seu-plano" || slide.id === "acompanhe-jornada" || slide.id === "fale-com-a-gente",
     }));
     const resolved = resolveHomeCampaignSlides(altered);
 
     expect(resolved.map((slide) => slide.id)).toEqual([
-      "clube-vantagens",
+      "seu-plano",
       "acompanhe-jornada",
       "fale-com-a-gente",
     ]);
@@ -60,8 +61,6 @@ describe("campaign-dependent slides need real configuration", () => {
   it("keeps the initial institutional catalog in order", () => {
     expect(resolveHomeCampaignSlides().map((slide) => slide.id)).toEqual([
       "nossa-historia",
-      "clube-vantagens",
-      "indique-amiga",
       "seu-plano",
       "acompanhe-jornada",
       "fale-com-a-gente",
@@ -73,6 +72,27 @@ describe("campaign-dependent slides need real configuration", () => {
     const last = resolved[resolved.length - 1];
     expect(last.endColor).toBe(resolved[0].startColor);
     expect(last.wave.endY).toBe(resolved[0].wave.startY);
+  });
+});
+
+describe("Clube de Vantagens ainda indisponível no app", () => {
+  it("mantém desligados os cartões que prometem prêmios e indicação", () => {
+    for (const id of ["clube-vantagens", "indique-amiga"]) {
+      expect(HOME_CAMPAIGN_SLIDES.find((slide) => slide.id === id)?.active, id).toBe(false);
+    }
+  });
+
+  it("não exibe cartão que leva ao Clube nem se for ligado por ajuste", () => {
+    const ligados = HOME_CAMPAIGN_SLIDES.map((slide) => ({ ...slide, active: true }));
+    const ids = resolveHomeCampaignSlides(ligados).map((slide) => slide.id);
+    expect(ids).not.toContain("clube-vantagens");
+    expect(ids).not.toContain("indique-amiga");
+    expect(resolveHomeCampaignSlides(ligados, { clubeDisponivel: true }).map((slide) => slide.id)).toContain("clube-vantagens");
+  });
+
+  it("tira o atalho Meus prêmios da Início", () => {
+    expect(atalhosDisponiveis().map((a) => a.destino)).toEqual(["parcelas", "jornada", "atendimento"]);
+    expect(atalhosDisponiveis(true).map((a) => a.destino)).toContain("clube");
   });
 });
 

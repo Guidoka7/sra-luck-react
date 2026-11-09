@@ -5,9 +5,11 @@ import { ParcelasPrototype, type PagamentoConfig } from "@/components/cliente/pa
 
 interface ParcelasTabProps {
   procedimento: string | null;
+  /** A cliente já pediu a liberação financeira (mesmo dado que a aba Agenda usa). */
+  liberacaoFinanceiraSolicitada?: boolean;
 }
 
-export function ParcelasTab({ procedimento }: ParcelasTabProps) {
+export function ParcelasTab({ procedimento, liberacaoFinanceiraSolicitada = false }: ParcelasTabProps) {
   const [pagamento, setPagamento] = useState<PagamentoConfig | undefined>(undefined);
   // Subtítulo acompanha a situação das parcelas (atraso, vencimento próximo, em dia).
   const [resumo, setResumo] = useState("Seu contrato em uma única visão, do pagamento confirmado ao próximo vencimento.");
@@ -29,7 +31,7 @@ export function ParcelasTab({ procedimento }: ParcelasTabProps) {
         <h1>Financeiro</h1>
         <p>{resumo}</p>
       </div>
-      <PagamentoProgressBar procedimento={procedimento} />
+      <PagamentoProgressBar procedimento={procedimento} liberacaoSolicitada={liberacaoFinanceiraSolicitada} />
       <ParcelasPrototype pagamento={pagamento} onResumo={aoResumir} />
     </div>
   );

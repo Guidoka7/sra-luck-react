@@ -14,9 +14,10 @@
  */
 import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import postcss from "postcss";
 
-const RAIZ = new URL("..", import.meta.url).pathname;
+const RAIZ = fileURLToPath(new URL("..", import.meta.url));
 const ESCOPO = 'html[data-tema-cliente="escuro"]';
 const SAIDA = "src/styles/client-dark.generated.css";
 

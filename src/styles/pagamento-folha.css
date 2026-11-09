@@ -20,6 +20,8 @@
   --pag-vencida-texto: #8F2A25;
   --pag-aberta-fundo: #F7EFED;
   --pag-aberta-texto: #7D2434;
+  --pag-analise-fundo: #FFF6E4;
+  --pag-analise-texto: #8B6A22;
   --pag-selo-fundo: #EAF5EE;
   --pag-selo-texto: #3F7D5B;
   --pag-botao-fundo: #6B1F2E;
@@ -61,6 +63,8 @@ html[data-tema-cliente="escuro"] .sl-pag-fundo {
   --pag-vencida-texto: #F0A3A3;
   --pag-aberta-fundo: rgba(230, 162, 178, 0.12);
   --pag-aberta-texto: #E6A2B2;
+  --pag-analise-fundo: rgba(216, 178, 106, 0.14);
+  --pag-analise-texto: #E3C07E;
   --pag-selo-fundo: rgba(95, 180, 130, 0.16);
   --pag-selo-texto: #8FD1A9;
   --pag-botao-fundo: #B0526A;
@@ -136,6 +140,7 @@ html[data-tema-cliente="escuro"] .sl-pag-fundo {
 .sl-pag-status { padding: 3px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700; }
 .sl-pag-status--vencida { background: var(--pag-vencida-fundo); color: var(--pag-vencida-texto); }
 .sl-pag-status--aberta { background: var(--pag-aberta-fundo); color: var(--pag-aberta-texto); }
+.sl-pag-status--analise { background: var(--pag-analise-fundo); color: var(--pag-analise-texto); }
 .sl-pag-quantia {
   font-family: var(--font-heading, Georgia, serif);
   font-size: 38px;
@@ -220,6 +225,26 @@ html[data-tema-cliente="escuro"] .sl-pag-fundo {
   font-size: 14px;
   font-weight: 700;
   box-shadow: 0 8px 18px rgba(107, 31, 46, 0.18);
+}
+/* Parcela com comprovante em análise (AnaliseSheet): aviso sem formas de pagamento. */
+.sl-pag-analise { margin-top: 16px; }
+.sl-pag-analise .sl-pag-opcao { align-items: flex-start; }
+.sl-pag-analise .sl-pag-opcao-texto small { line-height: 1.45; }
+.sl-pag-icone--analise { background: var(--pag-analise-fundo); color: var(--pag-analise-texto); }
+.sl-pag-substituir {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 11px 16px;
+  border: 1px solid var(--pag-borda);
+  border-radius: 14px;
+  background: var(--pag-cartao);
+  color: var(--pag-titulo);
+  font-size: 12.5px;
+  font-weight: 600;
 }
 .sl-pag-nota { display: flex; align-items: flex-start; justify-content: center; gap: 6px; margin: 10px 0 0; color: var(--pag-suave); font-size: 11px; line-height: 1.4; text-align: center; }
 

@@ -2,6 +2,7 @@ import { opcoesAcessoApp, regrasOperacionais } from "./regras-operacionais";
 import { publicError } from "./http-security";
 import { buscarColaboradorAdminAtivo, exigirAdmin, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { exigirLeituraCompleta, lerTodasAsLinhas, MENSAGEM_LEITURA_TRUNCADA } from "./supabase-paginacao";
 import { agoraSaoPaulo } from "./surgery-release";
 import { ADMIN_COOKIE_NAME, getCookie, verificarTokenAdmin } from "./session";
 import { percentualElegibilidade, requiredPaid } from "./agenda-elegibilidade";
@@ -24,10 +25,11 @@ import { disponibilidadeFluxo, fluxoValido, obterFluxo, proximoMarcoDoFluxo, res
  * novo e chama essas funções via RPC. Nenhuma regra é reimplementada aqui.
  *
  * Separado de worker/admin-surgery-flow.ts porque este último ainda
- * alimenta `/admin/visao-geral` e a linhagem histórica paralela
- * (agendar_cirurgia_data/previsao_liberacao_financeira, migration_028/039/
- * 041) — um domínio de dados genuinamente diferente, não "regra antiga" a
- * corrigir aqui.
+ * alimenta `/admin/visao-geral` com leituras da linhagem histórica paralela
+ * (previsao_liberacao_financeira/data_cirurgia, migration_028/039/041) — um
+ * domínio de dados genuinamente diferente, não "regra antiga" a corrigir
+ * aqui. As escritas dessa linhagem que chamavam agendar_cirurgia_data (e o
+ * /ciclo) respondem 410 desde a auditoria de 06/11/2026 (SL-09).
  */
 
 function json(data: unknown, status = 200) {
@@ -191,24 +193,33 @@ async function visaoGeral(env: Env) {
   const db = createServiceSupabaseClient(env);
   const hoje = agoraSaoPaulo().data;
 
-  const { data: clientes, error: erroClientes } = await db.from("clientes")
+  // Leituras paginadas: sem range o PostgREST devolveria só 1.000 linhas e as
+  // filas sairiam incompletas sem aviso. Passar do teto vira erro explícito.
+  const clientesResult = await lerTodasAsLinhas<any>(() => db.from("clientes")
     .select("id,nome_completo,cpf,data_nascimento,data_fechamento_contrato,procedimento,valor_contrato,quantidade_parcelas,status_revisao_financeira,financeiro_confirmado_em,data_atingiu_percentual,liberacao_financeira_solicitada_em,custeio_confirmado_em,status_cirurgia,ativo,acesso_app_liberado,acesso_app_liberado_em,updated_at")
     .eq("ativo", true)
-    .order("nome_completo", { ascending: true });
-  if (erroClientes) return json({ erro: publicError(erroClientes) }, 500);
+    .order("nome_completo", { ascending: true }));
+  if (clientesResult.error) return json({ erro: publicError(clientesResult.error) }, 500);
+  if (clientesResult.truncado) return json({ erro: MENSAGEM_LEITURA_TRUNCADA }, 500);
+  const clientes = clientesResult.data;
 
-  const clienteIds = (clientes ?? []).map((c: any) => c.id);
+  const clienteIds = clientes.map((c: any) => c.id);
   const safeIds = clienteIds.length ? clienteIds : ["00000000-0000-0000-0000-000000000000"];
-  const [{ data: agendamentosBrutos, error: erroAgendamentos }, { data: boletos }, { data: solicitacoes }] = await Promise.all([
-    db.from("agendamentos")
+  const [agendamentosResult, boletosResult, solicitacoesResult] = await Promise.all([
+    lerTodasAsLinhas<any>(() => db.from("agendamentos")
       .select("id,cliente_id,status,horario_termos,termos_assinados_em,termos_responsavel,comparecimento_status,comparecimento_em,quitacao_status,quitacao_em,previsao_cirurgia,previsao_cirurgia_confirmada_em,agenda_cirurgica_liberada_em,agenda_cirurgica_liberada_manualmente,agenda_cirurgica_prazo_ajuste_dias,data_cirurgia,horario_cirurgia,cirurgia_escolhida_em,valor_contrato,pagamento_cirurgia_confirmado_em,processo_concluido_em,created_at,datas(data)")
       .in("cliente_id", safeIds)
       .in("status", ["confirmado", "realizado"])
-      .order("created_at", { ascending: false }),
-    db.from("boletos").select("cliente_id,status,data_vencimento").in("cliente_id", safeIds),
-    db.from("solicitacoes_liberacao_financeira").select("cliente_id,status,forma_custeio,saldo_restante,created_at,updated_at").in("cliente_id", safeIds).order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })),
+    lerTodasAsLinhas<any>(() => db.from("boletos").select("cliente_id,status,data_vencimento").in("cliente_id", safeIds)),
+    lerTodasAsLinhas<any>(() => db.from("solicitacoes_liberacao_financeira").select("cliente_id,status,forma_custeio,saldo_restante,created_at,updated_at").in("cliente_id", safeIds).order("created_at", { ascending: false })),
   ]);
-  if (erroAgendamentos) return json({ erro: publicError(erroAgendamentos) }, 500);
+  if (agendamentosResult.error) return json({ erro: publicError(agendamentosResult.error) }, 500);
+  if (agendamentosResult.truncado || boletosResult.truncado || solicitacoesResult.truncado) return json({ erro: MENSAGEM_LEITURA_TRUNCADA }, 500);
+  // Parcelas e solicitações seguem como antes: erro nessas leituras vira lista vazia.
+  const agendamentosBrutos = agendamentosResult.data;
+  const boletos = boletosResult.data;
+  const solicitacoes = solicitacoesResult.data;
   // Leituras de apoio (somente exibição): falha aqui não derruba as filas.
   const [retornos, disponibilidade, etapasOperacionais] = await Promise.all([
     carregarRetornos(db, safeIds).catch(() => new Map<string, RetornoTermos>()),
@@ -336,15 +347,14 @@ type RetornoTermos = { agendamentoId: string; motivo: "ausencia" | "sem_quitacao
  * agendamento e a cliente volta a escolher uma data no app).
  */
 async function carregarRetornos(db: ReturnType<typeof createServiceSupabaseClient>, clienteIds: string[]) {
-  const { data, error } = await db.from("agendamentos")
+  const data = exigirLeituraCompleta(await lerTodasAsLinhas<any>(() => db.from("agendamentos")
     .select("id,cliente_id,comparecimento_status,comparecimento_em,quitacao_status,quitacao_em,updated_at,datas(data)")
     .in("cliente_id", clienteIds)
     .eq("status", "cancelado")
     .or("comparecimento_status.eq.nao_compareceu,quitacao_status.eq.nao_realizada")
-    .order("updated_at", { ascending: false });
-  if (error) throw error;
+    .order("updated_at", { ascending: false })), "Retornos de termos");
   const mapa = new Map<string, RetornoTermos>();
-  for (const a of (data ?? []) as any[]) {
+  for (const a of data) {
     if (mapa.has(a.cliente_id)) continue;
     const ausencia = a.comparecimento_status === "nao_compareceu";
     mapa.set(a.cliente_id, {
@@ -360,23 +370,21 @@ async function carregarRetornos(db: ReturnType<typeof createServiceSupabaseClien
 /** Datas futuras abertas com vaga livre (termos e cirurgia), para detectar clientes travadas por falta de data. */
 async function carregarDisponibilidade(db: ReturnType<typeof createServiceSupabaseClient>, hoje: string) {
   const [termosRes, cirurgiaRes] = await Promise.all([
-    db.from("datas").select("id,data,vagas_totais,status,fechamento_manual").gte("data", hoje).eq("status", "disponivel"),
-    db.from("datas_liberacao_financeira").select("data,vagas_totais,status,fechamento_manual").gte("data", hoje).eq("status", "disponivel"),
+    lerTodasAsLinhas<any>(() => db.from("datas").select("id,data,vagas_totais,status,fechamento_manual").gte("data", hoje).eq("status", "disponivel")),
+    lerTodasAsLinhas<any>(() => db.from("datas_liberacao_financeira").select("data,vagas_totais,status,fechamento_manual").gte("data", hoje).eq("status", "disponivel")),
   ]);
-  if (termosRes.error) throw termosRes.error;
-  if (cirurgiaRes.error) throw cirurgiaRes.error;
-  const datasTermos = ((termosRes.data ?? []) as any[]).filter((d) => !d.fechamento_manual && Number(d.vagas_totais) > 0);
-  const datasCirurgia = ((cirurgiaRes.data ?? []) as any[]).filter((d) => !d.fechamento_manual && Number(d.vagas_totais) > 0);
+  const datasTermos = exigirLeituraCompleta(termosRes, "Datas de termos").filter((d) => !d.fechamento_manual && Number(d.vagas_totais) > 0);
+  const datasCirurgia = exigirLeituraCompleta(cirurgiaRes, "Datas de cirurgia").filter((d) => !d.fechamento_manual && Number(d.vagas_totais) > 0);
   const [ocupTermosRes, ocupCirurgiaRes] = await Promise.all([
     datasTermos.length
-      ? db.from("agendamentos").select("data_id").in("data_id", datasTermos.map((d) => d.id)).in("status", ["confirmado", "realizado"])
-      : Promise.resolve({ data: [] as any[], error: null }),
+      ? lerTodasAsLinhas<any>(() => db.from("agendamentos").select("data_id").in("data_id", datasTermos.map((d) => d.id)).in("status", ["confirmado", "realizado"]))
+      : Promise.resolve({ data: [] as any[], error: null, truncado: false }),
     datasCirurgia.length
-      ? db.from("agendamentos").select("data_cirurgia").gte("data_cirurgia", hoje).in("status", ["confirmado", "realizado"])
-      : Promise.resolve({ data: [] as any[], error: null }),
+      ? lerTodasAsLinhas<any>(() => db.from("agendamentos").select("data_cirurgia").gte("data_cirurgia", hoje).in("status", ["confirmado", "realizado"]))
+      : Promise.resolve({ data: [] as any[], error: null, truncado: false }),
   ]);
-  if (ocupTermosRes.error) throw ocupTermosRes.error;
-  if (ocupCirurgiaRes.error) throw ocupCirurgiaRes.error;
+  exigirLeituraCompleta(ocupTermosRes, "Ocupação de termos");
+  exigirLeituraCompleta(ocupCirurgiaRes, "Ocupação de cirurgias");
   const ocupTermos = new Map<string, number>();
   for (const a of (ocupTermosRes.data ?? []) as any[]) ocupTermos.set(a.data_id, (ocupTermos.get(a.data_id) ?? 0) + 1);
   const ocupCirurgia = new Map<string, number>();
@@ -784,10 +792,11 @@ async function agendaTermos(url: URL, env: Env) {
 
   const [consultaDatas, consultaAgendamentos] = await Promise.all([
     db.from("datas").select("id,data,vagas_totais,status,fechamento_manual,horarios_liberados").gte("data", inicio).lt("data", proximo).order("data", { ascending: true }),
-    db.from("agendamentos")
+    // Todas as reservas confirmadas/realizadas (o histórico só cresce): paginado.
+    lerTodasAsLinhas<any>(() => db.from("agendamentos")
       .select("id,cliente_id,data_id,horario_termos,termos_responsavel,status,clientes(nome_completo,cpf,procedimento),datas!inner(data)")
       .in("status", ["confirmado", "realizado"])
-      .gte("datas.data", "2000-01-01"),
+      .gte("datas.data", "2000-01-01")),
   ]);
   // Compatibilidade somente de LEITURA: a migration de horários deve ser
   // aplicada antes de liberar/alterar slots. Não esconder o calendário todo
@@ -804,6 +813,7 @@ async function agendaTermos(url: URL, env: Env) {
   const { data: agendamentos, error: erroAgendamentos } = consultaAgendamentos;
   if (erroDatas) return json({ erro: "Não foi possível consultar as datas da Agenda de Termos. Tente novamente." }, 503);
   if (erroAgendamentos) return json({ erro: "Não foi possível consultar as reservas da Agenda de Termos. Tente novamente." }, 503);
+  if (consultaAgendamentos.truncado) return json({ erro: MENSAGEM_LEITURA_TRUNCADA }, 503);
 
   const porData = new Map<string, any[]>();
   for (const a of agendamentos ?? []) {

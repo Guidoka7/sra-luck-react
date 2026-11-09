@@ -33,15 +33,23 @@ describe("AgendaCalendar — datas passadas", () => {
     expect(capacidadeAoLiberar({ id: "com-agendamentos", data: "2026-09-24", vagasTotais: 4, vagasOcupadas: 2, status: "bloqueado" })).toBe(2);
   });
 
-  it("data aberta oferece fechar e ajustar vagas; fechada oferece abrir", () => {
+  it("data aberta oferece fechar; fechada oferece abrir", () => {
     const aberta = renderToStaticMarkup(createElement(DayPanel, {
       tipo: "terms", data: "2026-09-24", hoje: "2026-09-23", dia: calendario[2], ocupado: false,
       itens: [], onAbrir: () => {}, onBloquear: () => {}, onCapacidade: () => {},
     }));
     expect(aberta).toContain("Aberta no app");
     expect(aberta).toContain("Fechar data");
-    expect(aberta).toContain('aria-label="Aumentar vagas"');
+    // Termos: a capacidade vem dos horários selecionados (2f173c3), sem ajuste manual de vagas.
+    expect(aberta).not.toContain('aria-label="Aumentar vagas"');
     expect(aberta).not.toContain("Abrir para assinaturas");
+
+    const cirurgiaAberta = renderToStaticMarkup(createElement(DayPanel, {
+      tipo: "surgery", data: "2026-09-24", hoje: "2026-09-23", dia: calendario[2], ocupado: false,
+      itens: [], onAbrir: () => {}, onBloquear: () => {}, onCapacidade: () => {},
+    }));
+    expect(cirurgiaAberta).toContain("Fechar data");
+    expect(cirurgiaAberta).toContain('aria-label="Aumentar vagas"');
 
     const fechada = renderToStaticMarkup(createElement(DayPanel, {
       tipo: "terms", data: "2026-09-25", hoje: "2026-09-23", dia: undefined, ocupado: false,

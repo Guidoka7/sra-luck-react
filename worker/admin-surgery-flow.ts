@@ -1,8 +1,10 @@
 import { publicError } from "./http-security";
 import { buscarColaboradorAdminAtivo, exigirAdmin, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { createServiceSupabaseClient, type Env } from "./supabase";
+import { lerTodasAsLinhas, MENSAGEM_LEITURA_TRUNCADA } from "./supabase-paginacao";
 import { ADMIN_COOKIE_NAME, getCookie, verificarTokenAdmin } from "./session";
 import { agoraSaoPaulo, calcularLiberacaoCirurgica, dataSaoPaulo } from "./surgery-release";
+import { rotaLegadaDesativada } from "./rotas-legadas";
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -29,39 +31,18 @@ function formatarData(data: string | null) {
   return data ? data.split("-").reverse().join("/") : null;
 }
 
-function erroAgendaCirurgica(error: any, liberacaoMinima?: string | null) {
-  const mensagem = String(error?.message ?? "");
-  if (mensagem.includes("TERMOS_NAO_ASSINADOS")) return json({ erro: "Os termos ainda não foram assinados." }, 409);
-  if (mensagem.includes("SALDO_NAO_QUITADO")) return json({ erro: "A quitação do saldo ainda não foi confirmada." }, 409);
-  if (mensagem.includes("PRAZO_CIRURGICO_NAO_CONCLUIDO")) {
-    return json({
-      erro: liberacaoMinima
-        ? `O prazo de liberação da agenda cirúrgica ainda não foi concluído (previsto para ${formatarData(liberacaoMinima)}, ou libere manualmente).`
-        : "O prazo de liberação da agenda cirúrgica ainda não foi concluído.",
-      agendaCirurgicaLiberarEm: liberacaoMinima ?? null,
-    }, 409);
-  }
-  if (mensagem.includes("TETO_MENSAL_CIRURGIA_EXCEDIDO")) {
-    return json({ erro: "O teto mensal de R$ 100.000,00 em carta de crédito para cirurgias já foi atingido nesse mês. Escolha outra data." }, 409);
-  }
-  if (mensagem.includes("DATA_CIRURGIA_INDISPONIVEL")) return json({ erro: "Essa data não foi liberada pela equipe ou já não está disponível." }, 409);
-  if (mensagem.includes("DATA_CIRURGIA_OCUPADA")) return json({ erro: "Essa data acabou de ser ocupada. Escolha outra data disponível." }, 409);
-  if (mensagem.includes("AGENDAMENTO_NAO_ENCONTRADO")) return json({ erro: "O agendamento não está mais disponível para alteração." }, 409);
-  console.error("Falha ao atualizar agenda cirúrgica:", error);
-  return json({ erro: "Não foi possível atualizar a agenda cirúrgica." }, 500);
-}
-
 async function listarAgendamentosTermos(env: Env) {
   const db = createServiceSupabaseClient(env);
-  const { data, error } = await db.from("agendamentos")
+  const leitura = await lerTodasAsLinhas<any>(() => db.from("agendamentos")
     .select("id,cliente_id,status,horario_termos,termos_assinados_em,created_at,valor_contrato,clientes(id,nome_completo,cpf,status_revisao_financeira,status_financeiro,status_cirurgia,financeiro_saldo_restante,financeiro_formas_custeio,custeio_confirmado_em),datas!inner(data)")
     .eq("status", "confirmado")
     .order("data", { ascending: true, foreignTable: "datas" })
-    .order("horario_termos", { ascending: true });
-  if (error) return json({ erro: publicError(error) }, 500);
+    .order("horario_termos", { ascending: true }));
+  if (leitura.error) return json({ erro: publicError(leitura.error) }, 500);
+  if (leitura.truncado) return json({ erro: MENSAGEM_LEITURA_TRUNCADA }, 500);
 
   const hoje = agoraSaoPaulo();
-  const agendamentos = (data ?? []).map((a: any) => {
+  const agendamentos = leitura.data.map((a: any) => {
     const cliente = one(a.clientes);
     const dataAgenda = one(a.datas);
     const dataAgendada = dataAgenda?.data ?? null;
@@ -92,11 +73,14 @@ async function listarCirurgiasConfirmadas(env: Env) {
   const db = createServiceSupabaseClient(env);
   // data_cirurgia (migration_041) é a data real da cirurgia — não confundir com
   // previsao_liberacao_financeira, que é o prazo de liberação da agenda.
-  const { data, error } = await db.from("agendamentos")
+  // Histórico de cirurgias só cresce (usado em Previsões): paginado.
+  const leitura = await lerTodasAsLinhas<any>(() => db.from("agendamentos")
     .select("id,cliente_id,data_cirurgia,valor_contrato,clientes(id,nome_completo,cpf,status_cirurgia)")
     .not("data_cirurgia", "is", null)
-    .order("data_cirurgia", { ascending: true });
-  if (error) return json({ erro: publicError(error) }, 500);
+    .order("data_cirurgia", { ascending: true }));
+  if (leitura.error) return json({ erro: publicError(leitura.error) }, 500);
+  if (leitura.truncado) return json({ erro: MENSAGEM_LEITURA_TRUNCADA }, 500);
+  const data = leitura.data;
 
   const hoje = agoraSaoPaulo().data;
   const cirurgias = (data ?? []).map((a: any) => {
@@ -170,101 +154,6 @@ async function confirmarAssinaturaTermos(request: Request, env: Env, usuario: st
   });
 }
 
-async function atualizarCiclo(request: Request, env: Env, agendamentoId: string, usuario: string) {
-  if (!sameOrigin(request)) return json({ erro: "Requisição de origem não autorizada." }, 403);
-  const body = await parseBody(request);
-  const db = createServiceSupabaseClient(env);
-  const { data: agendamento, error: erroAgendamento } = await db.from("agendamentos")
-    .select("id,cliente_id,termos_assinados_em,previsao_liberacao_financeira")
-    .eq("id", agendamentoId)
-    .maybeSingle();
-  if (erroAgendamento || !agendamento) return json({ erro: "Agendamento não encontrado." }, 404);
-
-  const { data: cliente, error: erroCliente } = await db.from("clientes")
-    .select("id,nome_completo,status_cirurgia,status_financeiro,custeio_confirmado_em")
-    .eq("id", agendamento.cliente_id)
-    .maybeSingle();
-  if (erroCliente || !cliente) return json({ erro: "Cliente não encontrada." }, 404);
-
-  const updates: Record<string, unknown> = {};
-  const detalhes: Record<string, unknown> = {};
-  let custeioConfirmadoEm = cliente.custeio_confirmado_em as string | null;
-
-  if (typeof body.custeioConfirmado === "boolean") {
-    custeioConfirmadoEm = body.custeioConfirmado ? new Date().toISOString() : null;
-    updates.custeio_confirmado_em = custeioConfirmadoEm;
-    updates.status_financeiro = body.custeioConfirmado ? "pago" : "a_pagar";
-    detalhes.custeioConfirmado = body.custeioConfirmado;
-  }
-  if (typeof body.cirurgiaRealizada === "boolean") {
-    updates.status_cirurgia = body.cirurgiaRealizada ? "realizada" : "agendada";
-    detalhes.cirurgiaRealizada = body.cirurgiaRealizada;
-  }
-  if (Object.keys(updates).length === 0) return json({ erro: "Nenhuma confirmação informada." }, 400);
-
-  const { data: atualizado, error } = await db.from("clientes")
-    .update(updates)
-    .eq("id", cliente.id)
-    .select("id,nome_completo,status_cirurgia,status_financeiro,custeio_confirmado_em")
-    .single();
-  if (error) return json({ erro: publicError(error) }, 500);
-
-  const liberacao = calcularLiberacaoCirurgica(agendamento.termos_assinados_em, custeioConfirmadoEm);
-  await db.from("logs_alteracoes").insert({
-    usuario,
-    acao: "atualizou_ciclo_liberacao",
-    entidade: "clientes",
-    entidade_id: cliente.id,
-    detalhes: {
-      ...detalhes,
-      agendamento_id: agendamentoId,
-      termos_assinados_em: agendamento.termos_assinados_em,
-      custeio_confirmado_em: custeioConfirmadoEm,
-      agenda_cirurgica_liberar_em: liberacao,
-      previsao_liberacao_financeira: agendamento.previsao_liberacao_financeira,
-    },
-  });
-
-  return json({
-    cliente: atualizado,
-    agendaCirurgicaLiberarEm: liberacao,
-    agendaCirurgicaLiberada: Boolean(liberacao),
-    concluido: atualizado.status_cirurgia === "realizada",
-  });
-}
-
-async function salvarDataCirurgia(request: Request, env: Env, agendamentoId: string, usuario: string) {
-  if (!sameOrigin(request)) return json({ erro: "Requisição de origem não autorizada." }, 403);
-  const body = await parseBody(request);
-  const data = typeof body.previsaoLiberacaoFinanceira === "string" ? body.previsaoLiberacaoFinanceira : "";
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return json({ erro: "Informe uma data válida." }, 400);
-
-  const db = createServiceSupabaseClient(env);
-  const { data: agendamento } = await db.from("agendamentos")
-    .select("id,cliente_id,termos_assinados_em,clientes(custeio_confirmado_em)")
-    .eq("id", agendamentoId)
-    .maybeSingle();
-  if (!agendamento) return json({ erro: "Agendamento não encontrado." }, 404);
-  const cliente = one((agendamento as any).clientes);
-  const liberacao = calcularLiberacaoCirurgica(agendamento.termos_assinados_em, cliente?.custeio_confirmado_em ?? null);
-  if (!liberacao) {
-    if (!agendamento.termos_assinados_em) return json({ erro: "Os termos ainda não foram assinados." }, 409);
-    return json({ erro: "A quitação do saldo ainda não foi confirmada." }, 409);
-  }
-  if (data < liberacao) return json({ erro: `A data precisa ser igual ou posterior a ${formatarData(liberacao)} (prazo de 5 dias úteis desde termos + quitação, ou libere manualmente).`, agendaCirurgicaLiberarEm: liberacao }, 409);
-
-  const { error } = await db.rpc("agendar_cirurgia_data", { p_agendamento_id: agendamentoId, p_data: data });
-  if (error) return erroAgendaCirurgica(error, liberacao);
-  await db.from("logs_alteracoes").insert({
-    usuario,
-    acao: "agendou_cirurgia",
-    entidade: "agendamentos",
-    entidade_id: agendamentoId,
-    detalhes: { cliente_id: agendamento.cliente_id, data_cirurgia: data, agenda_cirurgica_liberar_em: liberacao },
-  });
-  return json({ ok: true, previsaoLiberacaoFinanceira: data, agendaCirurgicaLiberarEm: liberacao });
-}
-
 async function listarSolicitacoes(env: Env) {
   const db = createServiceSupabaseClient(env);
   const { data, error } = await db.from("solicitacoes_liberacao_financeira")
@@ -322,11 +211,16 @@ async function liberacaoInteligente(url: URL, env: Env) {
   const { data: config } = await db.from("configuracoes").select("meta_orcamento_mensal").eq("id", 1).maybeSingle();
   const orcamentoMensal = Number(config?.meta_orcamento_mensal ?? 100000);
   const fim = ano + 2;
-  const [{ data: liberadas }, { data: confirmadas }] = await Promise.all([
-    db.from("datas_liberacao_financeira").select("data").eq("status", "disponivel").gte("data", `${ano}-01-01`).lte("data", `${fim}-12-31`),
-    db.from("agendamentos").select("cliente_id,valor_contrato,previsao_liberacao_financeira,clientes(nome_completo)").not("previsao_liberacao_financeira", "is", null).gte("previsao_liberacao_financeira", `${ano}-01-01`).lte("previsao_liberacao_financeira", `${fim}-12-31`),
+  // Três anos de datas e ocupações podem passar de 1.000 linhas: paginado.
+  // Erro continua virando lista vazia (como antes); teto excedido vira erro.
+  const [leituraLiberadas, leituraConfirmadas] = await Promise.all([
+    lerTodasAsLinhas<any>(() => db.from("datas_liberacao_financeira").select("data").eq("status", "disponivel").gte("data", `${ano}-01-01`).lte("data", `${fim}-12-31`)),
+    lerTodasAsLinhas<any>(() => db.from("agendamentos").select("cliente_id,valor_contrato,previsao_liberacao_financeira,clientes(nome_completo)").not("previsao_liberacao_financeira", "is", null).gte("previsao_liberacao_financeira", `${ano}-01-01`).lte("previsao_liberacao_financeira", `${fim}-12-31`)),
   ]);
-  const disponibilizadas = new Set((liberadas ?? []).map((item: any) => item.data));
+  if (leituraLiberadas.truncado || leituraConfirmadas.truncado) return json({ erro: MENSAGEM_LEITURA_TRUNCADA }, 500);
+  const liberadas = leituraLiberadas.data;
+  const confirmadas = leituraConfirmadas.data;
+  const disponibilizadas = new Set(liberadas.map((item: any) => item.data));
   const ocupadas = new Map<string, any>();
   const porMes = new Map<string, number>();
   for (const item of confirmadas ?? []) {
@@ -430,21 +324,22 @@ export async function adminSurgeryFlow(request: Request, env: Env): Promise<Resp
     }
     return json({ erro: "Método não suportado." }, 405);
   }
+  // SL-09: linha antiga da agenda cirúrgica, sem consumidor no frontend.
+  // /ciclo marcava custeio_confirmado_em e status_financeiro="pago" sem baixa;
+  // /previsao usava agendar_cirurgia_data (regra substituída: recusava datas
+  // depois de base + 90 dias e não conferia vagas, teto mensal nem a liberação
+  // da agenda cirúrgica). Os fluxos vigentes estão na Central da Agenda.
   if (ciclo) {
-    if (request.method !== "PATCH") return json({ erro: "Método não suportado." }, 405);
-    const body = await request.clone().json().catch(() => ({})) as Record<string, unknown>;
-    if (typeof body.custeioConfirmado === "boolean" && !pode(PERMISSOES_ADMIN.FINANCEIRO_BAIXA_MANUAL)) {
-      return json({ erro: "Seu papel não tem permissão para confirmar quitação financeira." }, 403);
-    }
-    if (typeof body.cirurgiaRealizada === "boolean" && !pode(PERMISSOES_ADMIN.AGENDA_GERENCIAR)) {
-      return json({ erro: "Seu papel não tem permissão para atualizar o status da cirurgia." }, 403);
-    }
-    return atualizarCiclo(request, env, decodeURIComponent(ciclo[1]), usuario);
+    return rotaLegadaDesativada(
+      "Esta rota da agenda antiga foi desativada: ela marcava a quitação como paga sem baixa financeira. Registre a quitação e a cirurgia pela Central da Agenda.",
+      ["POST /api/admin/central/quitacao", "POST /api/admin/central/cirurgia/pagamento"],
+    );
   }
   if (previsao) {
-    if (request.method !== "PATCH") return null;
-    if (!pode(PERMISSOES_ADMIN.AGENDA_GERENCIAR)) return json({ erro: "Seu papel não tem permissão para agendar cirurgia." }, 403);
-    return salvarDataCirurgia(request, env, decodeURIComponent(previsao[1]), usuario);
+    return rotaLegadaDesativada(
+      "Esta rota da agenda antiga foi desativada: ela usava a regra substituída dos 90 dias e não conferia vagas, teto mensal nem a liberação da agenda cirúrgica. Agende a cirurgia pela Central da Agenda.",
+      ["POST /api/admin/central/cirurgia/agendar"],
+    );
   }
   if (path === "/api/admin/cirurgias-confirmadas" && request.method === "GET") return listarCirurgiasConfirmadas(env);
   if (path === "/api/admin/solicitacoes-liberacao-financeira" && request.method === "GET") return listarSolicitacoes(env);

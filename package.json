@@ -22,7 +22,7 @@
     "@block65/webcrypto-web-push": "2.0.0",
     "@supabase/supabase-js": "^2.45.4",
     "@tesseract.js-data/por": "^1.0.0",
-    "@vercel/functions": "3.9.11",
+    "@vercel/functions": "3.10.6",
     "clsx": "^2.1.1",
     "date-fns": "^3.6.0",
     "framer-motion": "^11.11.17",
@@ -45,12 +45,12 @@
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^5.0.4",
     "autoprefixer": "^10.4.19",
+    "esbuild": "0.28.2",
     "postcss": "^8.4.38",
     "tailwindcss": "^3.4.4",
     "typescript": "^5.5.2",
     "vite": "^7.1.5",
     "vitest": "^2.1.9",
-    "wrangler": "^4.36.0",
-    "esbuild": "0.28.2"
+    "wrangler": "^4.36.0"
   }
 }

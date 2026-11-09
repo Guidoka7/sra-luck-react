@@ -25,6 +25,7 @@ import { boletoPodeReceberCobrancaAutomatica } from "./admin-notificacoes";
 import { adicionarDiasCivil, hojeSaoPaulo } from "../src/lib/dataCivil";
 import { configuracaoGemini, ErroGemini, gerarComGemini, opcoesDaFuncao, reservarChamadaGemini, type ConfiguracaoGemini } from "./frase-do-dia";
 import type { createServiceSupabaseClient, Env } from "./supabase";
+import { lerTodasAsLinhas } from "./supabase-paginacao";
 
 type Db = ReturnType<typeof createServiceSupabaseClient>;
 
@@ -359,7 +360,7 @@ export type EnviarNotificacao = (env: Env, db: Db, input: {
 }) => Promise<{ notificacao: { id: string }; pushStatus: string }>;
 
 export type ReenviarPush = (env: Env, db: Db, clienteId: string, payload: {
-  title: string; body: string; url?: string; tag?: string; notificationId?: string | null; installmentId?: string | null; action?: string | null; destino?: string | null;
+  title: string; body: string; url?: string; tag?: string; notificationId?: string | null; installmentId?: string | null; action?: string | null; tipo?: string | null; destino?: string | null;
 }) => Promise<{ configurado: boolean; enviadas: number; falhas: number; assinaturas: number }>;
 
 export type Contexto = {
@@ -426,10 +427,13 @@ export async function prepararLote(ctx: Contexto, origem: "manual" | "rotina" = 
   const config = await carregarConfigCentral(ctx.db);
   // Mesma regra de elegibilidade da rotina automática (boletoPodeReceberCobrancaAutomatica):
   // só parcela "nao_pago", não suspensa, de cliente ativa com contrato válido.
-  const { data: boletos, error: erroBoletos } = await ctx.db.from("boletos")
+  // Paginado (SL-08): sem isso o PostgREST corta em 1.000 parcelas e o lote sai incompleto sem aviso.
+  const { data: boletos, error: erroBoletos, truncado: boletosTruncados } = await lerTodasAsLinhas<any>(() => ctx.db.from("boletos")
     .select("id,cliente_id,valor,data_vencimento,status,suspensa,numero_parcela,total_parcelas,clientes(status_contrato,ativo)")
-    .lte("data_vencimento", adicionarDiasCivil(hoje, 1)).eq("status", "nao_pago");
+    .lte("data_vencimento", adicionarDiasCivil(hoje, 1)).eq("status", "nao_pago")
+    .order("data_vencimento", { ascending: true }));
   if (erroBoletos) return falha(502, "parcelas_indisponiveis", "Não foi possível ler as parcelas agora.");
+  if (boletosTruncados) return falha(502, "parcelas_excedem_limite", "Há parcelas demais para montar o lote com segurança; nada foi gerado.");
   const todos = (boletos ?? []) as BoletoComCliente[];
   const candidatos = agruparCandidatos(todos.filter(boletoPodeReceberCobrancaAutomatica), hoje);
   const ids = candidatos.map((c) => c.clienteId);

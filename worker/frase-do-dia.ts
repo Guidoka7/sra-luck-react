@@ -19,8 +19,9 @@
  *   GEMINI_API_KEY  chave do Google AI Studio (plano gratuito);
  *   GEMINI_MODEL    modelo (padrão gemini-3.5-flash-lite);
  *   GEMINI_PROMPT   substitui as instruções de estilo do prompt padrão;
- *   CRON_SECRET     se definido, a rotina exige "Authorization: Bearer <CRON_SECRET>"
- *                   (o Vercel Cron envia sozinho).
+ *   CRON_SECRET     obrigatório: a rotina exige "Authorization: Bearer <CRON_SECRET>"
+ *                   (o Vercel Cron envia sozinho) ou outra credencial de worker/cron-auth.ts;
+ *                   sem ele, responde 503. Nunca aceita o User-Agent como credencial.
  */
 import { buscarColaboradorAdminAtivo, PERMISSOES_ADMIN, temPermissaoAdmin } from "./admin-auth";
 import { obterCredencial } from "./integrations-credenciais";
@@ -28,7 +29,7 @@ import { configDaFuncao, consumirUso, type ConfigGemini } from "./integracoes-re
 import { getCookie, verificarTokenAdmin } from "./session";
 import { createServiceSupabaseClient, type Env } from "./supabase";
 import { requestLogger } from "./logger";
-import { rotinaAgendadaAutorizada } from "./cron-auth";
+import { recusaRotinaAgendada } from "./cron-auth";
 import { DATAS_ESPECIAIS, TEMAS_SEMANA, fraseDoDia, type FraseDoDia } from "../src/lib/fraseDoDia";
 
 const MODELO_PADRAO = "gemini-3.5-flash-lite";
@@ -541,30 +542,11 @@ export async function prepararMensagemDoDia(env: Env, agora = new Date(), deps: 
   };
 }
 
-function iguais(a: string, b: string) {
-  const x = new TextEncoder().encode(a);
-  const y = new TextEncoder().encode(b);
-  if (x.length !== y.length) return false;
-  let diff = 0;
-  for (let i = 0; i < x.length; i += 1) diff |= x[i] ^ y[i];
-  return diff === 0;
-}
-
 /**
- * Quem pode disparar a rotina: Vercel Cron (Authorization: Bearer CRON_SECRET),
- * agendador externo (x-notificacoes-cron-secret) ou, sem CRON_SECRET definido,
- * o próprio Vercel Cron pelo user-agent. A rotina é idempotente: repetir no
- * mesmo dia nunca chama o Gemini de novo.
+ * Quem pode disparar a rotina: ver worker/cron-auth.ts (fail-closed, sem User-Agent).
+ * A rotina é idempotente: repetir no mesmo dia nunca chama o Gemini de novo.
  */
-export function rotinaAutorizada(request: Request, env: Env) {
-  const cronSecret = env.CRON_SECRET?.trim();
-  const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim() ?? "";
-  if (cronSecret && bearer && iguais(bearer, cronSecret)) return true;
-  const interno = env.NOTIFICACOES_CRON_SECRET?.trim();
-  const cabecalho = request.headers.get("x-notificacoes-cron-secret")?.trim() ?? "";
-  if (interno && cabecalho && iguais(cabecalho, interno)) return true;
-  return !cronSecret && /^vercel-cron\//i.test(request.headers.get("user-agent") ?? "");
-}
+export { rotinaAutorizada } from "./cron-auth";
 
 /** Teste de conexão do painel de Integrações: gera um exemplo sem gravar nada. */
 export async function testarGemini(env: Env) {
@@ -719,7 +701,10 @@ export async function fraseDoDiaApi(request: Request, env: Env): Promise<Respons
   const manual = url.pathname === "/api/admin/integrations/gemini/mensagem-do-dia" && request.method === "POST";
   if (rotina || manual) {
     const log = requestLogger(request).child({ action: "daily_message.routine" });
-    if (rotina && !(await rotinaAgendadaAutorizada(request, env))) return json({ erro: "Rotina não autorizada." }, 401);
+    if (rotina) {
+      const recusa = await recusaRotinaAgendada(request, env);
+      if (recusa) return recusa;
+    }
     if (manual) {
       const origem = request.headers.get("Origin");
       if (origem && origem !== url.origin) return json({ erro: "Requisição de origem não autorizada." }, 403);

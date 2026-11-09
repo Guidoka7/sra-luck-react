@@ -334,7 +334,7 @@ export function AgendaPage() {
 
         {aba === "premios" && <ClubeScreen onIrParcelas={() => setAba("parcelas")} nomeCliente={agenda.cliente.nome} />}
 
-        {aba === "parcelas" && <ParcelasTab procedimento={agenda.cliente.procedimento} />}
+        {aba === "parcelas" && <ParcelasTab procedimento={agenda.cliente.procedimento} liberacaoFinanceiraSolicitada={agenda.elegibilidade.liberacaoFinanceiraSolicitada} />}
 
         {aba === "mais" && (
           <MaisTab

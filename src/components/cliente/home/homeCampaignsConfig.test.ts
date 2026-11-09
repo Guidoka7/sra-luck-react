@@ -25,12 +25,21 @@ describe("carrossel configurável", () => {
 
   it("cartão novo copia o visual do modelo e sempre tem destino navegável", () => {
     const slides = aplicarConfiguracaoCampanhas(HOME_CAMPAIGN_SLIDES, [
-      { id: "custom-abc123", baseId: "clube-vantagens", ordem: 5, dados: { title: "Semana do Clube", description: "Pontos em dobro.", cta: "Ver prêmios" } },
+      { id: "custom-abc123", baseId: "clube-vantagens", ordem: 5, dados: { title: "Semana do plano", description: "Parcelas em dia.", cta: "Ver parcelas", action: "parcelas" } },
     ]);
     const novo = slides.find((s) => s.id === "custom-abc123")!;
     const modelo = HOME_CAMPAIGN_SLIDES.find((s) => s.id === "clube-vantagens")!;
-    expect(novo).toMatchObject({ title: "Semana do Clube", backgroundColor: modelo.backgroundColor, availability: "always", active: true, action: "clube" });
+    expect(novo).toMatchObject({ title: "Semana do plano", backgroundColor: modelo.backgroundColor, availability: "always", active: true, action: "parcelas" });
     expect(resolveHomeCampaignSlides(slides)[0].id).toBe("custom-abc123");
+  });
+
+  it("cartão novo que leva ao Clube só aparece quando o Clube existir no app", () => {
+    const slides = aplicarConfiguracaoCampanhas(HOME_CAMPAIGN_SLIDES, [
+      { id: "custom-clube1", baseId: "clube-vantagens", ordem: 5, dados: { title: "Semana do Clube", description: "Pontos em dobro.", cta: "Ver prêmios" } },
+    ]);
+    expect(slides.find((s) => s.id === "custom-clube1")).toMatchObject({ action: "clube", active: true });
+    expect(resolveHomeCampaignSlides(slides).find((s) => s.id === "custom-clube1")).toBeUndefined();
+    expect(resolveHomeCampaignSlides(slides, { clubeDisponivel: true })[0].id).toBe("custom-clube1");
   });
 
   it("cartão novo incompleto ou sem modelo é descartado", () => {

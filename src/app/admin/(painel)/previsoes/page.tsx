@@ -133,6 +133,8 @@ export default function PrevisoesPage() {
       ler("/api/admin/clientes"),
     ]).then(([f, a, b, c, cl]) => {
       if (!ativo) return;
+      // A lista de parcelas acima do teto operacional viria incompleta: melhor não projetar valores.
+      if (b.truncado === true) throw new Error("As parcelas excederam o limite operacional de leitura; as previsões não foram exibidas para evitar valores incompletos.");
       setForecast((f.clientes as ClienteForecast[] | undefined) ?? []);
       setAgenda((a.clientes as AgendaCliente[] | undefined) ?? []);
       setBoletos((b.boletos as Boleto[] | undefined) ?? []);

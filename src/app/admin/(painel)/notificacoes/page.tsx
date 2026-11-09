@@ -21,10 +21,30 @@ type Padrao = { tipo: string; dias: number; emoji: string; titulo: string; corpo
 type Variavel = { chave: string; descricao: string };
 type Log = { id: string; cliente_id: string; tipo: string; titulo?: string; corpo?: string; status: string; erro_mensagem?: string; created_at: string; clientes?: { nome_completo?: string } };
 type Cliente = { id: string; nome_completo: string; telefone?: string | null; ativo?: boolean };
-type Config = { atraso_habilitado: boolean; frequencia_atraso_horas: number; max_tentativas: number; atraso_recorrente_intervalo_dias: number };
+type Config = { atraso_habilitado: boolean; frequencia_atraso_horas: number; max_tentativas: number; atraso_recorrente_intervalo_dias: number; envio_imediato_cooldown_horas: number };
 type Edicao = { titulo: string; corpo: string; titulo_multiplas: string; corpo_multiplas: string; emoji: string };
+type Feedback = { type: 'ok' | 'aviso' | 'error'; text: string };
 
-const emptyConfig: Config = { atraso_habilitado: true, frequencia_atraso_horas: 24, max_tentativas: 3, atraso_recorrente_intervalo_dias: 1 };
+const emptyConfig: Config = { atraso_habilitado: true, frequencia_atraso_horas: 24, max_tentativas: 3, atraso_recorrente_intervalo_dias: 1, envio_imediato_cooldown_horas: 12 };
+const CORES_FEEDBACK: Record<Feedback['type'], { cor: string; fundo: string }> = {
+  ok: { cor: "var(--ok)", fundo: "var(--okbg)" },
+  aviso: { cor: "var(--gold)", fundo: "var(--gobg)" },
+  error: { cor: "var(--bad)", fundo: "var(--badbg)" },
+};
+
+/**
+ * A rotina não enviou por um motivo real (Central de lotes ligada, automação desligada): mostra o
+ * motivo que o servidor devolveu em vez de "0 envios".
+ */
+function motivoSemEnvio(data: any): string | null {
+  if (data?.executado !== false && data?.habilitado !== false) return null;
+  return String(data?.mensagem || 'A rotina não enviou nenhum aviso.');
+}
+
+/** Opções do seletor, incluindo o valor salvo quando ele não está na lista padrão. */
+function opcoesCom(valor: number, padrao: number[]) {
+  return [...new Set([...padrao, valor])].filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
+}
 const fieldInput: React.CSSProperties = { height: 33, border: "1px solid var(--line)", borderRadius: 9, background: "var(--s0)", color: "var(--ink)", padding: "0 9px", fontSize: 11, fontWeight: 400 };
 const rotulo: React.CSSProperties = { fontSize: 8.5, fontWeight: 800, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--rose)" };
 const cartao: React.CSSProperties = { border: "1px solid var(--line)", background: "var(--panel)", borderRadius: 14 };
@@ -80,7 +100,10 @@ export default function AdminNotificacoes() {
   const [running, setRunning] = useState(false);
   const [runningVencer, setRunningVencer] = useState(false);
   const [sendingAll, setSendingAll] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [intervaloEnvioMassaMin, setIntervaloEnvioMassaMin] = useState(10);
+  // Cooldown já salvo no servidor (o seletor pode ter uma alteração ainda não salva).
+  const [cooldownSalvo, setCooldownSalvo] = useState(emptyConfig.envio_imediato_cooldown_horas);
 
   const [clienteId, setClienteId] = useState('');
   const [titulo, setTitulo] = useState('');
@@ -101,6 +124,7 @@ export default function AdminNotificacoes() {
   function aplicarDados(data: any) {
     setCanaisPush(data?.pushChannels??null);
     setConfig({ ...emptyConfig, ...(data?.config ?? {}) });
+    setCooldownSalvo(Number(data?.config?.envio_imediato_cooldown_horas) || emptyConfig.envio_imediato_cooldown_horas);
     setTemplates(Array.isArray(data?.templates) ? data.templates : []);
     setPadroes(Array.isArray(data?.padroes) ? data.padroes : []);
     setVariaveis(Array.isArray(data?.variaveis) ? data.variaveis : []);
@@ -112,6 +136,7 @@ export default function AdminNotificacoes() {
     setEventos(Array.isArray(data?.eventos) ? data.eventos : data?.eventos === null ? null : []);
     setEventosPadrao(Array.isArray(data?.eventosPadrao) ? data.eventosPadrao.map((e: any) => ({ ...e, is_active: true })) : []);
     setCategorias(data?.categoriasEventos ?? {});
+    setIntervaloEnvioMassaMin(Number(data?.envioImediato?.intervaloMinimoMin) || 10);
   }
 
   const carregar = useCallback(async (force = false) => {
@@ -155,6 +180,7 @@ export default function AdminNotificacoes() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.erro || 'Falha ao salvar.');
       setConfig({ ...emptyConfig, ...data.config });
+      setCooldownSalvo(Number(data.config?.envio_imediato_cooldown_horas) || emptyConfig.envio_imediato_cooldown_horas);
       setFeedback({ type: 'ok', text: 'Configurações salvas.' });
     } catch (e: any) { setFeedback({ type: 'error', text: e.message }); } finally { setSaving(false); }
   }
@@ -164,7 +190,8 @@ export default function AdminNotificacoes() {
       const res = await fetch('/api/admin/notificacoes/automacao', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'verificar_atrasos' }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.erro || 'Falha na execução.');
-      setFeedback({ type: 'ok', text: `${data.enviadas ?? 0} envio(s) realizado(s), ${data.ignoradas ?? 0} já dentro do intervalo.` });
+      const motivo = motivoSemEnvio(data);
+      setFeedback(motivo ? { type: 'aviso', text: motivo } : { type: 'ok', text: `${data.enviadas ?? 0} envio(s) realizado(s), ${data.ignoradas ?? 0} já dentro do intervalo.` });
       await carregar();
     } catch (e: any) { setFeedback({ type: 'error', text: e.message }); } finally { setRunning(false); }
   }
@@ -174,18 +201,23 @@ export default function AdminNotificacoes() {
       const res = await fetch('/api/admin/notificacoes/automacao', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'verificar_momentos_especiais' }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.erro || 'Falha na execução.');
-      setFeedback({ type: 'ok', text: `${data.enviadas ?? 0} lembrete(s) D-2/D-1/D0 enviado(s), ${data.ignoradas ?? 0} já registrados.` });
+      const motivo = motivoSemEnvio(data);
+      setFeedback(motivo ? { type: 'aviso', text: motivo } : { type: 'ok', text: `${data.enviadas ?? 0} lembrete(s) D-2/D-1/D0 enviado(s), ${data.ignoradas ?? 0} já registrados.` });
       await carregar();
     } catch (e: any) { setFeedback({ type: 'error', text: e.message }); } finally { setRunningVencer(false); }
   }
   async function enviarAgoraTodas() {
-    if (!window.confirm(`Enviar agora os templates de cobrança para todas as clientes com parcelas vencidas e não pagas?`)) return;
+    const cooldown = cooldownSalvo;
+    if (!window.confirm(`Enviar agora os templates de cobrança para todas as clientes com parcelas vencidas e não pagas?\n\nQuem já recebeu cobrança das mesmas parcelas nas últimas ${cooldown} h fica de fora. Um envio em massa a cada ${intervaloEnvioMassaMin} min.`)) return;
     setSendingAll(true); setFeedback(null);
     try {
       const res = await fetch('/api/admin/notificacoes/automacao', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'enviar_agora_todas' }) });
       const data = await res.json();
+      // 409: outro envio em massa acabou de rodar; o servidor diz há quanto tempo.
+      if (res.status === 409) { setFeedback({ type: 'aviso', text: data.erro || 'Envio em massa já executado há pouco.' }); return; }
       if (!res.ok) throw new Error(data.erro || 'Falha ao enviar agora.');
-      setFeedback({ type: 'ok', text: `Envio imediato concluído: ${data.enviadas ?? 0} notificação(ões), ${data.falhas ?? 0} falha(s).` });
+      const motivo = motivoSemEnvio(data);
+      setFeedback(motivo ? { type: 'aviso', text: motivo } : { type: 'ok', text: `Envio imediato concluído: ${data.enviadas ?? 0} notificação(ões), ${data.ignoradas ?? 0} já cobrada(s) nas últimas ${data.cooldown_horas ?? cooldown} h, ${data.falhas ?? 0} falha(s).` });
       await carregar();
     } catch (e: any) { setFeedback({ type: 'error', text: e.message }); } finally { setSendingAll(false); }
   }
@@ -237,7 +269,7 @@ export default function AdminNotificacoes() {
   const previaCorpo = selecionado ? renderizar(edit[campoCorpo] || edit.corpo, selecionado.dias_referencia, selecionado.tipo) : '';
 
   return <div style={{ display: "flex", flexDirection: "column", gap: 12 }} className="zip-animate-fade-in">
-    {feedback && <div role="status" style={{ borderRadius: 9, border: `1px solid ${feedback.type === "ok" ? "var(--okbg)" : "var(--badbg)"}`, background: feedback.type === "ok" ? "var(--okbg)" : "var(--badbg)", color: feedback.type === "ok" ? "var(--ok)" : "var(--bad)", padding: "8px 12px", fontSize: 11 }}>{feedback.text}</div>}
+    {feedback && <div role="status" style={{ borderRadius: 9, border: `1px solid ${CORES_FEEDBACK[feedback.type].fundo}`, background: CORES_FEEDBACK[feedback.type].fundo, color: CORES_FEEDBACK[feedback.type].cor, padding: "8px 12px", fontSize: 11 }}>{feedback.text}</div>}
 
     <p style={{fontSize:11,color:"var(--soft)",margin:0}}>Todos os templates e eventos abaixo valem para Web Push e Firebase Android, com a mesma régua, aprovação e histórico.</p>
     {/* Barra de controle: canal, números do dia, automação e execução */}
@@ -264,6 +296,9 @@ export default function AdminNotificacoes() {
       </label>
       <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10.5, color: "var(--soft)" }}>31+ dias a cada
         <select style={{ ...fieldInput, height: 28 }} value={config.atraso_recorrente_intervalo_dias} onChange={(e) => setConfig({ ...config, atraso_recorrente_intervalo_dias: Number(e.target.value) })}>{[1, 2, 3, 5, 7, 10, 15, 30].map((d) => <option key={d} value={d}>{d === 1 ? "1 dia" : `${d} dias`}</option>)}</select>
+      </label>
+      <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10.5, color: "var(--soft)" }} title="No “Enviar agora”, quem já recebeu cobrança das mesmas parcelas dentro deste prazo não recebe de novo">Reenvio imediato após
+        <select style={{ ...fieldInput, height: 28 }} value={config.envio_imediato_cooldown_horas} onChange={(e) => setConfig({ ...config, envio_imediato_cooldown_horas: Number(e.target.value) })}>{opcoesCom(config.envio_imediato_cooldown_horas, [6, 12, 24, 48]).map((h) => <option key={h} value={h}>{h} horas</option>)}</select>
       </label>
       <button onClick={salvarConfig} disabled={saving} style={botao}>{saving ? "Salvando..." : "Salvar"}</button>
       <div style={{ flex: 1 }} />
