@@ -25,3 +25,14 @@ inexistentes e funções de agendamento ausentes. Aplicadas no banco novo, nesta
 
 Pendência de código (não é do banco): `worker/admin-relatorios.ts` lê `agendamentos.prazo_cirurgico_dias_extras`,
 coluna que não existe em nenhuma migração; a coluna real é `agenda_cirurgica_prazo_ajuste_dias`. Quebra o painel de Relatórios.
+
+## Virada (08/12/2026)
+
+- Conferido pela API (só leitura) que o banco antigo não teve alterações depois da cópia (última alteração em
+  clientes/boletos/agendamentos/colaboradores de set–out/2026; última notificação 08/12 11:31, já copiada). Sem nova cópia.
+- Teste do caminho banco → app: `integracoes_disparar_sync()` respondeu 200 em https://sra-luck-react-ruby.vercel.app
+  (RD falha só porque a integração precisa ser reconectada).
+- Ligadas as 9 rotinas do pg_cron no banco novo.
+- Pendências de código (repositório publicado pela Vercel nova): URL do app Android/FCM ainda aponta para
+  `sra-luck-react-tan.vercel.app` (`mobile/capacitor.config.ts`, `src/lib/nativeNotifications.ts`,
+  `.github/workflows/android-capacitor-qa.yml`); coluna errada no painel de Relatórios.
