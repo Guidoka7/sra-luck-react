@@ -17,7 +17,7 @@ jobs:
     # SOMENTE APK debug: usa a mesma origem HTTPS do site para funcionar login
     # sem enfraquecer SameSite/CSRF. NÃO usar esse modo no AAB de release.
     env:
-      SRA_LUCK_ANDROID_QA_WEB_URL: "https://sra-luck-react-tan.vercel.app/login"
+      SRA_LUCK_ANDROID_QA_WEB_URL: "https://sra-luck-react-ruby.vercel.app/login"
       # Configuração Android do projeto Firebase (base64). Não expor em log,
       # repositório ou no artefato Android Studio; o APK final contém os IDs
       # públicos gerados pelo google-services plugin.
@@ -132,7 +132,7 @@ jobs:
           node --input-type=module -e '
             import fs from "node:fs";
             const config=JSON.parse(fs.readFileSync("mobile/android/app/src/main/assets/capacitor.config.json", "utf8"));
-            if(config.server?.url !== "https://sra-luck-react-tan.vercel.app/login" || config.server?.cleartext !== false) {
+            if(config.server?.url !== "https://sra-luck-react-ruby.vercel.app/login" || config.server?.cleartext !== false) {
               console.error("APK QA sem URL segura de login same-origin"); process.exit(1);
             }
             console.log("APK QA: login HTTPS same-origin verificado (não é release)");

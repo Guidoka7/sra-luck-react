@@ -46,7 +46,7 @@ servidos por `https://localhost` e as chamadas `/api/cliente/auth` e
 `/api/cliente/session` não alcançavam a API HTTPS/cookies do domínio web.
 
 **Correção temporária EXCLUSIVA para APK debug:** no GitHub Actions, a variável
-`SRA_LUCK_ANDROID_QA_WEB_URL=https://sra-luck-react-tan.vercel.app/login` faz
+`SRA_LUCK_ANDROID_QA_WEB_URL=https://sra-luck-react-ruby.vercel.app/login` faz
 o Capacitor abrir a aplicação HTTPS na **mesma origem** de seu backend. Assim
 o cookie `HttpOnly; Secure; SameSite=Lax` e as proteções CSRF existentes
 continuam intactas, sem permissões de CORS amplas nem segredos no aparelho.

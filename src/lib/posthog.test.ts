@@ -3,7 +3,7 @@ import { ambientePostHog, configPostHog, propriedadesPostHog, requisicaoPostHog,
 
 describe("PostHog com coleta restrita", () => {
   it("classifica os domínios publicados da Juntoapp como produção e previews como homologação", () => {
-    for (const host of ["sra-luck-react-tan.vercel.app", "sra-luck-react-juntoapp.vercel.app", "sra-luck-react-git-main-juntoapp.vercel.app"]) expect(ambientePostHog(host)).toBe("producao");
+    for (const host of ["sra-luck-react-ruby.vercel.app", "sra-luck-react-juntoapp.vercel.app", "sra-luck-react-git-main-juntoapp.vercel.app"]) expect(ambientePostHog(host)).toBe("producao");
     expect(ambientePostHog("sra-luck-react-preview-juntoapp.vercel.app")).toBe("homologacao");
     expect(ambientePostHog("localhost")).toBe("homologacao");
   });

@@ -221,7 +221,7 @@ async function fetchRecebimentos(db: Db) {
 async function fetchAgendamentos(db: Db) {
   const { data, error } = await db
     .from("agendamentos")
-    .select("id,cliente_id,status,termos_assinados_em,data_cirurgia,previsao_liberacao_financeira,agenda_cirurgica_liberada_em,prazo_cirurgico_dias_extras,created_at,clientes(nome_completo,cpf,status_cirurgia,consultora,custeio_confirmado_em)");
+    .select("id,cliente_id,status,termos_assinados_em,data_cirurgia,previsao_liberacao_financeira,agenda_cirurgica_liberada_em,agenda_cirurgica_prazo_ajuste_dias,created_at,clientes(nome_completo,cpf,status_cirurgia,consultora,custeio_confirmado_em)");
   if (error) throw new Error(error.message);
   return data ?? [];
 }
@@ -465,7 +465,7 @@ async function executarRelatorio(id: string, db: Db, filtros: Filtros): Promise<
         .filter((a) => a.termos_assinados_em && rel<any>(a.clientes)?.custeio_confirmado_em)
         .map((a) => {
           const c = rel<any>(a.clientes);
-          const prazo = calcularPrazoCirurgicoComAjuste(a.termos_assinados_em, c?.custeio_confirmado_em ?? null, (a as any).prazo_cirurgico_dias_extras ?? 0);
+          const prazo = calcularPrazoCirurgicoComAjuste(a.termos_assinados_em, c?.custeio_confirmado_em ?? null, (a as any).agenda_cirurgica_prazo_ajuste_dias ?? 0);
           const diasRestantes = prazo ? Math.max(0, Math.round((new Date(`${prazo}T00:00:00Z`).getTime() - new Date(`${hoje}T00:00:00Z`).getTime()) / 86400000)) : null;
           return { a, c, prazo, diasRestantes };
         })

@@ -3,7 +3,7 @@ import type { PostHog, PostHogConfig } from "posthog-js/dist/module.no-external"
 // Chave de ingestão pública, nunca uma chave pessoal/de administração.
 const PUBLIC_KEY = "phc_DaDrnirXRzFQc3GymSkKHP9f72ZQnh2pzcV8okRHoL8j";
 const HOST = "https://us.i.posthog.com";
-const PRODUCTION_HOSTS = new Set((import.meta.env.VITE_POSTHOG_PRODUCTION_HOSTS || "sra-luck-react-tan.vercel.app,sra-luck-react-juntoapp.vercel.app,sra-luck-react-git-main-juntoapp.vercel.app").split(",").map((host: string) => host.trim().toLowerCase()).filter(Boolean));
+const PRODUCTION_HOSTS = new Set((import.meta.env.VITE_POSTHOG_PRODUCTION_HOSTS || "sra-luck-react-ruby.vercel.app,sra-luck-react-juntoapp.vercel.app,sra-luck-react-git-main-juntoapp.vercel.app").split(",").map((host: string) => host.trim().toLowerCase()).filter(Boolean));
 
 export function ambientePostHog(hostname: string) {
   return PRODUCTION_HOSTS.has(hostname.toLowerCase()) ? "producao" : "homologacao";

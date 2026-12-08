@@ -57,7 +57,7 @@ export function readNativeNotificationState(event: Event): NativeNotificationSta
  * Captura o token em memória por uma chamada explícita do usuário.
  * Nunca imprime, armazena ou transmite o token nesta rotina.
  */
-const FCM_QA_ORIGIN = "https://sra-luck-react-tan.vercel.app";
+const FCM_QA_ORIGIN = "https://sra-luck-react-ruby.vercel.app";
 const FCM_TOKEN_PATTERN = /^[A-Za-z0-9_:.-]{32,4096}$/;
 
 export function nativeFcmQaAvailable(): boolean {

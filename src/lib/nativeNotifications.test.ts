@@ -46,7 +46,7 @@ describe("native notification permissions bridge", () => {
 });
 
 describe("Android QA token access without a desktop", () => {
-  const trustedOrigin = "https://sra-luck-react-tan.vercel.app";
+  const trustedOrigin = "https://sra-luck-react-ruby.vercel.app";
   const makeWindow = (origin: string, isNative = true) => {
     const win = new EventTarget() as EventTarget & {
       location: { origin: string };

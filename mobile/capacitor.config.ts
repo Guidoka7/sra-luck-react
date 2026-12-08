@@ -12,7 +12,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
  * server.url NÃO é apropriado para publicação na Google Play. O release está
  * bloqueado até a autenticação nativa de assets locais ser homologada.
  */
-const QA_PRODUCTION_ORIGIN = "https://sra-luck-react-tan.vercel.app";
+const QA_PRODUCTION_ORIGIN = "https://sra-luck-react-ruby.vercel.app";
 const qaWebUrl = process.env.SRA_LUCK_ANDROID_QA_WEB_URL?.trim();
 
 if (qaWebUrl) {
