@@ -48,3 +48,12 @@ Já cadastradas: `VITE_SUPABASE_URL`, `SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`
 `DEV_CONSOLE_SERVICE_TOKEN` (este vai também no Dev Console como `SRA_LUCK_PREVIEW_SERVICE_TOKEN`).
 Cofre do Supabase novo: `sra_luck_cron_secret` (= `CRON_SECRET`) e `sra_luck_app_url` já criados.
 Faltam (usuário): `SUPABASE_SERVICE_ROLE_KEY` e as que vêm da Vercel antiga (lista acima).
+
+## Decisão do usuário (08/12/2026): nada da Vercel antiga, tudo novo
+
+Gerados e cadastrados também: `CLIENTE_SESSION_SECRET`, `WEB_PUSH_VAPID_PUBLIC_KEY`/`_PRIVATE_KEY`/`_SUBJECT`,
+`RD_WEBHOOK_SECRET`, `RD_REDIRECT_URI`, `CONTA_AZUL_REDIRECT_URI`.
+Consequências: as credenciais de integração do banco antigo não abrem com a chave nova (cadastrar de novo pelo Admin
+→ Integrações ou pelas variáveis); as clientes entram de novo no app e reativam as notificações.
+Faltam (usuário): `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `RD_CLIENT_ID`/`RD_CLIENT_SECRET`,
+`CONTA_AZUL_CLIENT_ID`/`_SECRET`, `MERCADO_PAGO_ACCESS_TOKEN`/`_WEBHOOK_SECRET`, `FCM_SERVICE_ACCOUNT_JSON` (se usar Android).
