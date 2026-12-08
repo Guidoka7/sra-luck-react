@@ -39,3 +39,12 @@ select vault.create_secret('https://<endereço do app na Vercel>', 'sra_luck_app
 
 Depois ligar as rotinas (`05_cron.sql` explica como). Configurar também Authentication → URL Configuration
 (URL do site e redirecionamentos) com o endereço do app.
+
+## Situação em 08/12/2026 (Vercel nova: time `gui7777777`, projeto `sra-luck-react`)
+
+Já cadastradas: `VITE_SUPABASE_URL`, `SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`,
+`NEXT_PUBLIC_SUPABASE_ANON_KEY`, `PUBLIC_APP_URL` e `NOTIFICACOES_APP_URL` (`https://sra-luck-react-ruby.vercel.app`),
+`VITE_POSTHOG_PRODUCTION_HOSTS`, e os segredos novos `CRON_SECRET`, `NOTIFICACOES_CRON_SECRET`, `LOG_PSEUDONYM_KEY`,
+`DEV_CONSOLE_SERVICE_TOKEN` (este vai também no Dev Console como `SRA_LUCK_PREVIEW_SERVICE_TOKEN`).
+Cofre do Supabase novo: `sra_luck_cron_secret` (= `CRON_SECRET`) e `sra_luck_app_url` já criados.
+Faltam (usuário): `SUPABASE_SERVICE_ROLE_KEY` e as que vêm da Vercel antiga (lista acima).
