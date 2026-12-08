@@ -12,3 +12,16 @@
 - Atenção: `integracoes_credenciais` foi cifrado com o CLIENTE_SESSION_SECRET antigo — reconectar RD,
   Conta Azul e Mercado Pago no app novo. `web_push_subscriptions` usam as chaves VAPID antigas — reativar.
 - Na virada: repetir o mesmo procedimento (recriar `banco_antigo`, copiar, conferir, apagar a ligação).
+
+## Atualizações de banco que faltavam no antigo (aplicadas no novo em 08/12/2026)
+
+O banco antigo estava atrás do código da `main`: o app novo falhava com `boletos_ativas`/`boletos_todos`
+inexistentes e funções de agendamento ausentes. Aplicadas no banco novo, nesta ordem, numa única transação:
+019, 124, 126, 127, 141, 142, 143, 145, 146, 147, 148, 149, 150, `20261019135759_cliente_fechamento_contrato_crm_admin`,
+151, 152, 153 (sem as linhas `begin;`/`commit;`). Rotinas do pg_cron continuam todas desligadas (incluindo a nova
+`cron-limpar-historico`). Depois: `notify pgrst, 'reload schema'`; nenhuma função SECURITY DEFINER executável por `anon`.
+
+**Na virada:** depois de repetir a cópia dos dados, reaplicar estas atualizações (algumas ajustam dados, ex.: 146–150).
+
+Pendência de código (não é do banco): `worker/admin-relatorios.ts` lê `agendamentos.prazo_cirurgico_dias_extras`,
+coluna que não existe em nenhuma migração; a coluna real é `agenda_cirurgica_prazo_ajuste_dias`. Quebra o painel de Relatórios.
